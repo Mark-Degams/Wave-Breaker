@@ -16,7 +16,9 @@ for (const [id, def] of Object.entries(TOWER_TYPES)) {
   FOOT[id] = [];
   for (let dir = 0; dir < 4; dir++) {
     const list = [];
-    if (def.shape === "circle") {
+    if (def.shape === "wall") {
+      // walls cover nothing
+    } else if (def.shape === "circle") {
       for (let dy = -def.range; dy <= def.range; dy++) {
         for (let dx = -def.range; dx <= def.range; dx++) if (dx * dx + dy * dy <= def.range ** 2) list.push([dx, dy]);
       }
@@ -45,9 +47,10 @@ function inNoBuildZone(x, y, wave = state.wave) {
 /* mountains and rivers cannot be walked on; a bridge is a gap in a river */
 const isSolid = type => type === MOUNTAIN || type === RIVER;
 
-function canBuild(x, y, wave = state.wave) {
+/* walls may also be built on bridges (to block a crossing); nothing is built on water or food */
+function canBuild(x, y, wave = state.wave, forWall = false) {
   const type = state.terrain[tileId(x, y)];
-  return !isSolid(type) && type !== BRIDGE && type !== WATER && type !== FOOD && !inNoBuildZone(x, y, wave);
+  return !isSolid(type) && (forWall || type !== BRIDGE) && type !== WATER && type !== FOOD && !inNoBuildZone(x, y, wave);
 }
 
 /* health of enemy number `index` (0-9) in a given wave */
@@ -69,26 +72,31 @@ function dangerMap(towers) {
   return danger;
 }
 
-/* ===== Spawn regions: each wave's region touches or overlaps the previous one ===== */
-function regionOk(rx, ry, prev) {
+/* ===== Spawn regions =====
+   The first region is random, in a ring 10-14 tiles from the nearest edge (no region ever comes closer than
+   REGION_BORDER_GAP tiles to any edge). Every later region is anywhere within +-SPAWN_RANGE of the first. */
+function regionOk(rx, ry, anchor, prev) {
   const lo = REGION_BORDER_GAP, hi = GRID - REGION_SIZE - REGION_BORDER_GAP;
   if (rx < lo || rx > hi || ry < lo || ry > hi) return false;
-  if (Math.min(rx, ry, GRID - REGION_SIZE - rx, GRID - REGION_SIZE - ry) > REGION_MAX_GAP) return false;
+  if (anchor) {
+    if (Math.abs(rx - anchor.region[0]) > SPAWN_RANGE || Math.abs(ry - anchor.region[1]) > SPAWN_RANGE) return false;
+  } else if (Math.min(rx, ry, GRID - REGION_SIZE - rx, GRID - REGION_SIZE - ry) > REGION_MAX_GAP) return false;
   return !(prev && rx === prev.region[0] && ry === prev.region[1]);
 }
 
-function rollRegion(prev) {
+function rollRegion(anchor, prev) {
   const span = GRID - 2 * REGION_BORDER_GAP - REGION_SIZE + 1;
-  if (prev) {
-    for (let i = 0; i < 200; i++) {                       // shift by at most one region size: adjacent or merged
-      const rx = prev.region[0] + randInt(2 * REGION_SIZE + 1) - REGION_SIZE;
-      const ry = prev.region[1] + randInt(2 * REGION_SIZE + 1) - REGION_SIZE;
-      if (regionOk(rx, ry, prev)) return [rx, ry];
+  if (anchor) {
+    for (let i = 0; i < 300; i++) {
+      const rx = anchor.region[0] + randInt(2 * SPAWN_RANGE + 1) - SPAWN_RANGE;
+      const ry = anchor.region[1] + randInt(2 * SPAWN_RANGE + 1) - SPAWN_RANGE;
+      if (regionOk(rx, ry, anchor, prev)) return [rx, ry];
     }
+    return anchor.region.slice();
   }
   for (;;) {
     const rx = REGION_BORDER_GAP + randInt(span), ry = REGION_BORDER_GAP + randInt(span);
-    if (regionOk(rx, ry, null)) return [rx, ry];
+    if (regionOk(rx, ry, null, null)) return [rx, ry];
   }
 }
 
@@ -169,7 +177,7 @@ function generateTerrain() {
     place(WATER, waters, WATER_COUNT);
     place(FOOD, foods, FOOD_COUNT);
 
-    // roll all spawn regions now (4 x 4, ring-shaped, each touching the one before); a region whose spawn tile is stuck or cannot
+    // roll all spawn regions now (4 x 4, ring-shaped, all within 15 x 15 of the first); a region whose spawn tile is stuck or cannot
     // survive is simply rolled again, so one bad spot never throws away the whole map
     Object.assign(state, { terrain: t, waters, foods, spawns: [] });
     clearRouteCache();
@@ -177,7 +185,7 @@ function generateTerrain() {
     for (let w = 0; w < MAX_WAVES; w++) {
       let spawn = null;
       for (let tries = 0; tries < 80 && !spawn; tries++) {
-        const [rx, ry] = rollRegion(spawns[w - 1]);
+        const [rx, ry] = rollRegion(spawns[0], spawns[w - 1]);
         const free = [];
         for (let y = ry; y < ry + REGION_SIZE; y++) {
           for (let x = rx; x < rx + REGION_SIZE; x++) if (!isSolid(t[tileId(x, y)])) free.push([x, y]);

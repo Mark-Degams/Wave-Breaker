@@ -12,22 +12,28 @@ const MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /* ===== Towers: bought with gold ===== 
    circle  : hits EVERY enemy inside `range` tiles, every tile it walks
    forward : hits every enemy in a strip in front of it (`length` tiles, 2 x half + 1 wide); the player picks the facing
+   wall    : not a shooter. Enemies on its tile must break it first (wall hp, damage = the health they have left)
    single  : (sniper) every SNIPER_PERIOD tiles of walking it shoots ONE enemy: the tankiest one in range
    dmg     : damage per hit. threat: how scary the AI finds a tile covered by it (route planning). */
 const TOWER_TYPES = {
   post:   { name: "Ranger post", cost: 20, dmg: 7,  shape: "circle",  range: 4, threat: 1,   color: "#2f6fbf",
             info: "Balanced. Circle of 4 tiles." },
-  watch:  { name: "Watchtower",  cost: 25, dmg: 3,  shape: "circle",  range: 7, threat: 0.7, color: "#2a9d8f",
-            info: "Low damage, huge range." },
+  watch:  { name: "Watchtower",  cost: 30, dmg: 2,  shape: "circle",  range: 6, threat: 0.5, color: "#2a9d8f", max: 3,
+            info: "Weak but wide. Max 3." },
   cannon: { name: "Dart cannon", cost: 35, dmg: 16, shape: "forward", length: 6, half: 1, threat: 1.6, color: "#d35400",
             info: "High damage, only a strip in front. Pick its facing." },
   sniper: { name: "Sniper",      cost: 35, dmg: 45, shape: "circle",  range: 6, single: true, threat: 1, color: "#1f2937",
-            info: "One target at a time: the tankiest." }
+            info: "One target at a time: the tankiest." },
+  wall:   { name: "Wall",        cost: 10, dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
+            info: "Poachers must break it; stronger ones break it faster." }
 };
+const WALL_HIT = 0.3;            // each enemy stopped at a wall hits it for this share of the health it has left, every tick
+const WALL_COST = 8;             // extra route cost of a wall tile (the AI avoids walls when a cheap way around exists)
+const WALL_STALL = 4;            // ticks the AI expects to lose breaking a wall (drains thirst and hunger)
 const SNIPER_PERIOD = 2;         // a sniper shoots once every 2 tiles of walking
 
 /* gold */
-const START_GOLD = 70;
+const START_GOLD = 120;
 const WAVE_INCOME = 25;          // gold at the end of every wave
 const KILL_GOLD = 1;             // plus this per poacher stopped by your towers
 const PER_TYPE_TOP = 2;          // tower spots per type the AI assumes you might pick (top of the search)
@@ -36,7 +42,8 @@ const PER_TYPE_DEEP = 1;         // ...and at deeper plies
 /* spawn regions */
 const REGION_SIZE = 4;           // each wave spawns inside a 4 x 4 region
 const REGION_BORDER_GAP = 10;    // region is at least this many tiles from every border
-const REGION_MAX_GAP = 14;       // ...and its nearest border is at most this far (spawns form a ring on big boards)
+const REGION_MAX_GAP = 14;       // the FIRST region's nearest border is at most this far (spawns form a ring on big boards)
+const SPAWN_RANGE = 5;           // later regions stay within +-5 tiles of the first one (about a 15 x 15 area)
 const ZONE_MARGIN = 3;           // no-build margin around the current spawn region
 
 /* resources: a meter drops by 1 per tile walked; at 0 the whole wave dies */

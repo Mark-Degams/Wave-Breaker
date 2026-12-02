@@ -5,83 +5,112 @@ let nodeCount = 0;
 
 /* ===== Battle model ===== */
 
-/* damage every enemy has taken after each tile of the path, from the area towers
-   (circle and forward). Mud doubles it, forest halves it. */
-function damageAlong(path, towers) {
-  const area = towers.filter(t => !TOWER_TYPES[t[2]].single);
-  const cumulative = [];
-  let total = 0;
-  for (const tile of path) {
-    const x = tileX(tile), y = tileY(tile);
-    const type = state.terrain[tile];
+const isWallTower = t => !!TOWER_TYPES[t[2]].wall;
+const ownedCount = (towers, type) => towers.filter(t => t[2] === type).length;
+
+/* damage per tile from the area towers (circle and forward) on each path tile. Mud doubles it, forest halves it. */
+function tileDamage(path, towers) {
+  const area = towers.filter(t => !TOWER_TYPES[t[2]].single && !TOWER_TYPES[t[2]].wall);
+  return path.map(tile => {
+    const x = tileX(tile), y = tileY(tile), type = state.terrain[tile];
     const factor = type === MUD ? MUD_DAMAGE : type === FOREST ? FOREST_DAMAGE : 1;
-    for (const tower of area) {
-      if (inTowerRange(x, y, tower)) total += factor * TOWER_TYPES[tower[2]].dmg;
-    }
-    cumulative.push(total);
-  }
-  return cumulative;
+    let sum = 0;
+    for (const tower of area) if (inTowerRange(x, y, tower)) sum += factor * TOWER_TYPES[tower[2]].dmg;
+    return sum;
+  });
 }
 
-/* walks the whole wave and returns, for each enemy, the path index where it dies (-1 = never).
-   Enemy i is on path tile floor(t - ENEMY_GAP x i) at step t.
-   Snipers shoot every SNIPER_PERIOD steps at the tankiest enemy (highest base health) inside their range. */
-function simulateWave(path, towers, wave) {
-  const last = path.length - 1;
-  const cum = damageAlong(path, towers);
-  const health = [], dead = new Array(ENEMIES_PER_WAVE).fill(-1);
-  for (let i = 0; i < ENEMIES_PER_WAVE; i++) health.push(enemyHealth(i, wave));
-
+/* Walks the whole wave tick by tick (enemy i enters the map at tick ceil(ENEMY_GAP x i) and walks 1 tile per tick).
+   - area towers hurt every enemy standing on a tile they cover, once per tick (so waiting at a wall costs health)
+   - snipers shoot every SNIPER_PERIOD ticks at the tankiest enemy (highest base health) in range
+   - an enemy whose next tile is an unbroken wall stops and hits it every tick for WALL_HIT x the health it has left;
+     the wall breaks at 0 hp, so tough enemies break it faster and a pile-up breaks it fastest
+   returns { dead[i] = path index where it died (-1 never), exit[i] = tick it left the map (-1 never),
+             trace[i][t] = path index at tick t (only when asked), walls = [{ tile, hp }] }              */
+function simulateWave(path, towers, wave, wantTrace = false) {
+  const last = path.length - 1, N = ENEMIES_PER_WAVE;
+  const health = [];
+  for (let i = 0; i < N; i++) health.push(enemyHealth(i, wave));
+  const dmg = tileDamage(path, towers);
   const snipers = towers.filter(t => TOWER_TYPES[t[2]].single);
-  if (!snipers.length) {                                     // area towers only: no enemy affects another
-    for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
-      for (let k = 0; k <= last; k++) if (cum[k] >= health[i]) { dead[i] = k; break; }
-    }
-    return dead;
+
+  const hp = new Map();                                       // path index -> wall hp left
+  for (const t of towers) {
+    if (!isWallTower(t)) continue;
+    const k = path.indexOf(tileId(t[0], t[1]));
+    if (k > 0) hp.set(k, t[4]);
   }
 
-  const hit = new Array(ENEMIES_PER_WAVE).fill(0);           // sniper damage taken so far
-  const steps = Math.ceil(last + ENEMY_GAP * (ENEMIES_PER_WAVE - 1)) + 1;
-  for (let t = 0; t <= steps; t++) {
-    for (let i = 0; i < ENEMIES_PER_WAVE; i++) {             // area damage first
-      if (dead[i] >= 0) continue;
-      const k = Math.floor(t - ENEMY_GAP * i);
-      if (k >= 0 && k <= last && health[i] - cum[k] - hit[i] <= 0) dead[i] = k;
+  const dead = new Array(N).fill(-1), exit = new Array(N).fill(-1);
+
+  if (!snipers.length && !hp.size && !wantTrace) {            // fast path: nobody ever waits, enemies are independent
+    let total = 0;
+    const cum = dmg.map(d => (total += d));
+    for (let i = 0; i < N; i++) {
+      for (let k = 0; k <= last; k++) if (cum[k] >= health[i]) { dead[i] = k; break; }
+      if (dead[i] < 0) exit[i] = last + Math.ceil(ENEMY_GAP * i);
     }
-    if (t % SNIPER_PERIOD) continue;
-    for (const sniper of snipers) {
-      let target = -1, targetK = 0, most = 0;
-      for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
-        if (dead[i] >= 0) continue;
-        const k = Math.floor(t - ENEMY_GAP * i);
-        if (k < 0 || k > last || !inTowerRange(tileX(path[k]), tileY(path[k]), sniper)) continue;
-        if (health[i] > most) { most = health[i]; target = i; targetK = k; }   // the tankiest, and it stays the target until dead
-      }
-      if (target >= 0) {
-        hit[target] += TOWER_TYPES[sniper[2]].dmg;
-        if (health[target] - cum[targetK] - hit[target] <= 0) dead[target] = targetK;
-      }
-    }
+    return { dead, exit, trace: null, walls: [] };
   }
-  return dead;
+
+  const pos = new Array(N).fill(-1), taken = new Array(N).fill(0);
+  const start = health.map((_, i) => Math.ceil(ENEMY_GAP * i));
+  const trace = wantTrace ? health.map(() => []) : null;
+  const solid = k => hp.has(k) && hp.get(k) > 0;
+
+  for (let t = 0; t < 3000; t++) {
+    let running = false;
+    for (let i = 0; i < N; i++) {
+      if (dead[i] >= 0 || exit[i] >= 0) continue;
+      running = true;
+      if (t < start[i]) continue;
+      if (pos[i] < 0) pos[i] = 0;
+      else if (!solid(pos[i] + 1)) pos[i]++;                  // a wall in front: stay and attack below
+      taken[i] += dmg[pos[i]];
+      if (health[i] - taken[i] <= 0) dead[i] = pos[i];
+    }
+    if (t % SNIPER_PERIOD === 0) {
+      for (const sniper of snipers) {
+        let target = -1, most = 0;
+        for (let i = 0; i < N; i++) {
+          if (dead[i] >= 0 || exit[i] >= 0 || pos[i] < 0) continue;
+          if (!inTowerRange(tileX(path[pos[i]]), tileY(path[pos[i]]), sniper)) continue;
+          if (health[i] > most) { most = health[i]; target = i; }
+        }
+        if (target >= 0) {
+          taken[target] += TOWER_TYPES[sniper[2]].dmg;
+          if (health[target] - taken[target] <= 0) dead[target] = pos[target];
+        }
+      }
+    }
+    for (let i = 0; i < N; i++) {                             // enemies stopped by a wall hit it
+      if (dead[i] >= 0 || exit[i] >= 0 || pos[i] < 0 || pos[i] >= last || !solid(pos[i] + 1)) continue;
+      hp.set(pos[i] + 1, hp.get(pos[i] + 1) - Math.max(1, WALL_HIT * (health[i] - taken[i])));
+    }
+    for (let i = 0; i < N; i++) if (dead[i] < 0 && exit[i] < 0 && pos[i] === last) exit[i] = t;
+    if (trace) for (let i = 0; i < N; i++) trace[i].push(pos[i]);
+    if (!running) break;
+  }
+  return { dead, exit, trace, walls: [...hp].map(([k, left]) => ({ tile: path[k], hp: left })) };
 }
 
 /* how many of the 10 enemies leave the map alive on this route.
    A route that runs out of water or food kills the whole wave: 0 survivors. */
 function survivors(route, towers, wave) {
   if (route.death >= 0) return 0;
-  return simulateWave(route.path, towers, wave).filter(d => d < 0).length;
+  return simulateWave(route.path, towers, wave).dead.filter(d => d < 0).length;
 }
 
 /* ===== The player's possible moves: a tower type, a spot and a facing =====
-   For every type the player can afford, the spots that cover the most route tiles. */
+   For every shooting tower the player can afford (and is still allowed to build), the spots covering the most route tiles.
+   Walls are not part of the AI's model of the player, but the AI does see the walls that already stand. */
 function towerCandidates(towers, path, wave, gold, perType = PER_TYPE_TOP) {
   const onRoute = new Set(path);
   const taken = new Set(towers.map(t => tileId(t[0], t[1])));
   const out = [];
 
   for (const [type, def] of Object.entries(TOWER_TYPES)) {
-    if (def.cost > gold) continue;
+    if (def.cost > gold || def.wall || (def.max && ownedCount(towers, type) >= def.max)) continue;
     const coverage = new Map();                              // spot * 4 + facing -> route tiles covered
     for (const dir of def.shape === "forward" ? [0, 1, 2, 3] : [0]) {
       for (const tile of path) {

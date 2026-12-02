@@ -64,7 +64,7 @@ const drainH = type => type === SNOW ? SNOW_DRAIN : 1;                          
 const stepCost = type => 1 + (type === MUD || type === DESERT || type === SNOW ? 1 : 0);
 
 /* cost, thirst use, hunger use and parent of every tile reachable from src */
-function dijkstra(src, danger, weight) {
+function dijkstra(src, danger, weight, walls) {
   const dist = new Array(CELLS).fill(INF);
   const tdr = new Array(CELLS).fill(0);      // thirst used on the way
   const hdr = new Array(CELLS).fill(0);      // hunger used on the way
@@ -83,9 +83,11 @@ function dijkstra(src, danger, weight) {
       if (!inBounds(x, y)) continue;
       const next = tileId(x, y), type = state.terrain[next];
       if (isSolid(type)) continue;
-      const nd = d + stepCost(type) + weight * danger[next] * (type === FOREST ? FOREST_DAMAGE : 1);
+      const wall = walls && walls.has(next);                // a wall costs extra and holds the wave up
+      const nd = d + stepCost(type) + (wall ? WALL_COST : 0) + weight * danger[next] * (type === FOREST ? FOREST_DAMAGE : 1);
       if (nd < dist[next]) {
-        dist[next] = nd; tdr[next] = tdr[current] + drainT(type); hdr[next] = hdr[current] + drainH(type); prev[next] = current;
+        dist[next] = nd; tdr[next] = tdr[current] + drainT(type) + (wall ? WALL_STALL : 0);
+        hdr[next] = hdr[current] + drainH(type) + (wall ? WALL_STALL : 0); prev[next] = current;
         heap.push(nd, next);
       }
     }
@@ -100,12 +102,13 @@ function pathTo(map, target) {
 }
 
 /* walk a path with both meters: returns the meter values per tile and where the wave dies (-1 = never) */
-function simulateMeters(path) {
+function simulateMeters(path, walls) {
   let thirst = THIRST_MAX, hunger = HUNGER_MAX, death = -1, cause = "";
   const th = [thirst], hu = [hunger];
   for (let i = 1; i < path.length; i++) {
     const type = state.terrain[path[i]];
-    thirst -= drainT(type); hunger -= drainH(type);
+    const stall = walls && walls.has(path[i]) ? WALL_STALL : 0;     // time spent breaking a wall
+    thirst -= drainT(type) + stall; hunger -= drainH(type) + stall;
     if (type === WATER) thirst = THIRST_MAX;
     if (type === FOOD) hunger = HUNGER_MAX;
     if (death < 0 && (thirst <= 0 || hunger <= 0)) { death = i; cause = thirst <= 0 ? "thirst" : "hunger"; }
@@ -184,12 +187,13 @@ function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, ...state.weights]
   if (routeCache.has(key)) return routeCache.get(key);
 
   const danger = dangerMap(towers);
+  const walls = new Set(towers.filter(t => TOWER_TYPES[t[2]].wall).map(t => tileId(t[0], t[1])));
   const found = [], seen = new Set();
   const add = (path, side) => {
     const id = path.join();
     if (seen.has(id)) return;
     seen.add(id);
-    const meters = simulateMeters(path);
+    const meters = simulateMeters(path, walls);
     found.push({ path, side, risk: path.reduce((sum, tile) => sum + danger[tile], 0), ...meters });
   };
 
@@ -199,7 +203,7 @@ function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, ...state.weights]
   let fallbackMap = null;
 
   for (const weight of weights) {
-    const maps = new Map(nodes.map(n => [n, dijkstra(n, danger, weight)]));
+    const maps = new Map(nodes.map(n => [n, dijkstra(n, danger, weight, walls)]));
     if (!fallbackMap) fallbackMap = maps.get(src);
     const exitCache = new Map();
     const bestExit = (node, side) => {

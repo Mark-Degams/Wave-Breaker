@@ -120,6 +120,15 @@ function drawSpawnRegions() {
 function drawTower(t) {
   const def = TOWER_TYPES[t[2]];
   const x = t[0] * TILE, y = t[1] * TILE, cx = x + TILE / 2, cy = y + TILE / 2;
+  if (def.wall) {                                       // bricks; the bar at the bottom is its hit points
+    ctx.fillStyle = def.color;
+    ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+    ctx.fillStyle = "rgba(0,0,0,.35)";
+    ctx.fillRect(x + 1, y + TILE / 2, TILE - 2, 1); ctx.fillRect(cx, y + 1, 1, TILE / 2 - 1); ctx.fillRect(x + TILE / 3, y + TILE / 2, 1, TILE / 2 - 1);
+    ctx.fillStyle = "#2ecc71";
+    ctx.fillRect(x + 1, y + TILE - 4, (TILE - 2) * Math.max(0, t[4]) / def.hp, 3);
+    return;
+  }
   ctx.fillStyle = def.color;
   ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
   ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
@@ -142,7 +151,8 @@ function drawPreview() {
   if (!state.hover || (state.phase !== "place" && state.phase !== "setup")) return;
   const [hx, hy] = state.hover;
   const type = state.selected, def = TOWER_TYPES[type];
-  const okSpot = canBuild(hx, hy) && !state.towers.some(t => t[0] === hx && t[1] === hy) && state.gold >= def.cost;
+  const okSpot = canBuild(hx, hy, state.wave, !!def.wall) && !state.towers.some(t => t[0] === hx && t[1] === hy) &&
+                 state.gold >= def.cost && !(def.max && ownedCount(state.towers, type) >= def.max);
   ctx.fillStyle = okSpot ? "rgba(47,111,191,.28)" : "rgba(192,57,43,.28)";
   for (const [dx, dy] of FOOT[type][state.dir].list) {
     if (inBounds(hx + dx, hy + dy)) ctx.fillRect((hx + dx) * TILE, (hy + dy) * TILE, TILE, TILE);
@@ -152,13 +162,15 @@ function drawPreview() {
 }
 
 function drawEnemies(pos) {
-  const route = state.route, deaths = state.anim.deaths, thirst = state.routeInfo.death;
+  const route = state.route, sim = state.anim.sim, thirst = state.routeInfo.death;
+  const tick = Math.floor(pos);
   for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
-    const q = pos - i * ENEMY_GAP;
-    if (q < 0 || q > route.length - 0.5) continue;
-    const k = Math.min(route.length - 1, Math.floor(q));
-    if (thirst >= 0 && k >= thirst) continue;                // died of thirst or hunger
-    if (deaths[i] >= 0 && k >= deaths[i]) continue;          // stopped by a tower
+    const trace = sim.trace[i];
+    const k = trace[Math.min(tick, trace.length - 1)];
+    if (k < 0) continue;                                      // not on the map yet
+    if (thirst >= 0 && k >= thirst) continue;                 // died of thirst or hunger
+    if (sim.dead[i] >= 0 && k >= sim.dead[i]) continue;       // stopped by a tower
+    if (sim.exit[i] >= 0 && tick > sim.exit[i]) continue;     // already left the map
     const [x, y] = tileCenter(route[k]);
     ctx.fillStyle = COLORS.enemy;
     ctx.beginPath();
@@ -178,6 +190,7 @@ function buildShop() {
     btn.className = "tower-btn";
     btn.dataset.type = id;
     btn.innerHTML = `<i style="background:${def.color}"></i><b>${def.name}</b><em>${def.cost}g</em><small>${def.info}</small>`;
+    btn.title = def.name + ": " + def.info;
     btn.onclick = () => { state.selected = id; draw(); };
     shop.appendChild(btn);
   }
@@ -200,7 +213,10 @@ function buildShop() {
 function updateShop() {
   document.querySelectorAll(".tower-btn").forEach(btn => {
     btn.classList.toggle("selected", btn.dataset.type === state.selected);
-    btn.classList.toggle("poor", TOWER_TYPES[btn.dataset.type].cost > state.gold);
+    const def = TOWER_TYPES[btn.dataset.type], owned = ownedCount(state.towers, btn.dataset.type);
+    btn.classList.toggle("poor", def.cost > state.gold || (def.max && owned >= def.max));
+    const price = btn.querySelector("em");
+    if (price) price.textContent = def.cost + "g" + (def.max ? " · " + owned + "/" + def.max : "");
   });
   const dirs = $("dirs");
   dirs.style.display = TOWER_TYPES[state.selected].shape === "forward" ? "flex" : "none";

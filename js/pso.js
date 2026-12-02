@@ -18,9 +18,9 @@ function simulateGame(waves) {
   let towers = [];
   let gold = START_GOLD;
   let total = 0;
-  const types = Object.keys(TOWER_TYPES);
+  const types = Object.keys(TOWER_TYPES).filter(id => !TOWER_TYPES[id].wall);
   for (let k = 0; k < 20; k++) {                            // starting purchases
-    const affordable = types.filter(id => TOWER_TYPES[id].cost <= gold);
+    const affordable = types.filter(id => TOWER_TYPES[id].cost <= gold && !(TOWER_TYPES[id].max && ownedCount(towers, id) >= TOWER_TYPES[id].max));
     const tile = randomFreeTile();
     if (!affordable.length || !tile) break;
     const type = affordable[randInt(affordable.length)];
@@ -42,7 +42,7 @@ function simulateGame(waves) {
 /* returns the best fitness found; the best weights are saved in state.weights */
 function runPSO() {
   useAlphaBeta = true;
-  const PARTICLES = 4, ROUNDS = 3, GAMES = 2, WAVES = 3, MIN_W = 0.2, MAX_W = 15;
+  const PARTICLES = 4, ROUNDS = 3, GAMES = 1, WAVES = 3, MIN_W = 0.2, MAX_W = 15;
   const particles = [];
   let globalBest = null, globalFit = -1;
 

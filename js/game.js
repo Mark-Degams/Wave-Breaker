@@ -24,8 +24,9 @@ function newGame() {
   Object.assign(state, {
     towers: [], wave: 0, lives: MAX_LIVES, gold: START_GOLD, selected: "post", dir: 0, hover: null,
     route: null, routeInfo: null, lastRoute: null, candidates: [], anim: null, phase: "setup",
-    message: "You have " + START_GOLD + " gold: pick a tower type above and click the map to build. The green box is where the first poachers spawn " +
-             "(later waves spawn next to it). They must reach any edge, and they need water and food on the way. Press Start when ready."
+    message: "You have " + START_GOLD + " gold: pick a tower above and click the map to build, and take your time. The green box is where the poachers spawn " +
+             "(later waves spawn somewhere within about 15 x 15 tiles of it). They must reach any edge and need water and food on the way. " +
+             "Walls slow them down: they have to break through. Press Start when ready; you can keep building after the route locks."
   });
   draw();
 }
@@ -67,17 +68,22 @@ function handleCanvasClick(event) {
     draw();
     return;
   }
-  const taken = state.towers.some(t => t[0] === x && t[1] === y);
-  if (!canBuild(x, y) || taken) return;                      // mountains, rivers, bridges, water and food are not buildable
-
   const def = TOWER_TYPES[state.selected];
+  const taken = state.towers.some(t => t[0] === x && t[1] === y);
+  if (!canBuild(x, y, state.wave, !!def.wall) || taken) return;   // mountains, rivers, water and food are never buildable; bridges only take walls
+
+  if (def.max && ownedCount(state.towers, state.selected) >= def.max) {
+    state.message = `You can only have ${def.max} ${def.name}s.`;
+    draw();
+    return;
+  }
   if (state.gold < def.cost) {
     state.message = `${def.name} costs ${def.cost} gold, you have ${state.gold}.`;
     draw();
     return;
   }
   state.gold -= def.cost;
-  state.towers.push([x, y, state.selected, def.shape === "forward" ? state.dir : 0]);
+  state.towers.push(def.wall ? [x, y, state.selected, 0, def.hp] : [x, y, state.selected, def.shape === "forward" ? state.dir : 0]);
   state.message = `${def.name} built. Gold left: ${state.gold}.`;
   draw();
 }
@@ -85,46 +91,46 @@ function handleCanvasClick(event) {
 function startFirstWave() {
   if (state.phase !== "setup") return;
   state.phase = "idle";
-  state.message = "Starting the first wave…";
   clearTimeout(state.timer);
-  state.timer = setTimeout(startWave, 300);
-  draw();
+  startWave();                                               // no timer: the wave only runs when you press Run wave
 }
 
 function runWave() {
   state.phase = "run";
+  const sim = simulateWave(state.route, state.towers, state.wave, true);
   state.anim = {
     t0: performance.now(),
-    deaths: simulateWave(state.route, state.towers, state.wave),   // path index where each enemy dies (-1 = never)
+    sim,                                                     // who dies where, who leaves when, how walls hold
+    ticks: sim.trace[0].length,
     done: [],
     leaked: 0
   };
   requestAnimationFrame(step);
 }
 
-/* Hard mode: the tower that covered the leaked route the most is destroyed */
+/* Hard mode: the shooting tower that covered the leaked route the most is destroyed */
 function destroyBestTower(route) {
-  let bestIndex = 0, bestCount = -1;
+  let bestIndex = -1, bestCount = -1;
   state.towers.forEach((tower, i) => {
+    if (TOWER_TYPES[tower[2]].wall) return;
     const count = route.filter(tile => inTowerRange(tileX(tile), tileY(tile), tower)).length;
     if (count > bestCount) { bestCount = count; bestIndex = i; }
   });
-  state.towers.splice(bestIndex, 1);
+  if (bestIndex >= 0) state.towers.splice(bestIndex, 1);
 }
 
 function step(now) {
   const anim = state.anim;
   if (!anim || state.phase !== "run") return;
 
-  const route = state.route, info = state.routeInfo;
-  const pos = (now - anim.t0) / MS_PER_TILE;
-  const last = route.length - 1;
+  const route = state.route, info = state.routeInfo, sim = anim.sim;
+  const pos = (now - anim.t0) / MS_PER_TILE, tick = Math.floor(pos);
 
   // an enemy that reaches the border alive costs one life (none do if the wave dies of thirst or hunger)
   for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
-    if (!anim.done[i] && pos - i * ENEMY_GAP >= last) {
+    if (!anim.done[i] && sim.exit[i] >= 0 && tick >= sim.exit[i]) {
       anim.done[i] = true;
-      if (info.death < 0 && anim.deaths[i] < 0) { state.lives--; anim.leaked++; }
+      if (info.death < 0) { state.lives--; anim.leaked++; }
     }
   }
   draw(pos);
@@ -138,14 +144,14 @@ function step(now) {
     draw();
     return;
   }
-  if (pos < route.length + ENEMIES_PER_WAVE * ENEMY_GAP + 2) {
+  if (tick < anim.ticks + 2) {
     requestAnimationFrame(step);
     return;
   }
 
   // wave finished
   const leaked = anim.leaked;
-  const stopped = anim.deaths.filter(d => d >= 0 && (info.death < 0 || d < info.death)).length;
+  const stopped = sim.dead.filter(d => d >= 0 && (info.death < 0 || d < info.death)).length;
   const earned = WAVE_INCOME + stopped * KILL_GOLD;
   state.gold += earned;
   state.wave++;
@@ -154,9 +160,19 @@ function step(now) {
   state.lastRoute = route;
   state.route = null;
 
+  // walls keep the damage they took; broken ones are gone
+  for (const w of sim.walls) {
+    const wall = state.towers.find(t => TOWER_TYPES[t[2]].wall && tileId(t[0], t[1]) === w.tile);
+    if (wall) wall[4] = w.hp;
+  }
+  const before = state.towers.length;
+  state.towers = state.towers.filter(t => !TOWER_TYPES[t[2]].wall || t[4] > 0);
+  const broken = before - state.towers.length;
+
   let note = "";
   if (info.death >= 0) note = ` The whole wave ran out of ${info.cause === "thirst" ? "water" : "food"} and died.`;
-  if (state.depth === 3 && leaked >= 2 && state.towers.length > 2) {
+  if (broken) note += ` ${broken} wall${broken > 1 ? "s were" : " was"} broken.`;
+  if (state.depth === 3 && leaked >= 2 && state.towers.filter(t => !TOWER_TYPES[t[2]].wall).length > 2) {
     destroyBestTower(route);
     note += " An enemy destroyed your best tower!";
   }
