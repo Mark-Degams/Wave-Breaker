@@ -1,5 +1,13 @@
 "use strict";
 
+/* ===== Route search =====
+   Tile cost = 1 + (1 if mud) + weight x danger. Mountains are walls.
+   The goal is ANY border tile, so there is no single target to aim at:
+   the search is A* with a zero heuristic (Dijkstra) on a binary heap, and one run
+   gives the cost to every tile, which is reused to plan legs.
+   Meters: every tile walked costs 1 thirst and 1 hunger (desert: 2 thirst, snow: 2 hunger). Stepping on a water tile
+   refills thirst, on a food tile refills hunger. A meter at 0 = the wave dies.  */
+
 /* ----- binary min-heap ----- */
 class MinHeap {
   constructor() { this.k = []; this.v = []; this.topKey = 0; }
@@ -172,7 +180,7 @@ function hasSurvivableRoute(src) {
 
 function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, ...state.weights]) {
   const src = tileId(...spawn);
-  const key = towers.map(t => t[0] * GRID + t[1]).sort((a, b) => a - b).join() + "|" + src + "|" + cap + "|" + weights.join();
+  const key = towers.map(t => (t[0] * GRID + t[1]) + "." + t[2] + (t[3] || 0)).sort().join() + "|" + src + "|" + cap + "|" + weights.join();
   if (routeCache.has(key)) return routeCache.get(key);
 
   const danger = dangerMap(towers);

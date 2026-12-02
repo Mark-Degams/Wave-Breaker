@@ -9,9 +9,29 @@ const TILE = 16;                 // pixels per tile (45 x 16 = 720 px canvas)
 const INF = 1e9;
 const MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-const TOWER_RANGE = 4;           // tiles
-const TOWER_DAMAGE = 7;          // damage per route tile inside a tower's range
-const TOWER_CANDIDATES = 6;      // tower spots the AI assumes the player might pick
+/* ===== Towers: bought with gold ===== 
+   circle  : hits EVERY enemy inside `range` tiles, every tile it walks
+   forward : hits every enemy in a strip in front of it (`length` tiles, 2 x half + 1 wide); the player picks the facing
+   single  : (sniper) every SNIPER_PERIOD tiles of walking it shoots ONE enemy: the tankiest one in range
+   dmg     : damage per hit. threat: how scary the AI finds a tile covered by it (route planning). */
+const TOWER_TYPES = {
+  post:   { name: "Ranger post", cost: 20, dmg: 7,  shape: "circle",  range: 4, threat: 1,   color: "#2f6fbf",
+            info: "Balanced. Circle of 4 tiles." },
+  watch:  { name: "Watchtower",  cost: 25, dmg: 3,  shape: "circle",  range: 7, threat: 0.7, color: "#2a9d8f",
+            info: "Low damage, huge range." },
+  cannon: { name: "Dart cannon", cost: 35, dmg: 16, shape: "forward", length: 6, half: 1, threat: 1.6, color: "#d35400",
+            info: "High damage, only a strip in front. Pick its facing." },
+  sniper: { name: "Sniper",      cost: 35, dmg: 45, shape: "circle",  range: 6, single: true, threat: 1, color: "#1f2937",
+            info: "One target at a time: the tankiest." }
+};
+const SNIPER_PERIOD = 2;         // a sniper shoots once every 2 tiles of walking
+
+/* gold */
+const START_GOLD = 70;
+const WAVE_INCOME = 25;          // gold at the end of every wave
+const KILL_GOLD = 1;             // plus this per poacher stopped by your towers
+const PER_TYPE_TOP = 2;          // tower spots per type the AI assumes you might pick (top of the search)
+const PER_TYPE_DEEP = 1;         // ...and at deeper plies
 
 /* spawn regions */
 const REGION_SIZE = 4;           // each wave spawns inside a 4 x 4 region
@@ -34,7 +54,6 @@ const MUD_DAMAGE = 2;            // towers deal double damage in mud (enemies ar
 /* route candidates */
 const MAX_ROUTES = 8;            // routes the AI considers at the top of the search
 const DEEP_ROUTES = 3;           // routes at deeper plies (keeps depth 3 fast)
-const DEEP_TOWERS = 4;           // tower replies at deeper plies
 
 /* how the AI scores a route (the player cannot see the route, so a perfect reply is not guaranteed) */
 const GUESS_BLEND = 0.35;        // share of the score that ignores the player's reply tower
@@ -43,7 +62,6 @@ const FUTURE_DISCOUNT = 0.5;     // a wave one step further ahead counts half as
 const MAX_LIVES = 15;
 const MAX_WAVES = 10;
 const ENEMIES_PER_WAVE = 10;
-const START_TOWERS = 3;
 
 const MS_PER_TILE = 60;          // enemy walking speed
 const ENEMY_GAP = 1.5;           // tiles between enemies in a wave
@@ -71,7 +89,10 @@ const state = {
   depth: 2,
   lives: MAX_LIVES,
   wave: 0,
-  setupLeft: START_TOWERS,
+  gold: START_GOLD,
+  selected: "post",       // tower type the player is about to place
+  dir: 0,                  // facing of the next directional tower: 0 up, 1 right, 2 down, 3 left
+  hover: null,
   phase: "home",           // home | setup | idle | place | run | over
   route: null,             // the path locked by the AI for this wave
   routeInfo: null,         // the full route object (meters, death point, exit side)

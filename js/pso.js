@@ -11,23 +11,30 @@ function randomFreeTile() {
   return null;
 }
 
-/* a short test game on the current map: the enemy uses minimax (depth 1), the test player
-   adds a tower on one of the 3 tiles that cover the most of the route.
+/* a short test game on the current map: the enemy uses minimax (depth 1); the test player spends its gold on
+   random affordable towers at the start, then buys one of the 3 best-covering towers each wave.
    returns the average number of surviving enemies per wave */
 function simulateGame(waves) {
   let towers = [];
+  let gold = START_GOLD;
   let total = 0;
-  for (let k = 0; k < START_TOWERS; k++) {
+  const types = Object.keys(TOWER_TYPES);
+  for (let k = 0; k < 20; k++) {                            // starting purchases
+    const affordable = types.filter(id => TOWER_TYPES[id].cost <= gold);
     const tile = randomFreeTile();
-    if (tile) towers.push(tile);
+    if (!affordable.length || !tile) break;
+    const type = affordable[randInt(affordable.length)];
+    towers.push([tile[0], tile[1], type, randInt(4)]);
+    gold -= TOWER_TYPES[type].cost;
   }
   for (let wave = 0; wave < waves; wave++) {
-    const route = enemyNode(towers, 1, -INF, INF, wave, true).route;
+    const route = enemyNode(towers, 1, -INF, INF, wave, true, gold).route;
     if (!route) continue;
-    const options = towerCandidates(towers, route.path, wave);
-    const tower = options[randInt(Math.min(3, options.length))];
-    if (tower) towers = towers.concat([tower]);
+    const options = towerCandidates(towers, route.path, wave, gold);
+    const pick = options[randInt(Math.min(3, options.length))];
+    if (pick) { towers = towers.concat([pick.tower]); gold -= pick.cost; }
     total += survivors(route, towers, wave);
+    gold += WAVE_INCOME;
   }
   return total / waves;
 }

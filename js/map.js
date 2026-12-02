@@ -8,7 +8,28 @@ const inBounds = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID;
 const randInt = n => Math.floor(Math.random() * n);
 const distSq = (x1, y1, x2, y2) => (x1 - x2) ** 2 + (y1 - y2) ** 2;
 
-const inTowerRange = (x, y, [tx, ty]) => distSq(x, y, tx, ty) <= TOWER_RANGE ** 2;
+/* ===== Tower shapes =====
+   A tower is [x, y, type, dir]. FOOT[type][dir] lists the tiles it covers, relative to the tower. */
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];         // up, right, down, left
+const FOOT = {};
+for (const [id, def] of Object.entries(TOWER_TYPES)) {
+  FOOT[id] = [];
+  for (let dir = 0; dir < 4; dir++) {
+    const list = [];
+    if (def.shape === "circle") {
+      for (let dy = -def.range; dy <= def.range; dy++) {
+        for (let dx = -def.range; dx <= def.range; dx++) if (dx * dx + dy * dy <= def.range ** 2) list.push([dx, dy]);
+      }
+    } else {
+      const [fx, fy] = DIRS[dir], px = -fy, py = fx;      // forward and sideways unit vectors
+      for (let f = 1; f <= def.length; f++) {
+        for (let s = -def.half; s <= def.half; s++) list.push([fx * f + px * s, fy * f + py * s]);
+      }
+    }
+    FOOT[id].push({ list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) });
+  }
+}
+const inTowerRange = (x, y, t) => FOOT[t[2]][t[3] || 0].set.has((x - t[0]) * 64 + (y - t[1]));
 
 /* spawn of a given wave (clamped, so lookahead past the last wave is safe) */
 const spawnInfo = wave => state.spawns[Math.min(wave, MAX_WAVES - 1)];
@@ -35,19 +56,40 @@ function enemyHealth(index, wave) {
   return Math.round((index + 1) * 3 * (1 + growth * wave));
 }
 
-/* ===== Danger map: how many towers cover each tile ===== */
+/* ===== Danger map: how scary each tile is (sum of the threat of every tower covering it) ===== */
 function dangerMap(towers) {
   const danger = new Array(CELLS).fill(0);
-  const r = TOWER_RANGE;
-  for (const tower of towers) {
-    const [tx, ty] = tower;
-    for (let y = Math.max(0, ty - r); y <= Math.min(GRID - 1, ty + r); y++) {
-      for (let x = Math.max(0, tx - r); x <= Math.min(GRID - 1, tx + r); x++) {
-        if (inTowerRange(x, y, tower)) danger[tileId(x, y)]++;
-      }
+  for (const t of towers) {
+    const threat = TOWER_TYPES[t[2]].threat;
+    for (const [dx, dy] of FOOT[t[2]][t[3] || 0].list) {
+      const x = t[0] + dx, y = t[1] + dy;
+      if (inBounds(x, y)) danger[tileId(x, y)] += threat;
     }
   }
   return danger;
+}
+
+/* ===== Spawn regions: each wave's region touches or overlaps the previous one ===== */
+function regionOk(rx, ry, prev) {
+  const lo = REGION_BORDER_GAP, hi = GRID - REGION_SIZE - REGION_BORDER_GAP;
+  if (rx < lo || rx > hi || ry < lo || ry > hi) return false;
+  if (Math.min(rx, ry, GRID - REGION_SIZE - rx, GRID - REGION_SIZE - ry) > REGION_MAX_GAP) return false;
+  return !(prev && rx === prev.region[0] && ry === prev.region[1]);
+}
+
+function rollRegion(prev) {
+  const span = GRID - 2 * REGION_BORDER_GAP - REGION_SIZE + 1;
+  if (prev) {
+    for (let i = 0; i < 200; i++) {                       // shift by at most one region size: adjacent or merged
+      const rx = prev.region[0] + randInt(2 * REGION_SIZE + 1) - REGION_SIZE;
+      const ry = prev.region[1] + randInt(2 * REGION_SIZE + 1) - REGION_SIZE;
+      if (regionOk(rx, ry, prev)) return [rx, ry];
+    }
+  }
+  for (;;) {
+    const rx = REGION_BORDER_GAP + randInt(span), ry = REGION_BORDER_GAP + randInt(span);
+    if (regionOk(rx, ry, null)) return [rx, ry];
+  }
 }
 
 /* ===== Random map =====
@@ -127,19 +169,15 @@ function generateTerrain() {
     place(WATER, waters, WATER_COUNT);
     place(FOOD, foods, FOOD_COUNT);
 
-    // roll all spawn regions now (4 x 4, ring-shaped); a region whose spawn tile is stuck or cannot
+    // roll all spawn regions now (4 x 4, ring-shaped, each touching the one before); a region whose spawn tile is stuck or cannot
     // survive is simply rolled again, so one bad spot never throws away the whole map
     Object.assign(state, { terrain: t, waters, foods, spawns: [] });
     clearRouteCache();
     const spawns = [];
-    const span = GRID - 2 * REGION_BORDER_GAP - REGION_SIZE + 1;
     for (let w = 0; w < MAX_WAVES; w++) {
       let spawn = null;
       for (let tries = 0; tries < 80 && !spawn; tries++) {
-        let rx, ry;
-        do {
-          rx = REGION_BORDER_GAP + randInt(span); ry = REGION_BORDER_GAP + randInt(span);
-        } while (Math.min(rx, ry, GRID - REGION_SIZE - rx, GRID - REGION_SIZE - ry) > REGION_MAX_GAP);
+        const [rx, ry] = rollRegion(spawns[w - 1]);
         const free = [];
         for (let y = ry; y < ry + REGION_SIZE; y++) {
           for (let x = rx; x < rx + REGION_SIZE; x++) if (!isSolid(t[tileId(x, y)])) free.push([x, y]);

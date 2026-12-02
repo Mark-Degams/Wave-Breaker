@@ -48,7 +48,7 @@
     </svg>
 
     <h1>Wave Breaker</h1>
-    <p>You are the rangers. Poachers spawn inside a random 4x4 region on a large 45x45 map and try to reach <b>any edge of the map</b>. They must drink and eat on the way: walking drains thirst and hunger, and a wave that runs dry dies. The AI plans each route (and picks its exit) and expects your next tower. Mountains and rivers block walking (rivers have a few bridges), deserts drain water twice as fast, snow drains food twice as fast, and forest hides poachers from your towers. Survive 10 waves.</p>
+    <p>You are the rangers. Poachers spawn inside a random 4x4 region on a large 45x45 map and try to reach <b>any edge of the map</b>. They must drink and eat on the way: walking drains thirst and hunger, and a wave that runs dry dies. Each wave you earn gold and buy towers of different types: balanced posts, long-range watchtowers, a high-damage dart cannon that only fires in front, and a sniper that focuses the tankiest poacher. Later waves spawn right next to the previous one. The AI plans each route (and picks its exit) and expects your next purchase. Mountains and rivers block walking (rivers have a few bridges), deserts drain water twice as fast, snow drains food twice as fast, and forest hides poachers from your towers. Survive 10 waves.</p>
     <p><b>Choose difficulty</b> (it sets how many waves ahead the AI searches with minimax):</p>
 
     <button class="difficulty" data-depth="1"><b>Easy: depth 1</b><span>The AI only thinks about the current wave. Enemies get tougher slowly.</span></button>
@@ -71,6 +71,7 @@
     <div id="hud">
       <span>Lives <span class="bar"><i id="healthFill"></i></span><span id="healthText"></span></span>
       <span id="waveText"></span>
+      <span>Gold <b id="goldText"></b></span>
       <span id="difficultyText"></span>
     </div>
     <div id="meters">
@@ -78,6 +79,8 @@
       <span>Hunger <span class="bar"><i id="hungerFill"></i></span></span>
       <span class="hint">lead poacher</span>
     </div>
+
+    <div id="shop"></div>
 
     <div class="card board">
       <canvas id="canvas" width="720" height="720"></canvas>
@@ -92,7 +95,7 @@
     </div>
 
     <div class="row">
-      <button class="primary" id="skipBtn">Skip tower</button>
+      <button class="primary" id="skipBtn">Run wave</button>
       <button id="menuBtn">Menu</button>
     </div>
     <div id="legend">

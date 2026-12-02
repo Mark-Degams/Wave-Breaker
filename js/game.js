@@ -22,10 +22,10 @@ function newGame() {
   clearTimeout(state.timer);
   generateTerrain();
   Object.assign(state, {
-    towers: [], wave: 0, lives: MAX_LIVES, setupLeft: START_TOWERS,
+    towers: [], wave: 0, lives: MAX_LIVES, gold: START_GOLD, selected: "post", dir: 0, hover: null,
     route: null, routeInfo: null, lastRoute: null, candidates: [], anim: null, phase: "setup",
-    message: "Click 3 tiles to place your starting towers. The green box is where the first poachers spawn. " +
-             "They must reach any edge of the map, but they need water (blue) and food (orange) on the way. Mountains block everyone."
+    message: "You have " + START_GOLD + " gold: pick a tower type above and click the map to build. The green box is where the first poachers spawn " +
+             "(later waves spawn next to it). They must reach any edge, and they need water and food on the way. Press Start when ready."
   });
   draw();
 }
@@ -51,12 +51,15 @@ function startWave() {
   draw();
 }
 
+function tileFromEvent(event) {
+  const box = canvas.getBoundingClientRect();
+  return [Math.floor((event.clientX - box.left) / box.width * GRID), Math.floor((event.clientY - box.top) / box.height * GRID)];
+}
+
 function handleCanvasClick(event) {
   if (state.phase !== "place" && state.phase !== "setup") return;
 
-  const box = canvas.getBoundingClientRect();
-  const x = Math.floor((event.clientX - box.left) / box.width * GRID);
-  const y = Math.floor((event.clientY - box.top) / box.height * GRID);
+  const [x, y] = tileFromEvent(event);
   if (!inBounds(x, y)) return;
 
   if (inNoBuildZone(x, y)) {
@@ -65,31 +68,34 @@ function handleCanvasClick(event) {
     return;
   }
   const taken = state.towers.some(t => t[0] === x && t[1] === y);
-  if (!canBuild(x, y) || taken) return;                      // mountains, water and food tiles are not buildable
+  if (!canBuild(x, y) || taken) return;                      // mountains, rivers, bridges, water and food are not buildable
 
-  state.towers.push([x, y]);
-
-  if (state.phase === "setup") {
-    state.setupLeft--;
-    if (state.setupLeft === 0) {
-      state.phase = "idle";
-      state.message = "Starting the first wave…";
-      clearTimeout(state.timer);
-      state.timer = setTimeout(startWave, 600);
-    } else {
-      state.message = "Place " + state.setupLeft + " more tower(s).";
-    }
+  const def = TOWER_TYPES[state.selected];
+  if (state.gold < def.cost) {
+    state.message = `${def.name} costs ${def.cost} gold, you have ${state.gold}.`;
     draw();
     return;
   }
-  runWave();
+  state.gold -= def.cost;
+  state.towers.push([x, y, state.selected, def.shape === "forward" ? state.dir : 0]);
+  state.message = `${def.name} built. Gold left: ${state.gold}.`;
+  draw();
+}
+
+function startFirstWave() {
+  if (state.phase !== "setup") return;
+  state.phase = "idle";
+  state.message = "Starting the first wave…";
+  clearTimeout(state.timer);
+  state.timer = setTimeout(startWave, 300);
+  draw();
 }
 
 function runWave() {
   state.phase = "run";
   state.anim = {
     t0: performance.now(),
-    cum: damageAlong(state.route, state.towers),
+    deaths: simulateWave(state.route, state.towers, state.wave),   // path index where each enemy dies (-1 = never)
     done: [],
     leaked: 0
   };
@@ -118,7 +124,7 @@ function step(now) {
   for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
     if (!anim.done[i] && pos - i * ENEMY_GAP >= last) {
       anim.done[i] = true;
-      if (info.death < 0 && enemyHealth(i, state.wave) > anim.cum[last]) { state.lives--; anim.leaked++; }
+      if (info.death < 0 && anim.deaths[i] < 0) { state.lives--; anim.leaked++; }
     }
   }
   draw(pos);
@@ -139,6 +145,9 @@ function step(now) {
 
   // wave finished
   const leaked = anim.leaked;
+  const stopped = anim.deaths.filter(d => d >= 0 && (info.death < 0 || d < info.death)).length;
+  const earned = WAVE_INCOME + stopped * KILL_GOLD;
+  state.gold += earned;
   state.wave++;
   state.anim = null;
   state.phase = "idle";
@@ -147,12 +156,12 @@ function step(now) {
 
   let note = "";
   if (info.death >= 0) note = ` The whole wave ran out of ${info.cause === "thirst" ? "water" : "food"} and died.`;
-  if (state.depth === 3 && leaked >= 2 && state.towers.length > 3) {
+  if (state.depth === 3 && leaked >= 2 && state.towers.length > 2) {
     destroyBestTower(route);
     note += " An enemy destroyed your best tower!";
   }
   state.routeInfo = null;
-  state.message = `Wave ${state.wave}: ${leaked}/${ENEMIES_PER_WAVE} poachers got through.${note}` +
+  state.message = `Wave ${state.wave}: ${leaked}/${ENEMIES_PER_WAVE} poachers got through. +${earned} gold.${note}` +
                   (state.wave >= MAX_WAVES ? "" : " The next wave is coming…");
   draw();
   if (state.wave < MAX_WAVES) state.timer = setTimeout(startWave, 1500);
@@ -163,7 +172,17 @@ document.querySelectorAll(".difficulty").forEach(btn => {
   btn.onclick = () => startGame(+btn.dataset.depth);
 });
 canvas.onclick = handleCanvasClick;
-$("skipBtn").onclick = () => { if (state.phase === "place") runWave(); };
+$("skipBtn").onclick = () => { if (state.phase === "setup") startFirstWave(); else if (state.phase === "place") runWave(); };
+canvas.onmousemove = event => {
+  const [x, y] = tileFromEvent(event);
+  state.hover = inBounds(x, y) ? [x, y] : null;
+  if (state.phase === "place" || state.phase === "setup") draw();
+};
+canvas.onmouseleave = () => { state.hover = null; if (state.phase === "place" || state.phase === "setup") draw(); };
+document.onkeydown = event => {
+  if (event.key.toLowerCase() === "r" && TOWER_TYPES[state.selected].shape === "forward") { state.dir = (state.dir + 1) % 4; draw(); }
+};
+buildShop();
 $("menuBtn").onclick = showHome;
 $("endMenuBtn").onclick = showHome;
 $("againBtn").onclick = newGame;

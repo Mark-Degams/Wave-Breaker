@@ -128,3 +128,18 @@ canvas { display: block; width: 100%; height: auto; border-radius: 8px; cursor: 
 /* terrain legend */
 #legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 12px; opacity: .85; }
 #legend i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
+
+/* tower shop */
+#shop { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.tower-btn { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 6px; align-items: center; padding: 6px 8px; text-align: left; font-size: 12.5px; }
+.tower-btn i { width: 12px; height: 12px; border-radius: 3px; }
+.tower-btn em { font-style: normal; font-weight: 700; }
+.tower-btn small { grid-column: 1 / -1; font-size: 11px; opacity: .75; line-height: 1.25; }
+.tower-btn.selected { outline: 2px solid var(--accent); border-color: var(--accent); }
+.tower-btn.poor { opacity: .5; }
+#dirs { grid-column: 1 / -1; display: none; gap: 6px; align-items: center; font-size: 12.5px; }
+#dirs button { padding: 4px 10px; }
+#dirs button.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+#dirs span:last-child { opacity: .6; }
+button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 640px) { #shop { grid-template-columns: repeat(2, 1fr); } }

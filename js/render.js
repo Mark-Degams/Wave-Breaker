@@ -9,7 +9,7 @@ const COLORS = {
   desert: "#f0d98c", desertDot: "#d3b35e", snow: "#e4eef8", snowDot: "#ffffff", forest: "#a9d3a4", tree: "#2f7d46",
   river: "#2f6fb0", riverLine: "#6fa8dc", bridge: "#b07d4b", bridgePlank: "#7a5230",
   food: "#e67e22", leaf: "#3f9b5a", tileA: "#eef1f6", tileB: "#e6eaf1",
-  tower: "#2f6fbf", border: "#c0392b", spawn: "#22a35a", enemy: "#8e44ad", route: "#f39c12"
+  border: "#c0392b", spawn: "#22a35a", enemy: "#8e44ad", route: "#f39c12"
 };
 
 const tileCenter = id => [tileX(id) * TILE + TILE / 2, tileY(id) * TILE + TILE / 2];
@@ -117,20 +117,94 @@ function drawSpawnRegions() {
   ctx.setLineDash([]);
 }
 
+function drawTower(t) {
+  const def = TOWER_TYPES[t[2]];
+  const x = t[0] * TILE, y = t[1] * TILE, cx = x + TILE / 2, cy = y + TILE / 2;
+  ctx.fillStyle = def.color;
+  ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+  if (def.shape === "forward") {                        // arrow shows where it shoots
+    const [dx, dy] = DIRS[t[3]];
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * 5, cy + dy * 5);
+    ctx.lineTo(cx - dy * 3 - dx, cy + dx * 3 - dy);
+    ctx.lineTo(cx + dy * 3 - dx, cy - dx * 3 - dy);
+    ctx.closePath(); ctx.fill();
+  } else if (def.single) {                              // crosshair
+    ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.stroke();
+  } else if (t[2] === "watch") {                        // small flag
+    ctx.fillRect(cx - 1, cy - 4, 2, 8);
+  }
+}
+
+/* where the next tower would stand and what it would cover */
+function drawPreview() {
+  if (!state.hover || (state.phase !== "place" && state.phase !== "setup")) return;
+  const [hx, hy] = state.hover;
+  const type = state.selected, def = TOWER_TYPES[type];
+  const okSpot = canBuild(hx, hy) && !state.towers.some(t => t[0] === hx && t[1] === hy) && state.gold >= def.cost;
+  ctx.fillStyle = okSpot ? "rgba(47,111,191,.28)" : "rgba(192,57,43,.28)";
+  for (const [dx, dy] of FOOT[type][state.dir].list) {
+    if (inBounds(hx + dx, hy + dy)) ctx.fillRect((hx + dx) * TILE, (hy + dy) * TILE, TILE, TILE);
+  }
+  ctx.strokeStyle = okSpot ? def.color : COLORS.border; ctx.lineWidth = 2;
+  ctx.strokeRect(hx * TILE + 1, hy * TILE + 1, TILE - 2, TILE - 2);
+}
+
 function drawEnemies(pos) {
-  const route = state.route, cum = state.anim.cum, death = state.routeInfo.death;
+  const route = state.route, deaths = state.anim.deaths, thirst = state.routeInfo.death;
   for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
     const q = pos - i * ENEMY_GAP;
     if (q < 0 || q > route.length - 0.5) continue;
     const k = Math.min(route.length - 1, Math.floor(q));
-    if (death >= 0 && k >= death) continue;               // died of thirst or hunger
-    if (enemyHealth(i, state.wave) <= cum[k]) continue;   // shot dead
+    if (thirst >= 0 && k >= thirst) continue;                // died of thirst or hunger
+    if (deaths[i] >= 0 && k >= deaths[i]) continue;          // stopped by a tower
     const [x, y] = tileCenter(route[k]);
     ctx.fillStyle = COLORS.enemy;
     ctx.beginPath();
-    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.arc(x, y, 4 + (i >= 7 ? 1.5 : 0), 0, Math.PI * 2);   // the tankiest ones are drawn bigger
     ctx.fill();
   }
+}
+
+/* ===== Tower shop ===== */
+const DIR_LABELS = ["↑", "→", "↓", "←"];
+
+function buildShop() {
+  const shop = $("shop");
+  shop.innerHTML = "";
+  for (const [id, def] of Object.entries(TOWER_TYPES)) {
+    const btn = document.createElement("button");
+    btn.className = "tower-btn";
+    btn.dataset.type = id;
+    btn.innerHTML = `<i style="background:${def.color}"></i><b>${def.name}</b><em>${def.cost}g</em><small>${def.info}</small>`;
+    btn.onclick = () => { state.selected = id; draw(); };
+    shop.appendChild(btn);
+  }
+  const dirs = document.createElement("div");
+  dirs.id = "dirs";
+  dirs.innerHTML = "<span>Facing:</span>";
+  DIR_LABELS.forEach((label, dir) => {
+    const btn = document.createElement("button");
+    btn.dataset.dir = dir;
+    btn.textContent = label;
+    btn.onclick = () => { state.dir = dir; draw(); };
+    dirs.appendChild(btn);
+  });
+  const hint = document.createElement("span");
+  hint.textContent = "(or press R)";
+  dirs.appendChild(hint);
+  shop.appendChild(dirs);
+}
+
+function updateShop() {
+  document.querySelectorAll(".tower-btn").forEach(btn => {
+    btn.classList.toggle("selected", btn.dataset.type === state.selected);
+    btn.classList.toggle("poor", TOWER_TYPES[btn.dataset.type].cost > state.gold);
+  });
+  const dirs = $("dirs");
+  dirs.style.display = TOWER_TYPES[state.selected].shape === "forward" ? "flex" : "none";
+  dirs.querySelectorAll("button").forEach(btn => btn.classList.toggle("selected", +btn.dataset.dir === state.dir));
 }
 
 function updateHud(pos) {
@@ -144,6 +218,12 @@ function updateHud(pos) {
   $("waveText").textContent = "Wave " + Math.min(MAX_WAVES, state.wave + (won || lost ? 0 : 1)) + "/" + MAX_WAVES;
   $("difficultyText").textContent = DIFFICULTY[state.depth].name + " (depth " + state.depth + ")";
   $("log").textContent = state.message;
+  $("goldText").textContent = state.gold;
+  updateShop();
+  $("shop").style.display = state.phase === "home" ? "none" : "";
+  const skip = $("skipBtn");
+  skip.textContent = state.phase === "setup" ? "Start wave 1" : "Run wave";
+  skip.disabled = !(state.phase === "setup" || state.phase === "place");
 
   // meters of the lead enemy while a wave walks; full otherwise
   let thirst = 1, hunger = 1;
@@ -157,8 +237,8 @@ function updateHud(pos) {
 
   $("banner").style.display = placing ? "block" : "none";
   $("banner").textContent = state.phase === "setup"
-    ? "Place a starting tower (" + state.setupLeft + " left)"
-    : "Place a tower, or press Skip";
+    ? "Spend your gold on towers, then press Start"
+    : "Buy towers (gold: " + state.gold + "), then press Run wave";
 
   $("endScreen").style.display = won || lost ? "flex" : "none";
   $("endTitle").textContent = won ? "You win!" : "The poachers got through";
@@ -179,8 +259,8 @@ function draw(pos) {
   if (state.route && (state.phase === "run" || practice)) strokePath(state.route, COLORS.route, 3, []);
   if (state.lastRoute && !state.route) strokePath(state.lastRoute, "rgba(243,156,18,.4)", 2, [3, 3]);
 
-  ctx.fillStyle = COLORS.tower;
-  for (const [tx, ty] of state.towers) ctx.fillRect(tx * TILE + 3, ty * TILE + 3, TILE - 6, TILE - 6);
+  for (const t of state.towers) drawTower(t);
+  drawPreview();
 
   if (state.anim && pos !== undefined) drawEnemies(pos);
   updateHud(pos);
