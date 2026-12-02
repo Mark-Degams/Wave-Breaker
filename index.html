@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wave Breaker</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HOME SCREEN -->
+  <div id="home" class="card">
+    <svg class="art" viewBox="0 0 400 150" role="img" aria-label="A tower shooting at a poacher walking toward the edge of the map">
+      <rect width="400" height="150" fill="#e6eaf1"/>
+      <path d="M0 116 Q100 100 200 114 T400 110 V150 H0Z" fill="#9ccf9a"/>
+      <path d="M150 126 Q250 142 360 124" stroke="#f39c12" stroke-width="4" stroke-dasharray="6 6" fill="none" stroke-linecap="round"/>
+      <circle cx="90" cy="98" r="62" fill="rgba(220,60,60,.12)" stroke="rgba(220,60,60,.5)" stroke-width="1.5" stroke-dasharray="5 5"/>
+      <!-- tree -->
+      <rect x="22" y="108" width="6" height="20" fill="#8a5a2b"/>
+      <circle cx="25" cy="102" r="15" fill="#3f9b5a"/>
+      <!-- tower -->
+      <rect x="70" y="80" width="40" height="46" rx="3" fill="#2f6fbf"/>
+      <rect x="70" y="70" width="10" height="12" fill="#2f6fbf"/>
+      <rect x="85" y="70" width="10" height="12" fill="#2f6fbf"/>
+      <rect x="100" y="70" width="10" height="12" fill="#2f6fbf"/>
+      <path d="M84 126v-12a6 6 0 0 1 12 0v12z" fill="#1d4f8f"/>
+      <rect x="86" y="88" width="8" height="10" rx="2" fill="#cfe0f5"/>
+      <line x1="90" y1="70" x2="90" y2="50" stroke="#1d2330" stroke-width="2"/>
+      <path d="M90 50l16 6-16 6z" fill="#f39c12"/>
+      <!-- shot -->
+      <line x1="122" y1="92" x2="150" y2="92" stroke="#f39c12" stroke-width="3" stroke-linecap="round" opacity=".5"/>
+      <circle cx="158" cy="92" r="5" fill="#f39c12"/>
+      <!-- enemy -->
+      <ellipse cx="250" cy="128" rx="20" ry="4" fill="rgba(0,0,0,.15)"/>
+      <ellipse cx="250" cy="104" rx="22" ry="21" fill="#8e44ad"/>
+      <rect x="234" y="120" width="9" height="9" rx="3" fill="#6c3483"/>
+      <rect x="257" y="120" width="9" height="9" rx="3" fill="#6c3483"/>
+      <circle cx="242" cy="100" r="6" fill="#fff"/>
+      <circle cx="258" cy="100" r="6" fill="#fff"/>
+      <circle cx="240" cy="101" r="2.5" fill="#1d2330"/>
+      <circle cx="256" cy="101" r="2.5" fill="#1d2330"/>
+      <path d="M235 91l12 4M265 91l-12 4" stroke="#1d2330" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M243 114q7 5 14 0" stroke="#1d2330" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      <!-- base -->
+      <rect x="360" y="102" width="26" height="26" rx="3" fill="#c0392b"/>
+      <rect x="367" y="110" width="12" height="18" fill="#7b241c"/>
+    </svg>
+
+    <h1>Wave Breaker</h1>
+    <p>You are the rangers. Poachers spawn inside a random 4x4 region on a large 45x45 map and try to reach <b>any edge of the map</b>. They must drink and eat on the way: walking drains thirst and hunger, and a wave that runs dry dies. The AI plans each route (and picks its exit) and expects your next tower. Mountains and rivers block walking (rivers have a few bridges), deserts drain water twice as fast, snow drains food twice as fast, and forest hides poachers from your towers. Survive 10 waves.</p>
+    <p><b>Choose difficulty</b> (it sets how many waves ahead the AI searches with minimax):</p>
+
+    <button class="difficulty" data-depth="1"><b>Easy: depth 1</b><span>The AI only thinks about the current wave. Enemies get tougher slowly.</span></button>
+    <button class="difficulty" data-depth="2"><b>Normal: depth 2</b><span>The AI also predicts your tower reply for the next wave. Enemies get tougher faster.</span></button>
+    <button class="difficulty" data-depth="3"><b>Hard: depth 3</b><span>The AI looks two waves ahead and enemies get tougher quickly. If 2 or more poachers get through, one of your towers is destroyed. Each turn can take a few seconds.</span></button>
+
+    <div class="options">
+      <label><input type="checkbox" id="alphaBeta" checked> alpha-beta pruning</label>
+      &nbsp;
+      <label><input type="checkbox" id="showRoute"> show AI route (practice)</label>
+    </div>
+    <div class="options">
+      <button id="psoBtn">Tune route weights with PSO</button>
+      <span id="psoText"></span>
+    </div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="game" hidden>
+    <div id="hud">
+      <span>Lives <span class="bar"><i id="healthFill"></i></span><span id="healthText"></span></span>
+      <span id="waveText"></span>
+      <span id="difficultyText"></span>
+    </div>
+    <div id="meters">
+      <span>Thirst <span class="bar"><i id="thirstFill"></i></span></span>
+      <span>Hunger <span class="bar"><i id="hungerFill"></i></span></span>
+      <span class="hint">lead poacher</span>
+    </div>
+
+    <div class="card board">
+      <canvas id="canvas" width="720" height="720"></canvas>
+      <div id="banner"></div>
+      <div id="endScreen">
+        <h2 id="endTitle"></h2>
+        <div class="row">
+          <button class="primary" id="againBtn">Play again</button>
+          <button id="endMenuBtn">Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="primary" id="skipBtn">Skip tower</button>
+      <button id="menuBtn">Menu</button>
+    </div>
+    <div id="legend">
+      <span><i style="background:#f0d98c"></i>Desert: 2x thirst</span>
+      <span><i style="background:#e4eef8;border:1px solid #b9c9da"></i>Snow: 2x hunger</span>
+      <span><i style="background:#a9d3a4"></i>Forest: towers deal half damage</span>
+      <span><i style="background:#2f6fb0"></i>River: cross at bridges</span>
+      <span><i style="background:#4a5160"></i>Mountain</span>
+    </div>
+    <div id="log"></div>
+  </div>
+
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/map.js"></script>
+<script src="js/astar.js"></script>
+<script src="js/minimax.js"></script>
+<script src="js/pso.js"></script>
+<script src="js/render.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
