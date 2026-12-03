@@ -123,14 +123,14 @@ function step(now) {
   const anim = state.anim;
   if (!anim || state.phase !== "run") return;
 
-  const route = state.route, info = state.routeInfo, sim = anim.sim;
+  const route = state.route, sim = anim.sim;
   const pos = (now - anim.t0) / MS_PER_TILE, tick = Math.floor(pos);
 
-  // an enemy that reaches the border alive costs one life (none do if the wave dies of thirst or hunger)
+  // an enemy that reaches the border alive costs one life (sim.exit stays -1 for one that died of thirst or hunger)
   for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
     if (!anim.done[i] && sim.exit[i] >= 0 && tick >= sim.exit[i]) {
       anim.done[i] = true;
-      if (info.death < 0) { state.lives--; anim.leaked++; }
+      state.lives--; anim.leaked++;
     }
   }
   draw(pos);
@@ -151,7 +151,8 @@ function step(now) {
 
   // wave finished
   const leaked = anim.leaked;
-  const stopped = sim.dead.filter(d => d >= 0 && (info.death < 0 || d < info.death)).length;
+  const stopped = sim.cause.filter(c => c === "tower").length;          // only your towers earn gold
+  const thirsty = sim.cause.filter(c => c === "thirst").length, starved = sim.cause.filter(c => c === "hunger").length;
   const earned = WAVE_INCOME + stopped * KILL_GOLD;
   state.gold += earned;
   state.wave++;
@@ -170,7 +171,8 @@ function step(now) {
   const broken = before - state.towers.length;
 
   let note = "";
-  if (info.death >= 0) note = ` The whole wave ran out of ${info.cause === "thirst" ? "water" : "food"} and died.`;
+  if (thirsty) note += ` ${thirsty} ran out of water.`;
+  if (starved) note += ` ${starved} ran out of food.`;
   if (broken) note += ` ${broken} wall${broken > 1 ? "s were" : " was"} broken.`;
   if (state.depth === 3 && leaked >= 2 && state.towers.filter(t => !TOWER_TYPES[t[2]].wall).length > 2) {
     destroyBestTower(route);

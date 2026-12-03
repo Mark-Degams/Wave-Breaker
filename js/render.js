@@ -1,20 +1,41 @@
 "use strict";
 
 const canvas = $("canvas");
-canvas.width = canvas.height = GRID * TILE;      // follows the board size
+canvas.width = canvas.height = GRID * TILE;
 const ctx = canvas.getContext("2d");
 
+/* ===== Tactical Field-Map Color Palette ===== */
 const COLORS = {
-  mountain: "#4a5160", mountainTop: "#6b7385", mud: "#d8c7a3", water: "#4aa3df", waterLight: "#a9d6f5",
-  desert: "#f0d98c", desertDot: "#d3b35e", snow: "#e4eef8", snowDot: "#ffffff", forest: "#a9d3a4", tree: "#2f7d46",
-  river: "#2f6fb0", riverLine: "#6fa8dc", bridge: "#b07d4b", bridgePlank: "#7a5230",
-  food: "#e67e22", leaf: "#3f9b5a", tileA: "#eef1f6", tileB: "#e6eaf1",
-  border: "#c0392b", spawn: "#22a35a", enemy: "#8e44ad", route: "#f39c12"
+  tileA: "#c8d6b9", tileB: "#bfd0ae",
+  mountain: "#4a5160", mountainTop: "#788296", mountainShadow: "#353b47",
+  mud: "#a68a64", mudDark: "#856c4c",
+  desert: "#e8c97a", desertDot: "#c9a652",
+  snow: "#e4eef8", snowLine: "#b9c9da",
+  forest: "#6b9e78", tree: "#3b6e4c", treeLight: "#4f8560",
+  river: "#2f6fb0", riverLine: "#7fb5e6",
+  bridge: "#9c6b3e", bridgePlank: "#6d4827",
+  waterBank: "#dec484", water: "#3da5d9", waterLight: "#7fc8eb",
+  cacheCrate: "#556b2f", cacheStrap: "#8b5a2b",
+  road: "#595e66", roadLine: "#e6b800",
+  spawn: "#2a9d8f",
+  poacher: "#6b4226", poacherHat: "#374151", poacherCamo: "#3f5335",
+  route: "#d97706",
+  ink: "#1e242b"
+};
+
+/* Non-lethal display metadata (keeps config.js keys intact so nothing breaks) */
+const UNIT_META = {
+  post:   { label: "Patrol Post",        color: "#2b6cb0", info: "Balanced ranger patrol (4-tile radius)." },
+  watch:  { label: "Lookout",            color: "#2a9d8f", info: "Wide 6-tile observation. Max 3." },
+  cannon: { label: "Net Launcher",       color: "#d97706", info: "High containment in a forward strip." },
+  sniper: { label: "Surveillance Drone", color: "#1f2937", info: "Tracks highest-evasion poacher." },
+  wall:   { label: "Fence Line",         color: "#718096", info: "Delays poachers; they must cut through." }
 };
 
 const tileCenter = id => [tileX(id) * TILE + TILE / 2, tileY(id) * TILE + TILE / 2];
 
 function strokePath(path, color, width, dash) {
+  if (!path || !path.length) return;
   ctx.beginPath();
   path.forEach((tile, i) => {
     const [x, y] = tileCenter(tile);
@@ -27,176 +48,432 @@ function strokePath(path, color, width, dash) {
   ctx.setLineDash([]);
 }
 
+/* ===== 2D Tile & Environment Rendering ===== */
+function drawWaterhole(x, y, raided) {
+  const cx = x + TILE / 2, cy = y + TILE / 2;
+  // Sandy mudbank + turquoise pool
+  ctx.fillStyle = COLORS.waterBank;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, TILE * 0.48, TILE * 0.40, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = COLORS.water;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, TILE * 0.36, TILE * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = COLORS.waterLight;
+  ctx.beginPath();
+  ctx.ellipse(cx - 1.5, cy - 1, TILE * 0.16, TILE * 0.09, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Miniature wildlife silhouettes drinking at unraided waterholes
+  if (!raided) {
+    ctx.fillStyle = "#334155";
+    // Tiny rhino/elephant dots on bank
+    ctx.fillRect(x + 2, y + 2, 4, 2.5);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(x + 6, y + 2, 1.2, 1); // tusk/horn glint
+
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(x + TILE - 6, y + TILE - 4.5, 4, 2.5);
+  }
+}
+
+function drawSupplyCache(x, y) {
+  const cx = x + TILE / 2, cy = y + TILE / 2;
+  // Olive-drab hidden stash crate with brown rope strap
+  ctx.fillStyle = COLORS.cacheCrate;
+  ctx.fillRect(cx - 5, cy - 4, 10, 8);
+  ctx.strokeStyle = COLORS.ink;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(cx - 5, cy - 4, 10, 8);
+
+  ctx.fillStyle = COLORS.cacheStrap;
+  ctx.fillRect(cx - 5, cy - 1, 10, 2);
+  ctx.fillRect(cx - 1, cy - 4, 2, 8);
+}
+
 function drawTerrain(danger) {
+  const raidedSet = state.raidedWaters || new Set();
+
   for (let y = 0; y < GRID; y++) {
     for (let x = 0; x < GRID; x++) {
-      const type = state.terrain[tileId(x, y)];
+      const id = tileId(x, y);
+      const type = state.terrain[id];
+      const px = x * TILE, py = y * TILE;
+      const cx = px + TILE / 2, cy = py + TILE / 2;
+
+      // Base ground color
       ctx.fillStyle = type === MOUNTAIN ? COLORS.mountain
                     : type === MUD ? COLORS.mud
-                    : type === WATER ? COLORS.water
                     : type === DESERT ? COLORS.desert
                     : type === SNOW ? COLORS.snow
                     : type === FOREST ? COLORS.forest
                     : type === RIVER ? COLORS.river
                     : type === BRIDGE ? COLORS.bridge
                     : (x + y) % 2 ? COLORS.tileA : COLORS.tileB;
-      ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      ctx.fillRect(px, py, TILE, TILE);
 
-      const cx = x * TILE + TILE / 2, cy = y * TILE + TILE / 2;
-      if (type === MOUNTAIN) {                            // little peak
+      // Terrain detail sprites
+      if (type === MOUNTAIN) {
+        ctx.fillStyle = COLORS.mountainShadow;
+        ctx.beginPath();
+        ctx.moveTo(cx, py + 2);
+        ctx.lineTo(px + TILE - 2, py + TILE - 2);
+        ctx.lineTo(px + 2, py + TILE - 2);
+        ctx.closePath();
+        ctx.fill();
         ctx.fillStyle = COLORS.mountainTop;
         ctx.beginPath();
-        ctx.moveTo(cx, y * TILE + 3); ctx.lineTo(x * TILE + TILE - 3, y * TILE + TILE - 3);
-        ctx.lineTo(x * TILE + 3, y * TILE + TILE - 3); ctx.closePath(); ctx.fill();
-      } else if (type === DESERT || type === SNOW) {       // dots
-        ctx.fillStyle = type === DESERT ? COLORS.desertDot : COLORS.snowDot;
-        const px = x * TILE, py = y * TILE;
-        ctx.fillRect(px + 4, py + 4, 2, 2); ctx.fillRect(px + 10, py + 7, 2, 2); ctx.fillRect(px + 5, py + 11, 2, 2);
-      } else if (type === FOREST) {                         // small tree
+        ctx.moveTo(cx, py + 2);
+        ctx.lineTo(cx + 3, py + 8);
+        ctx.lineTo(cx - 2, py + 7);
+        ctx.closePath();
+        ctx.fill();
+      } else if (type === DESERT) {
+        ctx.fillStyle = COLORS.desertDot;
+        ctx.fillRect(px + 3, py + 4, 2, 1.5);
+        ctx.fillRect(px + 10, py + 8, 2, 1.5);
+        ctx.fillRect(px + 5, py + 12, 2, 1.5);
+      } else if (type === SNOW) {
+        ctx.strokeStyle = COLORS.snowLine;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px + 3, py + 6); ctx.lineTo(px + 9, py + 6);
+        ctx.moveTo(px + 6, py + 11); ctx.lineTo(px + 13, py + 11);
+        ctx.stroke();
+      } else if (type === MUD) {
+        ctx.fillStyle = COLORS.mudDark;
+        ctx.beginPath();
+        ctx.ellipse(cx - 2, cy + 1, 3, 1.8, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + 3, cy - 2, 2, 1.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (type === FOREST) {
+        // Layered canopy silhouette
         ctx.fillStyle = COLORS.tree;
         ctx.beginPath();
-        ctx.moveTo(cx, y * TILE + 3); ctx.lineTo(x * TILE + TILE - 4, y * TILE + TILE - 4);
-        ctx.lineTo(x * TILE + 4, y * TILE + TILE - 4); ctx.closePath(); ctx.fill();
-      } else if (type === RIVER) {                          // wave line
-        ctx.strokeStyle = COLORS.riverLine; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(x * TILE + 2, cy); ctx.quadraticCurveTo(cx - 3, cy - 4, cx, cy);
-        ctx.quadraticCurveTo(cx + 3, cy + 4, x * TILE + TILE - 2, cy); ctx.stroke();
-      } else if (type === BRIDGE) {                         // planks
+        ctx.arc(cx - 2, cy + 1, 4.5, 0, Math.PI * 2);
+        ctx.arc(cx + 2.5, cy - 1, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = COLORS.treeLight;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (type === RIVER) {
+        ctx.strokeStyle = COLORS.riverLine;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(px + 2, cy);
+        ctx.quadraticCurveTo(cx - 3, cy - 3.5, cx, cy);
+        ctx.quadraticCurveTo(cx + 3, cy + 3.5, px + TILE - 2, cy);
+        ctx.stroke();
+      } else if (type === BRIDGE) {
         ctx.fillStyle = COLORS.bridgePlank;
-        for (let k = 3; k < TILE; k += 5) ctx.fillRect(x * TILE + 1, y * TILE + k, TILE - 2, 1.5);
+        for (let k = 2; k < TILE; k += 4) ctx.fillRect(px + 1, py + k, TILE - 2, 1.5);
       } else if (type === WATER) {
-        ctx.fillStyle = COLORS.waterLight;
-        ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+        drawWaterhole(px, py, raidedSet.has(id));
       } else if (type === FOOD) {
-        ctx.fillStyle = COLORS.food;
-        ctx.beginPath(); ctx.arc(cx, cy + 1, 5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = COLORS.leaf;
-        ctx.fillRect(cx - 1, cy - 7, 2, 4);
+        drawSupplyCache(px, py);
       }
 
-      const level = danger[tileId(x, y)];
-      if (level && !isSolid(type)) {                   // red tint = tower danger
-        ctx.fillStyle = `rgba(220,60,60,${Math.min(0.55, 0.14 * level)})`;
-        ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      // Subtle patrol coverage heat overlay (cool tactical blue instead of lethal red)
+      const level = danger[id];
+      if (level && !isSolid(type)) {
+        ctx.fillStyle = `rgba(43, 108, 176, ${Math.min(0.36, 0.10 * level)})`;
+        ctx.fillRect(px, py, TILE, TILE);
       }
     }
   }
 }
 
-/* the whole border is the exit: poachers win a life by reaching it */
+/* Perimeter Extraction Road along all 4 borders */
 function drawBorder() {
-  ctx.fillStyle = "rgba(192,57,43,.28)";
-  ctx.fillRect(0, 0, canvas.width, TILE);
-  ctx.fillRect(0, canvas.height - TILE, canvas.width, TILE);
-  ctx.fillRect(0, TILE, TILE, canvas.height - 2 * TILE);
-  ctx.fillRect(canvas.width - TILE, TILE, TILE, canvas.height - 2 * TILE);
-  ctx.strokeStyle = COLORS.border;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(TILE, TILE, canvas.width - 2 * TILE, canvas.height - 2 * TILE);
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = "rgba(89, 94, 102, 0.78)";
+  ctx.fillRect(0, 0, W, TILE);
+  ctx.fillRect(0, H - TILE, W, TILE);
+  ctx.fillRect(0, TILE, TILE, H - 2 * TILE);
+  ctx.fillRect(W - TILE, TILE, TILE, H - 2 * TILE);
+
+  // Dashed yellow highway centerlines
+  ctx.strokeStyle = COLORS.roadLine;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 6]);
+  ctx.strokeRect(TILE / 2, TILE / 2, W - TILE, H - TILE);
+  ctx.setLineDash([]);
+
+  // Inner reserve boundary line
+  ctx.strokeStyle = COLORS.ink;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(TILE, TILE, W - 2 * TILE, H - 2 * TILE);
 }
 
-/* only the CURRENT spawn region is shown (with its no-build margin); the next one stays hidden */
+/* Poacher Drop-Off Zone (Spawn Region) with tactical brackets & vehicle mark */
 function drawSpawnRegions() {
   if (!state.spawns.length || state.phase === "home") return;
   const box = (region, margin) => [
-    (region[0] - margin) * TILE, (region[1] - margin) * TILE, (REGION_SIZE + 2 * margin) * TILE, (REGION_SIZE + 2 * margin) * TILE
+    (region[0] - margin) * TILE, (region[1] - margin) * TILE,
+    (REGION_SIZE + 2 * margin) * TILE, (REGION_SIZE + 2 * margin) * TILE
   ];
   const wave = Math.min(state.wave, MAX_WAVES - 1);
 
+  // No-build buffer zone
   const zone = box(spawnInfo(wave).region, ZONE_MARGIN);
-  ctx.fillStyle = "rgba(0,0,0,.06)";
+  ctx.fillStyle = "rgba(30, 36, 43, 0.05)";
   ctx.fillRect(...zone);
-  ctx.setLineDash([3, 4]); ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1;
+  ctx.setLineDash([3, 4]);
+  ctx.strokeStyle = "rgba(30, 36, 43, 0.35)";
+  ctx.lineWidth = 1;
   ctx.strokeRect(...zone);
 
-  const now = box(spawnInfo(wave).region, 0);
+  // Active 4x4 Drop-off Zone
+  const [nx, ny, nw, nh] = box(spawnInfo(wave).region, 0);
   ctx.setLineDash([]);
-  ctx.fillStyle = "rgba(34,163,90,.30)"; ctx.fillRect(...now);
-  ctx.strokeStyle = COLORS.spawn; ctx.lineWidth = 2; ctx.strokeRect(...now);
+  ctx.fillStyle = "rgba(42, 157, 143, 0.22)";
+  ctx.fillRect(nx, ny, nw, nh);
+  ctx.strokeStyle = COLORS.spawn;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(nx, ny, nw, nh);
 
-  ctx.setLineDash([]);
+  // Tiny off-road vehicle icon in top-left corner of drop-off zone
+  ctx.fillStyle = "#374151";
+  ctx.fillRect(nx + 4, ny + 4, 11, 6);
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillRect(nx + 6, ny + 5, 4, 4);
+
+  // Label
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = "bold 8px system-ui, sans-serif";
+  ctx.fillText("DROP-OFF", nx + 4, ny + nh - 4);
 }
 
+/* ===== Non-Lethal Patrol Unit Sprites ===== */
 function drawTower(t) {
-  const def = TOWER_TYPES[t[2]];
-  const x = t[0] * TILE, y = t[1] * TILE, cx = x + TILE / 2, cy = y + TILE / 2;
-  if (def.wall) {                                       // bricks; the bar at the bottom is its hit points
-    ctx.fillStyle = def.color;
-    ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
-    ctx.fillStyle = "rgba(0,0,0,.35)";
-    ctx.fillRect(x + 1, y + TILE / 2, TILE - 2, 1); ctx.fillRect(cx, y + 1, 1, TILE / 2 - 1); ctx.fillRect(x + TILE / 3, y + TILE / 2, 1, TILE / 2 - 1);
+  const type = t[2];
+  const def = TOWER_TYPES[type];
+  const meta = UNIT_META[type] || { color: def.color };
+  const x = t[0] * TILE, y = t[1] * TILE;
+  const cx = x + TILE / 2, cy = y + TILE / 2;
+
+  // Fence Line (wall)
+  if (def.wall) {
+    ctx.fillStyle = "#4a5568";
+    ctx.fillRect(x + 1, y + 2, 2.5, TILE - 6);
+    ctx.fillRect(x + TILE - 3.5, y + 2, 2.5, TILE - 6);
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + 4); ctx.lineTo(x + TILE - 3, y + 4);
+    ctx.moveTo(x + 3, y + 8); ctx.lineTo(x + TILE - 3, y + 8);
+    ctx.moveTo(x + 3, y + 4); ctx.lineTo(x + TILE - 3, y + 8);
+    ctx.moveTo(x + TILE - 3, y + 4); ctx.lineTo(x + 3, y + 8);
+    ctx.stroke();
+
+    // Structural integrity bar
+    ctx.fillStyle = "#1e242b";
+    ctx.fillRect(x + 1, y + TILE - 4, TILE - 2, 3);
     ctx.fillStyle = "#2ecc71";
     ctx.fillRect(x + 1, y + TILE - 4, (TILE - 2) * Math.max(0, t[4]) / def.hp, 3);
     return;
   }
-  ctx.fillStyle = def.color;
-  ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
-  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
-  if (def.shape === "forward") {                        // arrow shows where it shoots
+
+  // Ground shadow
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 5, 6, 2.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (type === "post") {
+    // Patrol Post: Ranger badge shield cabin
+    ctx.fillStyle = meta.color;
+    ctx.fillRect(x + 2.5, y + 2.5, TILE - 5, TILE - 5);
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x + 2.5, y + 2.5, TILE - 5, TILE - 5);
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.moveTo(cx, y + 4.5);
+    ctx.lineTo(cx + 3, y + 7);
+    ctx.lineTo(cx, y + 11.5);
+    ctx.lineTo(cx - 3, y + 7);
+    ctx.closePath();
+    ctx.fill();
+  } else if (type === "watch") {
+    // Lookout Tower: Octagonal cabin + radar dot
+    ctx.fillStyle = meta.color;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "#e6b800";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === "cannon") {
+    // Net Launcher: Safety-amber directional housing + chevron
+    ctx.fillStyle = meta.color;
+    ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
     const [dx, dy] = DIRS[t[3]];
+    ctx.fillStyle = "#fff";
     ctx.beginPath();
     ctx.moveTo(cx + dx * 5, cy + dy * 5);
-    ctx.lineTo(cx - dy * 3 - dx, cy + dx * 3 - dy);
-    ctx.lineTo(cx + dy * 3 - dx, cy - dx * 3 - dy);
-    ctx.closePath(); ctx.fill();
-  } else if (def.single) {                              // crosshair
-    ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.stroke();
-  } else if (t[2] === "watch") {                        // small flag
-    ctx.fillRect(cx - 1, cy - 4, 2, 8);
+    ctx.lineTo(cx - dy * 3.5 - dx, cy + dx * 3.5 - dy);
+    ctx.lineTo(cx + dy * 3.5 - dx, cy - dx * 3.5 - dy);
+    ctx.closePath();
+    ctx.fill();
+  } else if (type === "sniper") {
+    // Surveillance Drone: Quadcopter X-frame + cyan optics
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + 3); ctx.lineTo(x + TILE - 3, y + TILE - 3);
+    ctx.moveTo(x + TILE - 3, y + 3); ctx.lineTo(x + 3, y + TILE - 3);
+    ctx.stroke();
+
+    ctx.fillStyle = "#64748b";
+    for (const [rx, ry] of [[3, 3], [TILE - 3, 3], [3, TILE - 3], [TILE - 3, TILE - 3]]) {
+      ctx.beginPath(); ctx.arc(x + rx, y + ry, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "#06b6d4";
+    ctx.beginPath(); ctx.arc(cx, cy, 2.6, 0, Math.PI * 2); ctx.fill();
   }
 }
 
-/* where the next tower would stand and what it would cover */
+/* Placement preview with woven net-grid pattern for Net Launcher */
 function drawPreview() {
   if (!state.hover || (state.phase !== "place" && state.phase !== "setup")) return;
   const [hx, hy] = state.hover;
   const type = state.selected, def = TOWER_TYPES[type];
-  const okSpot = canBuild(hx, hy, state.wave, !!def.wall) && !state.towers.some(t => t[0] === hx && t[1] === hy) &&
-                 state.gold >= def.cost && !(def.max && ownedCount(state.towers, type) >= def.max);
-  ctx.fillStyle = okSpot ? "rgba(47,111,191,.28)" : "rgba(192,57,43,.28)";
+  const meta = UNIT_META[type] || { color: def.color };
+  const okSpot = canBuild(hx, hy, state.wave, !!def.wall) &&
+                 !state.towers.some(t => t[0] === hx && t[1] === hy) &&
+                 state.gold >= def.cost &&
+                 !(def.max && ownedCount(state.towers, type) >= def.max);
+
+  ctx.fillStyle = okSpot ? "rgba(43, 108, 176, 0.25)" : "rgba(192, 57, 43, 0.28)";
   for (const [dx, dy] of FOOT[type][state.dir].list) {
-    if (inBounds(hx + dx, hy + dy)) ctx.fillRect((hx + dx) * TILE, (hy + dy) * TILE, TILE, TILE);
+    const tx = hx + dx, ty = hy + dy;
+    if (!inBounds(tx, ty)) continue;
+    ctx.fillRect(tx * TILE, ty * TILE, TILE, TILE);
+    // Net-grid weave for Net Launcher
+    if (okSpot && def.shape === "forward") {
+      ctx.strokeStyle = "rgba(217, 119, 6, 0.45)";
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(tx * TILE + 2, ty * TILE + 2, TILE - 4, TILE - 4);
+    }
   }
-  ctx.strokeStyle = okSpot ? def.color : COLORS.border; ctx.lineWidth = 2;
+  ctx.strokeStyle = okSpot ? meta.color : "#c0392b";
+  ctx.lineWidth = 2;
   ctx.strokeRect(hx * TILE + 1, hy * TILE + 1, TILE - 2, TILE - 2);
 }
 
+/* Poachers, Drone Tracking Lines, and Non-Lethal Apprehension Markers */
 function drawEnemies(pos) {
   const route = state.route, sim = state.anim.sim, thirst = state.routeInfo.death;
   const tick = Math.floor(pos);
+  const activePositions = [];
+
   for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
     const trace = sim.trace[i];
     const k = trace[Math.min(tick, trace.length - 1)];
-    if (k < 0) continue;                                      // not on the map yet
-    if (thirst >= 0 && k >= thirst) continue;                 // died of thirst or hunger
-    if (sim.dead[i] >= 0 && k >= sim.dead[i]) continue;       // stopped by a tower
-    if (sim.exit[i] >= 0 && tick > sim.exit[i]) continue;     // already left the map
+    if (k < 0) continue;
+
+    // Apprehended marker (remains visible on the tile where stopped!)
+    if (sim.dead[i] >= 0 && k >= sim.dead[i]) {
+      const [ax, ay] = tileCenter(route[sim.dead[i]]);
+      ctx.fillStyle = "rgba(43, 108, 176, 0.88)";
+      ctx.beginPath();
+      ctx.arc(ax, ay, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#e6b800";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      continue;
+    }
+
+    // Mission aborted (ran out of water or rations)
+    if (thirst >= 0 && k >= thirst) {
+      if (i === 0) {
+        const [fx, fy] = tileCenter(route[thirst]);
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(fx - 3, fy - 4, 6, 4);
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(fx - 3, fy - 5); ctx.lineTo(fx - 3, fy + 5); ctx.stroke();
+      }
+      continue;
+    }
+
+    if (sim.exit[i] >= 0 && tick > sim.exit[i]) continue;
+
     const [x, y] = tileCenter(route[k]);
-    ctx.fillStyle = COLORS.enemy;
+    activePositions.push({ i, x, y, tile: route[k] });
+
+    // Top-down camouflaged poacher sprite (higher evasion = darker camo cloak)
+    const highEvasion = i >= 7;
+    ctx.fillStyle = highEvasion ? COLORS.poacherCamo : COLORS.poacher;
     ctx.beginPath();
-    ctx.arc(x, y, 4 + (i >= 7 ? 1.5 : 0), 0, Math.PI * 2);   // the tankiest ones are drawn bigger
+    ctx.arc(x, y, highEvasion ? 5.2 : 4.2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Bush hat center
+    ctx.fillStyle = COLORS.poacherHat;
+    ctx.beginPath();
+    ctx.arc(x, y, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Draw Surveillance Drone cyan tracking lasers to highest-evasion poacher in range
+  for (const t of state.towers) {
+    if (t[2] !== "sniper") continue;
+    let best = null;
+    for (const p of activePositions) {
+      if (inTowerRange(tileX(p.tile), tileY(p.tile), t)) {
+        if (!best || p.i > best.i) best = p;
+      }
+    }
+    if (best) {
+      const tx = t[0] * TILE + TILE / 2, ty = t[1] * TILE + TILE / 2;
+      ctx.strokeStyle = "rgba(6, 182, 212, 0.72)";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(best.x, best.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
 }
 
-/* ===== Tower shop ===== */
+/* ===== Patrol Shop & Wildlife HUD ===== */
 const DIR_LABELS = ["↑", "→", "↓", "←"];
 
 function buildShop() {
   const shop = $("shop");
   shop.innerHTML = "";
   for (const [id, def] of Object.entries(TOWER_TYPES)) {
+    const meta = UNIT_META[id] || { label: def.name, color: def.color, info: def.info };
     const btn = document.createElement("button");
     btn.className = "tower-btn";
     btn.dataset.type = id;
-    btn.innerHTML = `<i style="background:${def.color}"></i><b>${def.name}</b><em>${def.cost}g</em><small>${def.info}</small>`;
-    btn.title = def.name + ": " + def.info;
+    btn.innerHTML = `<i style="background:${meta.color}"></i><b>${meta.label}</b><em>$${def.cost}</em><small>${meta.info}</small>`;
+    btn.title = meta.label + ": " + meta.info;
     btn.onclick = () => { state.selected = id; draw(); };
     shop.appendChild(btn);
   }
   const dirs = document.createElement("div");
   dirs.id = "dirs";
-  dirs.innerHTML = "<span>Facing:</span>";
+  dirs.innerHTML = "<span>Aim net:</span>";
   DIR_LABELS.forEach((label, dir) => {
     const btn = document.createElement("button");
     btn.dataset.dir = dir;
@@ -216,11 +493,27 @@ function updateShop() {
     const def = TOWER_TYPES[btn.dataset.type], owned = ownedCount(state.towers, btn.dataset.type);
     btn.classList.toggle("poor", def.cost > state.gold || (def.max && owned >= def.max));
     const price = btn.querySelector("em");
-    if (price) price.textContent = def.cost + "g" + (def.max ? " · " + owned + "/" + def.max : "");
+    if (price) price.textContent = "$" + def.cost + (def.max ? " · " + owned + "/" + def.max : "");
   });
   const dirs = $("dirs");
   dirs.style.display = TOWER_TYPES[state.selected].shape === "forward" ? "flex" : "none";
   dirs.querySelectorAll("button").forEach(btn => btn.classList.toggle("selected", +btn.dataset.dir === state.dir));
+}
+
+function updateWildlifeIcons(lives) {
+  const box = $("wildlifeIcons");
+  if (!box) return;
+  if (box.children.length !== MAX_LIVES) {
+    box.innerHTML = "";
+    for (let i = 0; i < MAX_LIVES; i++) {
+      const dot = document.createElement("span");
+      dot.className = "w-icon";
+      box.appendChild(dot);
+    }
+  }
+  for (let i = 0; i < MAX_LIVES; i++) {
+    box.children[i].classList.toggle("lost", i >= lives);
+  }
 }
 
 function updateHud(pos) {
@@ -231,17 +524,18 @@ function updateHud(pos) {
 
   $("healthFill").style.width = (lives / MAX_LIVES) * 100 + "%";
   $("healthText").textContent = lives + "/" + MAX_LIVES;
-  $("waveText").textContent = "Wave " + Math.min(MAX_WAVES, state.wave + (won || lost ? 0 : 1)) + "/" + MAX_WAVES;
+  updateWildlifeIcons(lives);
+  $("waveText").textContent = "Incursion " + Math.min(MAX_WAVES, state.wave + (won || lost ? 0 : 1)) + "/" + MAX_WAVES;
   $("difficultyText").textContent = DIFFICULTY[state.depth].name + " (depth " + state.depth + ")";
   $("log").textContent = state.message;
   $("goldText").textContent = state.gold;
   updateShop();
   $("shop").style.display = state.phase === "home" ? "none" : "";
+
   const skip = $("skipBtn");
-  skip.textContent = state.phase === "setup" ? "Start wave 1" : "Run wave";
+  skip.textContent = state.phase === "setup" ? "Deploy & Start Wave 1" : "Run Incursion";
   skip.disabled = !(state.phase === "setup" || state.phase === "place");
 
-  // meters of the lead enemy while a wave walks; full otherwise
   let thirst = 1, hunger = 1;
   if (state.anim && pos !== undefined && state.routeInfo) {
     const k = Math.max(0, Math.min(state.route.length - 1, Math.floor(pos)));
@@ -253,14 +547,13 @@ function updateHud(pos) {
 
   $("banner").style.display = placing ? "block" : "none";
   $("banner").textContent = state.phase === "setup"
-    ? "Spend your gold on towers, then press Start"
-    : "Buy towers (gold: " + state.gold + "), then press Run wave";
+    ? "Allocate conservation funding to patrols, then press Start"
+    : "Deploy patrols ($" + state.gold + " remaining), then press Run Incursion";
 
   $("endScreen").style.display = won || lost ? "flex" : "none";
-  $("endTitle").textContent = won ? "You win!" : "The poachers got through";
+  $("endTitle").textContent = won ? "Reserve Protected!" : "Wildlife Population Depleted";
 }
 
-/* pos = how far (in tiles) the first enemy has walked; only given during a wave */
 function draw(pos) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const practice = $("showRoute").checked;
@@ -270,10 +563,10 @@ function draw(pos) {
   drawSpawnRegions();
 
   if (state.phase === "place" && practice) {
-    state.candidates.forEach(path => strokePath(path, "rgba(61,90,254,.5)", 2, [5, 4]));
+    state.candidates.forEach(path => strokePath(path, "rgba(43, 108, 176, 0.48)", 2, [5, 4]));
   }
-  if (state.route && (state.phase === "run" || practice)) strokePath(state.route, COLORS.route, 3, []);
-  if (state.lastRoute && !state.route) strokePath(state.lastRoute, "rgba(243,156,18,.4)", 2, [3, 3]);
+  if (state.route && (state.phase === "run" || practice)) strokePath(state.route, COLORS.route, 2.8, [6, 3]);
+  if (state.lastRoute && !state.route) strokePath(state.lastRoute, "rgba(217, 119, 6, 0.35)", 2, [3, 3]);
 
   for (const t of state.towers) drawTower(t);
   drawPreview();
