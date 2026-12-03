@@ -12,12 +12,179 @@ const COLORS = {
 };
 
 const UNIT_META = {
-  post:   { label: "Patrol Post",  color: "#2b6cb0", info: "Balanced 4-tile radius." },
-  watch:  { label: "Lookout",      color: "#2a9d8f", info: "Wide 6-tile scan. Max 3." },
-  cannon: { label: "Net Launcher", color: "#d97706", info: "Forward capture strip." },
-  sniper: { label: "Drone",        color: "#1f2937", info: "Tracks highest-evasion." },
-  wall:   { label: "Fence Line",   color: "#718096", info: "Delays poachers." }
+  post:   { label: "Patrol Post",  color: "#2b6cb0", info: "Balanced 4-tile radius. Steady capture rate." },
+  watch:  { label: "Lookout",      color: "#2a9d8f", info: "Wide 6-tile scan. Max 3. Reveals & covers large areas." },
+  cannon: { label: "Net Launcher", color: "#d97706", info: "Forward capture strip. Rotate with R to aim down lanes." },
+  sniper: { label: "Drone",        color: "#1f2937", info: "Long-range tracker. Locks onto highest-evasion poachers." },
+  wall:   { label: "Fence Line",   color: "#718096", info: "Blocks & delays poachers until they break through." }
 };
+
+const isHandMode = () => !state.selected || state.selected === "hand";
+
+/* ===== Hover Inspector Tooltip ===== */
+const tooltipEl = (() => {
+  const el = document.createElement("div");
+  el.id = "tileTooltip";
+  Object.assign(el.style, {
+    position: "fixed",
+    zIndex: "9999",
+    pointerEvents: "none",
+    display: "none",
+    maxWidth: "250px",
+    padding: "8px 10px",
+    borderRadius: "6px",
+    background: "rgba(20, 25, 31, 0.94)",
+    color: "#f1f5f9",
+    fontFamily: "system-ui, -apple-system, sans-serif",
+    fontSize: "12px",
+    lineHeight: "1.4",
+    boxShadow: "0 6px 18px rgba(0, 0, 0, 0.35)",
+    border: "1px solid rgba(255, 255, 255, 0.14)"
+  });
+  document.body.appendChild(el);
+  return el;
+})();
+
+function getTerrainInfo(x, y, id, type) {
+  if (x === 0 || y === 0 || x === GRID - 1 || y === GRID - 1) {
+    return {
+      title: "Reserve Border",
+      effect: "Outer boundary of the sanctuary. Impassable and cannot be built on."
+    };
+  }
+  const raidedSet = state.raidedWaters || new Set();
+  if (type === MOUNTAIN) return { title: "Mountain", effect: "Impassable barrier. Blocks poachers and cannot be built on." };
+  if (type === MUD)      return { title: "Mud", effect: "Slows poacher movement, giving nearby patrols more time to catch them." };
+  if (type === DESERT)   return { title: "Desert", effect: "Harsh heat drains poacher thirst faster as they cross." };
+  if (type === SNOW)     return { title: "Snow", effect: "Freezing terrain slows poachers and drains energy faster." };
+  if (type === FOREST)   return { title: "Forest", effect: "Dense woodland. Affects movement and patrol positioning." };
+  if (type === RIVER)    return { title: "River", effect: "Water barrier. Poachers must route around it or use a bridge." };
+  if (type === BRIDGE)   return { title: "Bridge", effect: "Chokepoint across water. Ideal spot to focus patrol coverage." };
+  if (type === WATER) {
+    return raidedSet.has(id)
+      ? { title: "Watering Hole (Raided)", effect: "Already raided by poachers. Wildlife population has suffered here." }
+      : { title: "Watering Hole", effect: "Vital wildlife water source & poacher refill point. Defend it!" };
+  }
+  if (type === FOOD)     return { title: "Forage / Food Source", effect: "Restores poacher hunger if they reach it on their route." };
+  return { title: "Open Savanna", effect: "Clear ground. Poachers move at normal speed; open for patrol deployment." };
+}
+
+function getTileTooltipHTML(tx, ty) {
+  if (!inBounds(tx, ty)) return "";
+  const id = tileId(tx, ty);
+  const type = state.terrain[id];
+  const sections = [];
+
+  // 1. Placed Tower
+  const tower = state.towers.find(t => t[0] === tx && t[1] === ty);
+  if (tower) {
+    const tType = tower[2];
+    const def = TOWER_TYPES[tType];
+    const meta = UNIT_META[tType] || { label: def.name, color: def.color, info: def.info };
+    let extra = `Cost: $${def.cost}`;
+    if (def.wall) extra += ` · Integrity: ${Math.max(0, Math.round(tower[4]))}/${def.hp}`;
+    if (def.shape === "forward") extra += ` · Aim: ${DIR_LABELS[tower[3] || 0]}`;
+    sections.push(
+      `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
+      `<div style="font-weight:700;color:#93c5fd">${meta.label}</div>` +
+      `<div style="color:#cbd5e1">${meta.info}</div>` +
+      `<div style="color:#94a3b8;font-size:11px;margin-top:2px">${extra}</div>` +
+      `</div>`
+    );
+  }
+
+  // 2. Active Poacher on this tile (during run phase)
+  if (state.anim && state.route) {
+    const tick = Math.floor(state.anim.pos || 0);
+    const sim = state.anim.sim;
+    let heavy = 0, regular = 0;
+    for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
+      const trace = sim.trace[i];
+      const k = trace[Math.min(tick, trace.length - 1)];
+      if (k < 0) continue;
+      if (sim.dead[i] >= 0 && k >= sim.dead[i]) continue;
+      if (sim.exit[i] >= 0 && tick > sim.exit[i]) continue;
+      if (state.route[k] === id) {
+        if (i >= 7) heavy++; else regular++;
+      }
+    }
+    if (heavy || regular) {
+      const label = heavy ? `Heavy Poacher${heavy > 1 ? "s" : ""} (${heavy})` : `Poacher${regular > 1 ? "s" : ""} (${regular})`;
+      sections.push(
+        `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
+        `<div style="font-weight:700;color:#fca5a5">${label}</div>` +
+        `<div style="color:#cbd5e1">Trying to reach the exit or raid resources. Apprehend them with patrol coverage before they escape.</div>` +
+        `</div>`
+      );
+    }
+  }
+
+  // 3. Spawn Region check
+  if (state.spawns && state.spawns.length && state.phase !== "home") {
+    const wave = Math.min(state.wave, MAX_WAVES - 1);
+    const [rx, ry] = spawnInfo(wave).region;
+    const inCore = tx >= rx && tx < rx + REGION_SIZE && ty >= ry && ty < ry + REGION_SIZE;
+    const inMargin = tx >= rx - ZONE_MARGIN && tx < rx + REGION_SIZE + ZONE_MARGIN &&
+                     ty >= ry - ZONE_MARGIN && ty < ry + REGION_SIZE + ZONE_MARGIN;
+    if (inCore) {
+      sections.push(
+        `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
+        `<div style="font-weight:700;color:#5eead4">Poacher Drop-Off Zone</div>` +
+        `<div style="color:#cbd5e1">Poachers enter the reserve from here this wave. No building allowed inside.</div>` +
+        `</div>`
+      );
+    } else if (inMargin) {
+      sections.push(
+        `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
+        `<div style="font-weight:700;color:#94a3b8">Spawn Buffer Zone</div>` +
+        `<div style="color:#cbd5e1">Restricted perimeter around the drop-off zone.</div>` +
+        `</div>`
+      );
+    }
+  }
+
+  // 4. Terrain & Patrol Coverage
+  const terrain = getTerrainInfo(tx, ty, id, type);
+  const danger = dangerMap(state.towers)[id] || 0;
+  const covText = danger > 0
+    ? `<div style="color:#60a5fa;font-size:11px;margin-top:3px">Patrol Coverage: Level ${danger} (poachers take capture pressure here)</div>`
+    : "";
+
+  sections.push(
+    `<div>` +
+    `<div style="font-weight:700;color:#f8fafc">${terrain.title} <span style="font-weight:400;color:#64748b">(${tx}, ${ty})</span></div>` +
+    `<div style="color:#cbd5e1">${terrain.effect}</div>` +
+    covText +
+    `</div>`
+  );
+
+  return sections.join("");
+}
+
+function updateTooltip(e) {
+  if (state.phase === "home" || cam.dragging || !isHandMode()) {   // "what is this" info only with the Hand tool
+    tooltipEl.style.display = "none";
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const tx = Math.floor(((e.clientX - rect.left) / rect.width) * GRID);
+  const ty = Math.floor(((e.clientY - rect.top) / rect.height) * GRID);
+  if (!inBounds(tx, ty)) {
+    tooltipEl.style.display = "none";
+    return;
+  }
+
+  tooltipEl.innerHTML = getTileTooltipHTML(tx, ty);
+  tooltipEl.style.display = "block";
+
+  const pad = 14;
+  let left = e.clientX + pad;
+  let top = e.clientY + pad;
+  if (left + tooltipEl.offsetWidth > window.innerWidth - 8) left = e.clientX - tooltipEl.offsetWidth - pad;
+  if (top + tooltipEl.offsetHeight > window.innerHeight - 8) top = e.clientY - tooltipEl.offsetHeight - pad;
+  tooltipEl.style.left = Math.max(8, left) + "px";
+  tooltipEl.style.top = Math.max(8, top) + "px";
+}
 
 /* ===== Fullscreen Scrollable / Zoomable Camera Controller ===== */
 const cam = { zoom: 1.5, min: 0.75, max: 3.5, dragging: false, moved: false, sx: 0, sy: 0, sl: 0, st: 0 };
@@ -77,6 +244,7 @@ function initCameraControls() {
     cam.sy = e.clientY;
     cam.sl = vp.scrollLeft;
     cam.st = vp.scrollTop;
+    tooltipEl.style.display = "none";
   });
 
   window.addEventListener("mousemove", e => {
@@ -98,22 +266,61 @@ function initCameraControls() {
     vp.classList.remove("panning");
   });
 
+  // Block placement clicks when panning OR when using the Hand / Inspect tool
   canvas.addEventListener("click", e => {
-    if (cam.moved) {
+    if (cam.moved || isHandMode()) {
       e.stopImmediatePropagation();
       e.preventDefault();
       cam.moved = false;
     }
   }, true);
 
+  canvas.addEventListener("mousemove", updateTooltip);
+  canvas.addEventListener("mouseleave", () => { tooltipEl.style.display = "none"; });
+
   vp.addEventListener("wheel", e => {
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
-    applyZoom(cam.zoom * factor, e.clientX, e.clientY);
+    tooltipEl.style.display = "none";
+
+    // Pinch (trackpad) or Ctrl/Cmd + scroll (mouse) -> zoom around the cursor
+    if (e.ctrlKey || e.metaKey) {
+      applyZoom(cam.zoom * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+      return;
+    }
+
+    // Everything else pans (shift + wheel pans sideways)
+    const unit = e.deltaMode === 1 ? 32 : 1;          // some mice report lines instead of pixels
+    const dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (e.shiftKey && !dx) vp.scrollLeft += dy;
+    else { vp.scrollLeft += dx; vp.scrollTop += dy; }
   }, { passive: false });
+
+  // Safari trackpad pinch (it uses gesture events instead of ctrl+wheel)
+  let gestureStart = 1;
+  vp.addEventListener("gesturestart", e => { e.preventDefault(); gestureStart = cam.zoom; });
+  vp.addEventListener("gesturechange", e => { e.preventDefault(); applyZoom(gestureStart * e.scale, e.clientX, e.clientY); });
+  vp.addEventListener("gestureend", e => e.preventDefault());
 
   window.addEventListener("keydown", e => {
     if (state.phase === "home") return;
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+
+    // 0 or Escape -> Hand / Inspect mode (no tower selected)
+    if (e.key === "0" || e.key === "Escape") {
+      state.selected = "hand";
+      draw(state.anim ? state.anim.pos : undefined);
+      return;
+    }
+
+    // 1..5 -> Select patrol unit
+    const towerIds = Object.keys(TOWER_TYPES);
+    const idx = parseInt(e.key, 10) - 1;
+    if (idx >= 0 && idx < towerIds.length) {
+      state.selected = towerIds[idx];
+      draw(state.anim ? state.anim.pos : undefined);
+      return;
+    }
+
     const step = 48;
     if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") vp.scrollTop -= step;
     else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") vp.scrollTop += step;
@@ -259,7 +466,17 @@ function drawTower(t) {
 function drawPreview() {
   if (!state.hover || (state.phase !== "place" && state.phase !== "setup")) return;
   const [hx, hy] = state.hover;
+
+  // Hand / Inspect mode: clean highlight box without tower placement footprint
+  if (isHandMode()) {
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(hx * TILE + 0.5, hy * TILE + 0.5, TILE - 1, TILE - 1);
+    return;
+  }
+
   const type = state.selected, def = TOWER_TYPES[type];
+  if (!def) return;
   const meta = UNIT_META[type] || { color: def.color };
   const okSpot = canBuild(hx, hy, state.wave, !!def.wall) &&
                  !state.towers.some(t => t[0] === hx && t[1] === hy) &&
@@ -343,19 +560,84 @@ function drawEnemies(pos) {
 /* ===== Patrol Shop & Wildlife HUD ===== */
 const DIR_LABELS = ["↑", "→", "↓", "←"];
 
+/* ===== Tower icons + (!) status card ===== */
+const SHOP_SPRITE = { post: "post", watch: "watch", cannon: "cannon_0", sniper: "sniper", wall: "wall" };
+
+const infoEl = (() => {
+  const el = document.createElement("div");
+  el.id = "towerInfo";
+  el.hidden = true;
+  document.body.appendChild(el);
+  return el;
+})();
+let infoFor = null;
+
+function hideTowerInfo() { infoEl.hidden = true; infoFor = null; }
+
+function towerStats(id) {
+  const def = TOWER_TYPES[id], owned = ownedCount(state.towers, id);
+  const rows = [["Cost", "$" + def.cost]];
+  if (def.wall) rows.push(["Health", def.hp + " hp"], ["Effect", "Must be broken to pass"]);
+  else if (def.single) rows.push(["Damage", def.dmg + " every " + SNIPER_PERIOD + " tiles"], ["Target", "One poacher: the tankiest"], ["Range", def.range + " tiles"]);
+  else if (def.shape === "forward") rows.push(["Damage", def.dmg + " per tile"], ["Reach", def.length + " long × " + (def.half * 2 + 1) + " wide"], ["Aim", "Press R to rotate"]);
+  else rows.push(["Damage", def.dmg + " per tile"], ["Range", def.range + " tiles"]);
+  rows.push(def.max ? ["Built", owned + " / " + def.max] : ["Built", String(owned)]);
+  return rows;
+}
+
+function showTowerInfo(id, anchor) {
+  if (infoFor === id && !infoEl.hidden) { hideTowerInfo(); return; }
+  const meta = UNIT_META[id] || { label: TOWER_TYPES[id].name, info: TOWER_TYPES[id].info };
+  infoEl.innerHTML = `<h4>${meta.label}</h4><p>${meta.info}</p>` +
+    towerStats(id).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
+  infoEl.hidden = false;
+  infoFor = id;
+  const r = anchor.getBoundingClientRect(), w = infoEl.offsetWidth, h = infoEl.offsetHeight;
+  infoEl.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  infoEl.style.top = Math.max(8, r.top - h - 10) + "px";
+}
+
+document.addEventListener("click", e => {
+  if (!e.target.closest(".info-dot") && !e.target.closest("#towerInfo")) hideTowerInfo();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideTowerInfo(); });
+
 function buildShop() {
   const shop = $("shop");
   shop.innerHTML = "";
-  for (const [id, def] of Object.entries(TOWER_TYPES)) {
+
+  // [0] Hand / Inspect tool (no tower selected)
+  const handBtn = document.createElement("button");
+  handBtn.className = "tower-btn";
+  handBtn.dataset.type = "hand";
+  handBtn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas><span class="t-text"><b>[0] Inspect</b><em>Look only</em></span>`;
+  handBtn.title = "[0 / Esc] Inspect: look at tiles and pan the map without placing a tower.";
+  const handIcon = handBtn.querySelector(".t-icon").getContext("2d");
+  handIcon.imageSmoothingEnabled = false;
+  handIcon.drawImage(SPRITES.cache.inspect, 0, 0);
+  handBtn.onclick = () => { state.selected = "hand"; draw(); };
+  shop.appendChild(handBtn);
+
+  Object.entries(TOWER_TYPES).forEach(([id, def], i) => {
     const meta = UNIT_META[id] || { label: def.name, color: def.color, info: def.info };
     const btn = document.createElement("button");
     btn.className = "tower-btn";
     btn.dataset.type = id;
-    btn.innerHTML = `<i style="background:${meta.color}"></i><b>${meta.label}</b><em>$${def.cost}</em><small>${meta.info}</small>`;
-    btn.title = meta.label + ": " + meta.info;
+    btn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas>` +
+                    `<span class="t-text"><b>[${i + 1}] ${meta.label}</b><em>$${def.cost}</em></span>` +
+                    `<span class="info-dot" title="Tower status">!</span>`;
+    const sprite = SPRITES.cache[SHOP_SPRITE[id]];
+    if (sprite) {
+      const g = btn.querySelector(".t-icon").getContext("2d");
+      g.imageSmoothingEnabled = false;
+      g.drawImage(sprite, 0, 0);
+    }
+    const dot = btn.querySelector(".info-dot");
+    dot.onclick = e => { e.stopPropagation(); showTowerInfo(id, dot); };   // opens the card without selecting the tower
     btn.onclick = () => { state.selected = id; draw(); };
     shop.appendChild(btn);
-  }
+  });
+
   const dirs = document.createElement("div");
   dirs.id = "dirs";
   dirs.innerHTML = "<span>Aim net:</span>";
@@ -372,17 +654,37 @@ function buildShop() {
   shop.appendChild(dirs);
 }
 
+const setText = (el, value) => { value = String(value); if (el && el.textContent !== value) el.textContent = value; };
+
+function towerStatus(type) {
+  const def = TOWER_TYPES[type], owned = ownedCount(state.towers, type);
+  const price = "$" + def.cost + (def.max ? " · " + owned + "/" + def.max : "");
+  if (def.max && owned >= def.max) return { cls: "poor", text: "Max reached" };
+  if (def.cost > state.gold) return { cls: "poor", text: "Need $" + (def.cost - state.gold) };
+  return { cls: "", text: price };
+}
+
 function updateShop() {
   document.querySelectorAll(".tower-btn").forEach(btn => {
-    btn.classList.toggle("selected", btn.dataset.type === state.selected);
-    const def = TOWER_TYPES[btn.dataset.type], owned = ownedCount(state.towers, btn.dataset.type);
-    btn.classList.toggle("poor", def.cost > state.gold || (def.max && owned >= def.max));
-    const price = btn.querySelector("em");
-    if (price) price.textContent = "$" + def.cost + (def.max ? " · " + owned + "/" + def.max : "");
+    const type = btn.dataset.type;
+    if (type === "hand") {
+      btn.classList.toggle("selected", isHandMode());
+      btn.classList.remove("poor");
+      return;
+    }
+    btn.classList.toggle("selected", type === state.selected);
+    const st = towerStatus(type);
+    btn.classList.toggle("poor", st.cls === "poor");
+    btn.classList.toggle("blocked", st.cls === "blocked");
+    btn.classList.toggle("ok", st.cls === "ok");
+    setText(btn.querySelector("em"), st.text);
   });
   const dirs = $("dirs");
-  dirs.style.display = TOWER_TYPES[state.selected].shape === "forward" ? "flex" : "none";
+  const selDef = TOWER_TYPES[state.selected];
+  dirs.style.display = selDef && selDef.shape === "forward" ? "flex" : "none";
   dirs.querySelectorAll("button").forEach(btn => btn.classList.toggle("selected", +btn.dataset.dir === state.dir));
+
+  canvas.style.cursor = isHandMode() ? "grab" : "crosshair";
 }
 
 function updateWildlifeIcons(lives) {
@@ -410,17 +712,17 @@ function updateHud(pos) {
   const placing = state.phase === "place" || state.phase === "setup";
 
   $("healthFill").style.width = (lives / MAX_LIVES) * 100 + "%";
-  $("healthText").textContent = lives + "/" + MAX_LIVES;
+  setText($("healthText"), lives + "/" + MAX_LIVES);
   updateWildlifeIcons(lives);
-  $("waveText").textContent = "Wave " + Math.min(MAX_WAVES, state.wave + (won || lost ? 0 : 1)) + "/" + MAX_WAVES;
-  $("difficultyText").textContent = DIFFICULTY[state.depth].name + " (d" + state.depth + ")";
-  $("log").textContent = state.message;
-  $("goldText").textContent = state.gold;
+  setText($("waveText"), "Wave " + Math.min(MAX_WAVES, state.wave + (won || lost ? 0 : 1)) + "/" + MAX_WAVES);
+  setText($("difficultyText"), DIFFICULTY[state.depth].name + " (d" + state.depth + ")");
+  setText($("log"), state.message);
+  setText($("goldText"), state.gold);
   updateShop();
   $("shop").style.display = state.phase === "home" ? "none" : "";
 
   const skip = $("skipBtn");
-  skip.textContent = state.phase === "setup" ? "Start Wave 1" : "Run Incursion";
+  setText(skip, state.phase === "setup" ? "Start Wave 1" : "Run Incursion");
   skip.disabled = !(state.phase === "setup" || state.phase === "place");
 
   let thirst = 1, hunger = 1;
@@ -433,9 +735,11 @@ function updateHud(pos) {
   $("hungerFill").style.width = hunger * 100 + "%";
 
   $("banner").style.display = placing ? "block" : "none";
-  $("banner").textContent = state.phase === "setup"
-    ? "Drag map to pan · Scroll to zoom · Click to deploy patrols"
-    : "Deploy patrols ($" + state.gold + " left), then press Run Incursion";
+  setText($("banner"), isHandMode()
+    ? "Inspect Mode: Hover any tile for info · Drag to pan · Press 1-5 to select a patrol"
+    : state.phase === "setup"
+      ? "Drag map to pan · Pinch or Ctrl + scroll to zoom · Click to deploy patrols · Press 0/Esc to Inspect"
+      : "Deploy patrols ($" + state.gold + " left), then press Run Incursion · Press 0/Esc to Inspect");
 
   $("endScreen").style.display = won || lost ? "flex" : "none";
   $("endTitle").textContent = won ? "Reserve Protected!" : "Wildlife Population Depleted";
@@ -470,5 +774,13 @@ function draw(pos) {
   if (state.anim && pos !== undefined) drawEnemies(pos);
   updateHud(pos);
 }
+
+(function drawCoinIcon() {
+  const c = $("coinIcon");
+  if (!c) return;
+  const g = c.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  g.drawImage(SPRITES.cache.coin, 0, 0);
+})();
 
 initCameraControls();

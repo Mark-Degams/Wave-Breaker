@@ -191,10 +191,16 @@ document.querySelectorAll(".difficulty").forEach(btn => {
 });
 canvas.onclick = handleCanvasClick;
 $("skipBtn").onclick = () => { if (state.phase === "setup") startFirstWave(); else if (state.phase === "place") runWave(); };
+let hoverQueued = false;
 canvas.onmousemove = event => {
   const [x, y] = tileFromEvent(event);
-  state.hover = inBounds(x, y) ? [x, y] : null;
-  if (state.phase === "place" || state.phase === "setup") draw();
+  const next = inBounds(x, y) ? [x, y] : null;
+  if (next && state.hover && next[0] === state.hover[0] && next[1] === state.hover[1]) return;   // same tile: nothing to do
+  state.hover = next;
+  if ((state.phase === "place" || state.phase === "setup") && !hoverQueued) {
+    hoverQueued = true;
+    requestAnimationFrame(() => { hoverQueued = false; draw(); });
+  }
 };
 canvas.onmouseleave = () => { state.hover = null; if (state.phase === "place" || state.phase === "setup") draw(); };
 document.onkeydown = event => {

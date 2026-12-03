@@ -119,7 +119,7 @@ button:disabled { opacity: .45; cursor: default; }
   padding: 96px 120px 150px 120px; /* breathing room so edges clear floating HUD */
 }
 
-canvas {
+#canvas {
   display: block;
   border-radius: 6px;
   cursor: crosshair;
@@ -133,12 +133,10 @@ canvas {
 
 /* Shared Glassmorphic HUD Panel */
 .hud-panel {
-  background: var(--hud-bg);
+  background: rgba(18, 25, 23, 0.94);
   color: var(--hud-ink);
   border: 1px solid var(--hud-border);
   border-radius: 12px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.34);
 }
 
@@ -169,12 +167,6 @@ canvas {
 .hud-wildlife { display: flex; align-items: center; gap: 6px; }
 .hud-sep { width: 1px; height: 14px; background: rgba(255,255,255,0.16); }
 .hud-dim { opacity: 0.72; font-weight: 500; }
-.hud-fund {
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(42, 157, 143, 0.24);
-  color: #5eead4;
-}
 
 .hud-actions { display: flex; gap: 6px; }
 .hud-icon-btn {
@@ -187,9 +179,9 @@ canvas {
   font-weight: 600;
   border-radius: 10px;
 }
-.hud-icon-btn:hover:not(:disabled) {
-  background: rgba(43, 108, 176, 0.45);
-  border-color: rgba(147, 197, 253, 0.5);
+.tower-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 .bar {
@@ -334,32 +326,67 @@ canvas {
 #shop {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: 6px;
   padding: 6px;
 }
 
 .tower-btn {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 2px 6px;
+  position: relative;
+  display: flex;
   align-items: center;
-  width: 128px;
+  gap: 8px;
+  width: 156px;
+  height: 52px;
   padding: 6px 8px;
   text-align: left;
-  font-size: 11.5px;
+  font-size: 11px;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--hud-ink);
   border-radius: 8px;
+  transition: none;
 }
-.tower-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(147, 197, 253, 0.5);
+.t-icon { width: 32px; height: 32px; flex: none; image-rendering: pixelated; }
+.t-emoji { display: flex; align-items: center; justify-content: center; font-size: 22px; }
+.t-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
+.t-text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.info-dot {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #38bdf8;
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 17px;
+  text-align: center;
+  cursor: help;
 }
-.tower-btn i { width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.35); }
+.info-dot:hover { background: #7dd3fc; }
+
+#towerInfo {
+  position: fixed;
+  z-index: 50;
+  width: 230px;
+  padding: 10px 12px;
+  background: rgba(18, 25, 23, 0.97);
+  color: var(--hud-ink);
+  border: 1px solid var(--hud-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+#towerInfo[hidden] { display: none; }
+#towerInfo h4 { margin: 0 0 4px; font-size: 13px; }
+#towerInfo p { margin: 0 0 8px; font-size: 11.5px; opacity: .8; }
+#towerInfo div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+#towerInfo div span { color: var(--hud-muted); }
 .tower-btn em { font-style: normal; font-weight: 700; color: #5eead4; }
-.tower-btn small { grid-column: 1 / -1; font-size: 10px; color: var(--hud-muted); line-height: 1.2; }
 .tower-btn.selected {
   outline: 2px solid #38bdf8;
   border-color: #38bdf8;
@@ -368,13 +395,22 @@ canvas {
 .tower-btn.poor { opacity: .42; }
 
 #dirs {
-  width: 100%;
-  display: none;
+  position: absolute;               /* floats above the dock, takes no space in it */
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto;
+  white-space: nowrap;
+  display: none;                    /* render.js still switches this to flex for the net launcher */
   gap: 6px;
   align-items: center;
   font-size: 11.5px;
-  padding: 2px 4px 0;
+  padding: 6px 10px;
   color: var(--hud-ink);
+  background: rgba(18, 25, 23, 0.94);
+  border: 1px solid var(--hud-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.34);
 }
 #dirs button {
   padding: 3px 9px;
@@ -385,10 +421,22 @@ canvas {
 #dirs button.selected { background: #38bdf8; color: #0f172a; border-color: #38bdf8; font-weight: 700; }
 #dirs span:last-child { color: var(--hud-muted); }
 
-.dock-action { display: flex; }
+.dock-action { display: flex; flex-direction: column; gap: 6px; min-width: 126px; }
+#goldBox {
+  flex: 0.8 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 14px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #fde68a;
+}
+#coinIcon { width: 28px; height: 28px; image-rendering: pixelated; }
 #skipBtn {
-  height: 100%;
-  min-width: 126px;
+  flex: 1 1 0;
+  height: auto;
   padding: 10px 16px;
   border-radius: 12px;
   font-size: 13px;
@@ -431,4 +479,11 @@ canvas {
   #shop { justify-content: center; }
   .tower-btn { width: auto; flex: 1 1 92px; }
   #skipBtn { width: 100%; }
+}
+
+.tower-btn,
+.tower-btn:hover:not(:disabled),
+.tower-btn:active:not(:disabled) {
+  transition: none;
+  transform: none;
 }
