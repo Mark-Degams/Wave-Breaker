@@ -20,13 +20,30 @@ function tileDamage(path, towers) {
   });
 }
 
+/* Thirst and hunger of an unobstructed walk along a path (no stalls): where it ends (-1 = never) and why.
+   Cached per path array, because the AI asks about the same path many times. */
+const meterCache = new WeakMap();
+function pathMeters(path) {
+  let m = meterCache.get(path);
+  if (!m) {
+    const { death, cause } = simulateMeters(path, null);
+    m = { death, cause };
+    meterCache.set(path, m);
+  }
+  return m;
+}
+
 /* Walks the whole wave tick by tick (enemy i enters the map at tick ceil(ENEMY_GAP x i) and walks 1 tile per tick).
+   - every enemy carries its OWN thirst and hunger. Each tick it stands on a tile it loses that tile's drain
+     (1, or 2 thirst in desert / 2 hunger in snow), then water / food refills the meter. A meter at 0 ends that enemy.
+     Because the drain is per tick, an enemy waiting at a wall keeps draining: stall time is exact, not estimated.
    - area towers hurt every enemy standing on a tile they cover, once per tick (so waiting at a wall costs health)
    - snipers shoot every SNIPER_PERIOD ticks at the tankiest enemy (highest base health) in range
    - an enemy whose next tile is an unbroken wall stops and hits it every tick for WALL_HIT x the health it has left;
      the wall breaks at 0 hp, so tough enemies break it faster and a pile-up breaks it fastest
-   returns { dead[i] = path index where it died (-1 never), exit[i] = tick it left the map (-1 never),
-             trace[i][t] = path index at tick t (only when asked), walls = [{ tile, hp }] }              */
+   returns { dead[i] = path index where it ended (-1 never), cause[i] = "tower" | "thirst" | "hunger" | "",
+             exit[i] = tick it left the map (-1 never), trace[i][t] = path index at tick t,
+             th[i][t], hu[i][t] = its meters at tick t (trace, th and hu only when asked), walls = [{ tile, hp }] } */
 function simulateWave(path, towers, wave, wantTrace = false) {
   const last = path.length - 1, N = ENEMIES_PER_WAVE;
   const health = [];
@@ -41,21 +58,27 @@ function simulateWave(path, towers, wave, wantTrace = false) {
     if (k > 0) hp.set(k, t[4]);
   }
 
-  const dead = new Array(N).fill(-1), exit = new Array(N).fill(-1);
+  const dead = new Array(N).fill(-1), exit = new Array(N).fill(-1), cause = new Array(N).fill("");
 
   if (!snipers.length && !hp.size && !wantTrace) {            // fast path: nobody ever waits, enemies are independent
+    const meter = pathMeters(path);                           // so the meters only depend on the tile
     let total = 0;
     const cum = dmg.map(d => (total += d));
     for (let i = 0; i < N; i++) {
-      for (let k = 0; k <= last; k++) if (cum[k] >= health[i]) { dead[i] = k; break; }
-      if (dead[i] < 0) exit[i] = last + Math.ceil(ENEMY_GAP * i);
+      let hit = -1;
+      for (let k = 0; k <= last; k++) if (cum[k] >= health[i]) { hit = k; break; }
+      if (meter.death >= 0 && (hit < 0 || meter.death <= hit)) { dead[i] = meter.death; cause[i] = meter.cause; }   // a tie goes to the meter
+      else if (hit >= 0) { dead[i] = hit; cause[i] = "tower"; }
+      else exit[i] = last + Math.ceil(ENEMY_GAP * i);
     }
-    return { dead, exit, trace: null, walls: [] };
+    return { dead, cause, exit, trace: null, th: null, hu: null, walls: [] };
   }
 
   const pos = new Array(N).fill(-1), taken = new Array(N).fill(0);
+  const thirst = new Array(N).fill(THIRST_MAX), hunger = new Array(N).fill(HUNGER_MAX);
   const start = health.map((_, i) => Math.ceil(ENEMY_GAP * i));
   const trace = wantTrace ? health.map(() => []) : null;
+  const thTrace = wantTrace ? health.map(() => []) : null, huTrace = wantTrace ? health.map(() => []) : null;
   const solid = k => hp.has(k) && hp.get(k) > 0;
 
   for (let t = 0; t < 3000; t++) {
@@ -64,10 +87,20 @@ function simulateWave(path, towers, wave, wantTrace = false) {
       if (dead[i] >= 0 || exit[i] >= 0) continue;
       running = true;
       if (t < start[i]) continue;
-      if (pos[i] < 0) pos[i] = 0;
-      else if (!solid(pos[i] + 1)) pos[i]++;                  // a wall in front: stay and attack below
+      if (pos[i] < 0) pos[i] = 0;                             // entering the map costs nothing yet
+      else {
+        if (!solid(pos[i] + 1)) pos[i]++;                     // a wall in front: stay and attack below
+        const type = state.terrain[path[pos[i]]];             // one tick on this tile, moving or waiting
+        thirst[i] -= drainT(type); hunger[i] -= drainH(type);
+        if (type === WATER) thirst[i] = THIRST_MAX;
+        if (type === FOOD) hunger[i] = HUNGER_MAX;
+        if (thirst[i] <= 0 || hunger[i] <= 0) {
+          dead[i] = pos[i]; cause[i] = thirst[i] <= 0 ? "thirst" : "hunger";
+          continue;
+        }
+      }
       taken[i] += dmg[pos[i]];
-      if (health[i] - taken[i] <= 0) dead[i] = pos[i];
+      if (health[i] - taken[i] <= 0) { dead[i] = pos[i]; cause[i] = "tower"; }
     }
     if (t % SNIPER_PERIOD === 0) {
       for (const sniper of snipers) {
@@ -79,7 +112,7 @@ function simulateWave(path, towers, wave, wantTrace = false) {
         }
         if (target >= 0) {
           taken[target] += TOWER_TYPES[sniper[2]].dmg;
-          if (health[target] - taken[target] <= 0) dead[target] = pos[target];
+          if (health[target] - taken[target] <= 0) { dead[target] = pos[target]; cause[target] = "tower"; }
         }
       }
     }
@@ -88,16 +121,17 @@ function simulateWave(path, towers, wave, wantTrace = false) {
       hp.set(pos[i] + 1, hp.get(pos[i] + 1) - Math.max(1, WALL_HIT * (health[i] - taken[i])));
     }
     for (let i = 0; i < N; i++) if (dead[i] < 0 && exit[i] < 0 && pos[i] === last) exit[i] = t;
-    if (trace) for (let i = 0; i < N; i++) trace[i].push(pos[i]);
+    if (trace) for (let i = 0; i < N; i++) {
+      trace[i].push(pos[i]);
+      thTrace[i].push(Math.max(0, thirst[i])); huTrace[i].push(Math.max(0, hunger[i]));
+    }
     if (!running) break;
   }
-  return { dead, exit, trace, walls: [...hp].map(([k, left]) => ({ tile: path[k], hp: left })) };
+  return { dead, cause, exit, trace, th: thTrace, hu: huTrace, walls: [...hp].map(([k, left]) => ({ tile: path[k], hp: left })) };
 }
 
-/* how many of the 10 enemies leave the map alive on this route.
-   A route that runs out of water or food kills the whole wave: 0 survivors. */
+/* how many of the 10 enemies leave the map alive on this route (towers, walls, thirst and hunger all count) */
 function survivors(route, towers, wave) {
-  if (route.death >= 0) return 0;
   return simulateWave(route.path, towers, wave).dead.filter(d => d < 0).length;
 }
 

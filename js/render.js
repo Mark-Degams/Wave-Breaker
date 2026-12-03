@@ -375,7 +375,7 @@ function drawPreview() {
 
 /* Poachers, Drone Tracking Lines, and Non-Lethal Apprehension Markers */
 function drawEnemies(pos) {
-  const route = state.route, sim = state.anim.sim, thirst = state.routeInfo.death;
+  const route = state.route, sim = state.anim.sim;
   const tick = Math.floor(pos);
   const activePositions = [];
 
@@ -384,28 +384,24 @@ function drawEnemies(pos) {
     const k = trace[Math.min(tick, trace.length - 1)];
     if (k < 0) continue;
 
-    // Apprehended marker (remains visible on the tile where stopped!)
     if (sim.dead[i] >= 0 && k >= sim.dead[i]) {
       const [ax, ay] = tileCenter(route[sim.dead[i]]);
-      ctx.fillStyle = "rgba(43, 108, 176, 0.88)";
-      ctx.beginPath();
-      ctx.arc(ax, ay, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#e6b800";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      continue;
-    }
-
-    // Mission aborted (ran out of water or rations)
-    if (thirst >= 0 && k >= thirst) {
-      if (i === 0) {
-        const [fx, fy] = tileCenter(route[thirst]);
+      if (sim.cause[i] === "tower") {
+        // Apprehended marker (remains visible on the tile where stopped!)
+        ctx.fillStyle = "rgba(43, 108, 176, 0.88)";
+        ctx.beginPath();
+        ctx.arc(ax, ay, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#e6b800";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else {
+        // Mission aborted: this poacher ran out of water or rations
         ctx.fillStyle = "#fff";
-        ctx.fillRect(fx - 3, fy - 4, 6, 4);
+        ctx.fillRect(ax - 3, ay - 4, 6, 4);
         ctx.strokeStyle = COLORS.ink;
         ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(fx - 3, fy - 5); ctx.lineTo(fx - 3, fy + 5); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax - 3, ay - 5); ctx.lineTo(ax - 3, ay + 5); ctx.stroke();
       }
       continue;
     }
@@ -536,11 +532,16 @@ function updateHud(pos) {
   skip.textContent = state.phase === "setup" ? "Deploy & Start Wave 1" : "Run Incursion";
   skip.disabled = !(state.phase === "setup" || state.phase === "place");
 
+  // supplies of the poacher who is lowest on each meter among those still walking (or waiting at a wall)
   let thirst = 1, hunger = 1;
-  if (state.anim && pos !== undefined && state.routeInfo) {
-    const k = Math.max(0, Math.min(state.route.length - 1, Math.floor(pos)));
-    thirst = state.routeInfo.th[k] / THIRST_MAX;
-    hunger = state.routeInfo.hu[k] / HUNGER_MAX;
+  if (state.anim && pos !== undefined) {
+    const sim = state.anim.sim, tick = Math.max(0, Math.floor(pos));
+    for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
+      const at = Math.min(tick, sim.trace[i].length - 1), k = sim.trace[i][at];
+      if (k < 0 || (sim.dead[i] >= 0 && k >= sim.dead[i]) || (sim.exit[i] >= 0 && tick > sim.exit[i])) continue;
+      thirst = Math.min(thirst, sim.th[i][at] / THIRST_MAX);
+      hunger = Math.min(hunger, sim.hu[i][at] / HUNGER_MAX);
+    }
   }
   $("thirstFill").style.width = thirst * 100 + "%";
   $("hungerFill").style.width = hunger * 100 + "%";

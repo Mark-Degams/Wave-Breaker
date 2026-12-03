@@ -29,7 +29,8 @@ const TOWER_TYPES = {
 };
 const WALL_HIT = 0.3;            // each enemy stopped at a wall hits it for this share of the health it has left, every tick
 const WALL_COST = 8;             // extra route cost of a wall tile (the AI avoids walls when a cheap way around exists)
-const WALL_STALL = 4;            // ticks the AI expects to lose breaking a wall (drains thirst and hunger)
+const WALL_STALL = 4;            // ticks the AI ASSUMES it loses at a wall when planning routes. The real wait comes from the battle sim
+                                 // (first poacher at a fresh wall: about 11 ticks in wave 1, about 6 in wave 10), so this is a tuning lever
 const SNIPER_PERIOD = 2;         // a sniper shoots once every 2 tiles of walking
 
 /* gold */
@@ -46,7 +47,8 @@ const REGION_MAX_GAP = 14;       // the FIRST region's nearest border is at most
 const SPAWN_RANGE = 5;           // later regions stay within +-5 tiles of the first one (about a 15 x 15 area)
 const ZONE_MARGIN = 3;           // no-build margin around the current spawn region
 
-/* resources: a meter drops by 1 per tile walked; at 0 the whole wave dies */
+/* resources: every poacher has its own meters. They drop every TICK it stands on a tile (so waiting at a wall costs too);
+   at 0 that poacher is out. Walking over water or food refills it. */
 const THIRST_MAX = 14;
 const HUNGER_MAX = 16;
 const WATER_COUNT = [8, 8];      // min, max water spots on a 30x30 board (multiplied by AREA: 18 on 45x45)
