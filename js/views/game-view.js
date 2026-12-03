@@ -1,0 +1,96 @@
+"use strict";
+
+/* GAME SCREEN: map canvas, HUD panels, shop dock, end screen.
+   Edit the markup below like a normal HTML file. It is injected before any game code runs.
+   (It lives in a .js file because browsers block loading separate .html files when index.html is opened by double-click.) */
+document.getElementById("game").innerHTML = `
+
+    <!-- LIVELY SURROUNDINGS BEHIND THE MAP (filled by js/views/backdrop-view.js) -->
+    <div id="gameBackdrop" aria-hidden="true"></div>
+
+    <!-- Scrollable / Pannable / Zoomable Fullscreen Map Layer -->
+    <div id="viewport" class="board">
+      <div id="mapStage">
+        <canvas id="canvas" width="720" height="720"></canvas>
+      </div>
+    </div>
+
+    <!-- TOP FLOATING HUD OVERLAY -->
+    <div class="hud-top">
+      <div id="hud" class="hud-panel">
+        <div class="hud-wildlife">
+          <span class="hud-label">Wildlife</span>
+          <span class="bar"><i id="healthFill"></i></span>
+          <span id="wildlifeIcons" aria-hidden="true"></span>
+          <span id="healthText"></span>
+        </div>
+        <span class="hud-sep"></span>
+        <span id="waveText"></span>
+        <span class="hud-sep"></span>
+        <span id="difficultyText" class="hud-dim"></span>
+      </div>
+
+      <div class="hud-actions">
+        <button id="legendToggle" class="hud-icon-btn" title="Toggle terrain legend">Map Key</button>
+        <button id="fullscreenBtn" class="hud-icon-btn" title="Toggle browser fullscreen">&#x26F6;</button>
+        <button id="menuBtn" class="hud-icon-btn">Menu</button>
+      </div>
+    </div>
+
+    <!-- TOP-LEFT CARRIED SUPPLIES PILL -->
+    <div id="meters" class="hud-panel">
+      <span>Water <span class="bar"><i id="thirstFill"></i></span></span>
+      <span>Rations <span class="bar"><i id="hungerFill"></i></span></span>
+      <span class="hint">weakest poacher</span>
+    </div>
+
+    <!-- FLOATING INSTRUCTION BANNER -->
+    <div id="banner"></div>
+
+    <!-- COLLAPSIBLE TERRAIN LEGEND POPOVER (INSIDE MAP) -->
+    <div id="legend" class="hud-panel" hidden>
+      <span><i style="background:#e8c97a"></i>Desert: 2&times; water</span>
+      <span><i style="background:#e4eef8;border:1px solid #b9c9da"></i>Snow: 2&times; rations</span>
+      <span><i style="background:#6b9e78"></i>Forest: 50% detection</span>
+      <span><i style="background:#a68a64"></i>Mud: 2&times; detection</span>
+      <span><i style="background:#3da5d9"></i>Waterhole (Wildlife)</span>
+      <span><i style="background:#556b2f"></i>Supply Cache</span>
+      <span><i style="background:#2f6fb0"></i>River &amp; Bridges</span>
+      <span><i style="background:#4a5160"></i>Mountain</span>
+    </div>
+
+    <!-- BOTTOM-LEFT TACTICAL LOG -->
+    <div id="log" class="hud-panel"></div>
+
+    <!-- BOTTOM-RIGHT CAMERA / ZOOM CONTROLS -->
+    <div id="mapControls" class="hud-panel">
+      <button id="zoomInBtn" title="Zoom in (+)">+</button>
+      <button id="zoomOutBtn" title="Zoom out (-)">&minus;</button>
+      <button id="centerSpawnBtn" title="Center on drop-off zone">&#x25CE;</button>
+      <button id="resetViewBtn" title="Fit map to screen">Fit</button>
+    </div>
+
+    <!-- BOTTOM-CENTER FLOATING PATROL DOCK + RUN BUTTON -->
+    <div class="hud-bottom">
+      <div id="shop" class="hud-panel"></div>
+      <div class="dock-action">
+        <div id="goldBox" class="hud-panel" title="Gold">
+          <canvas id="coinIcon" width="16" height="16"></canvas>
+          <b id="goldText"></b>
+        </div>
+        <button class="primary" id="skipBtn">Run Incursion</button>
+      </div>
+    </div>
+
+    <!-- END SCREEN OVERLAY -->
+    <div id="endScreen">
+      <div class="end-card">
+        <h2 id="endTitle"></h2>
+        <div class="row">
+          <button class="primary" id="againBtn">Play again</button>
+          <button id="endMenuBtn">Menu</button>
+        </div>
+      </div>
+    </div>
+
+`;

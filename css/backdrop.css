@@ -1,0 +1,46 @@
+/* Lively surroundings behind the in-game map (see #gameBackdrop in index.html) */
+#gameBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #1c3027;
+}
+#gameBackdrop svg { display: block; width: 100%; height: 100%; }
+
+/* the pannable layer is now see-through, so the scene shows around the map */
+#viewport { background: none; }
+#canvas { box-shadow: 0 0 0 6px rgba(15, 24, 19, 0.55), 0 22px 60px rgba(0, 0, 0, 0.6); }
+
+#gameBackdrop .bd-cloud { animation: bdDrift 110s linear infinite; }
+#gameBackdrop .bd-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
+  animation: bdSway 7s ease-in-out infinite alternate;
+}
+#gameBackdrop .bd-sway.s1 { animation-duration: 8.5s; animation-delay: -2s; }
+#gameBackdrop .bd-sway.s2 { animation-duration: 6s;   animation-delay: -4s; }
+#gameBackdrop .bd-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bdRipple 4.6s ease-out infinite;
+}
+#gameBackdrop .bd-ripple.d2 { animation-delay: -1.5s; }
+#gameBackdrop .bd-ripple.d3 { animation-delay: -2.8s; }
+#gameBackdrop .bd-fly { animation: bdFloat 7s ease-in-out infinite; }
+#gameBackdrop .bd-fly.f2 { animation-duration: 9s;   animation-delay: -2s; }
+#gameBackdrop .bd-fly.f3 { animation-duration: 6s;   animation-delay: -3.5s; }
+#gameBackdrop .bd-fly.f4 { animation-duration: 10.5s; animation-delay: -1.2s; }
+
+@keyframes bdDrift  { from { transform: translateX(-700px); } to { transform: translateX(2300px); } }
+@keyframes bdSway   { from { transform: scale(1) rotate(-0.6deg); } to { transform: scale(1.035) rotate(0.8deg); } }
+@keyframes bdRipple { 0% { transform: scale(0.6); opacity: .8; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes bdFloat  {
+  0%, 100% { transform: translate(0, 0); opacity: .25; }
+  50%      { transform: translate(18px, -22px); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #gameBackdrop * { animation: none !important; }
+}

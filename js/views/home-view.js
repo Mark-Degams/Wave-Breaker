@@ -1,0 +1,798 @@
+"use strict";
+
+/* HOME SCREEN: animated pixel-art reserve scene, title, difficulty buttons, AI options.
+   Edit the markup below like a normal HTML file. It is injected before any game code runs.
+   (It lives in a .js file because browsers block loading separate .html files when index.html is opened by double-click.) */
+document.getElementById("home").innerHTML = `
+    <!-- FULLSCREEN ANIMATED PIXEL-ART WILDLIFE RESERVE BACKGROUND -->
+    <svg class="scene-bg" viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges" role="img" aria-label="Animated pixel-art wildlife reserve with stepped mountains, perimeter fence, pixel extraction road, moving poachers, lookout tower, drone, and firing net launcher">
+      <defs>
+        <linearGradient id="coneGrad" x1="0" y1="0" x2="1" y2="0.35">
+          <stop offset="0%" stop-color="#5eead4" stop-opacity="0.38"/>
+          <stop offset="65%" stop-color="#38bdf8" stop-opacity="0.14"/>
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+        </linearGradient>
+
+        <linearGradient id="droneBeamGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.50"/>
+          <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.04"/>
+        </linearGradient>
+
+        <linearGradient id="headlightGrad" x1="1" y1="0" x2="0" y2="0">
+          <stop offset="0%" stop-color="#fef08a" stop-opacity="0.55"/>
+          <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
+        </linearGradient>
+
+        <!-- Reusable Enemy Incursion Route (for poacher animateMotion) -->
+        <path id="poacherRoute" d="M 110 622 C 230 595, 325 568, 445 588 C 565 608, 650 618, 760 578 C 855 544, 945 552, 1068 564"/>
+
+        <!-- Reusable Net Launcher Firing Arc -->
+        <path id="netShotPath" d="M 395 500 Q 535 425 670 595"/>
+
+        <!-- Distant Dusk Bird Flight Path -->
+        <path id="hmBirdArc" d="M 480 270 Q 760 215 1080 250"/>
+      </defs>
+
+      <!-- PIXEL-BANDED DUSK SKY (240x135 virtual pixels @ 5px) -->
+      <rect x="0" y="0" width="1200" height="75" fill="#101c1d"/>
+      <rect x="0" y="75" width="1200" height="75" fill="#172a2b"/>
+      <rect x="0" y="150" width="1200" height="75" fill="#213c3c"/>
+      <rect x="0" y="225" width="1200" height="70" fill="#2f524e"/>
+      <rect x="0" y="295" width="1200" height="65" fill="#466e64"/>
+      <rect x="0" y="360" width="1200" height="90" fill="#6b8e78"/>
+
+      <!-- Pixel Checkerboard Sky Dithering -->
+      <g fill="#172a2b">
+        <rect x="80" y="70" width="5" height="5"/><rect x="160" y="70" width="5" height="5"/><rect x="240" y="70" width="5" height="5"/>
+        <rect x="360" y="70" width="5" height="5"/><rect x="480" y="70" width="5" height="5"/><rect x="640" y="70" width="5" height="5"/>
+        <rect x="780" y="70" width="5" height="5"/><rect x="920" y="70" width="5" height="5"/><rect x="1080" y="70" width="5" height="5"/>
+      </g>
+      <g fill="#466e64">
+        <rect x="120" y="290" width="10" height="5"/><rect x="310" y="290" width="10" height="5"/><rect x="520" y="290" width="10" height="5"/>
+        <rect x="740" y="290" width="10" height="5"/><rect x="960" y="290" width="10" height="5"/><rect x="1120" y="290" width="10" height="5"/>
+      </g>
+
+      <!-- Pixel Sun Glow -->
+      <g>
+        <rect x="705" y="210" width="270" height="170" fill="#f59e0b" opacity="0.10"/>
+        <rect x="740" y="225" width="200" height="140" fill="#f59e0b" opacity="0.14"/>
+        <rect x="775" y="245" width="130" height="100" fill="#fde68a" opacity="0.22"/>
+        <rect x="805" y="265" width="70" height="60" fill="#fef08a" opacity="0.34"/>
+        <rect x="820" y="275" width="40" height="40" fill="#fef9c3" opacity="0.52"/>
+      </g>
+
+      <!-- Pixel Stars -->
+      <g fill="#d9f2ec" opacity="0.55">
+        <rect x="145" y="45" width="5" height="5"/><rect x="295" y="30" width="5" height="5"/>
+        <rect x="465" y="65" width="5" height="5"/><rect x="640" y="35" width="5" height="5"/>
+        <rect x="965" y="50" width="5" height="5"/><rect x="1110" y="70" width="5" height="5"/>
+      </g>
+
+      <!-- Drifting Pixel Clouds (higher in sky) -->
+      <g opacity="0.22" fill="#d9f2ec">
+        <animateTransform attributeName="transform" type="translate" from="-160 0" to="1360 0" dur="40s" repeatCount="indefinite"/>
+        <rect x="-45" y="55" width="140" height="15"/>
+        <rect x="-25" y="45" width="95" height="10"/>
+        <rect x="10" y="35" width="45" height="10"/>
+      </g>
+      <g opacity="0.16" fill="#e6f7f3">
+        <animateTransform attributeName="transform" type="translate" from="-160 0" to="1360 0" dur="28s" repeatCount="indefinite"/>
+        <rect x="-125" y="95" width="110" height="12"/>
+        <rect x="-100" y="85" width="60" height="10"/>
+      </g>
+
+      <!-- PIXELATED LAYERED MOUNTAINS (5px pixel grid) -->
+      <g opacity="0.86">
+        <path d="M-20 420 V415 H-15 V410 H-10 V405 H-5 V400 H0 V395 H5 V390 H10 V385 H15 V380 H20 V375 H25 V370 H30 V365 H35 V360 H40 V355 H45 V350 H50 V345 H55 V340 H60 V335 H65 V330 H70 V325 H75 V320 H80 V315 H85 V310 H90 V305 H105 V310 H115 V315 H125 V320 H135 V325 H145 V330 H150 V335 H160 V340 H170 V345 H180 V350 H185 V355 H190 V360 H205 V355 H210 V350 H215 V345 H220 V340 H225 V335 H230 V330 H235 V325 H240 V320 H245 V315 H250 V310 H255 V305 H265 V300 H270 V295 H275 V290 H280 V285 H285 V280 H290 V275 H295 V270 H300 V265 H305 V260 H310 V255 H330 V260 H335 V265 H340 V270 H345 V275 H355 V280 H360 V285 H365 V290 H370 V295 H380 V300 H385 V305 H390 V310 H400 V315 H405 V320 H410 V325 H415 V330 H425 V335 H430 V340 H435 V345 H440 V350 H445 V355 H450 V360 H465 V355 H470 V350 H480 V345 H485 V340 H495 V335 H500 V330 H505 V325 H515 V320 H520 V315 H525 V310 H535 V305 H540 V300 H545 V295 H555 V290 H560 V285 H565 V280 H575 V275 H595 V280 H605 V285 H610 V290 H620 V295 H625 V300 H635 V305 H640 V310 H650 V315 H655 V320 H665 V325 H670 V330 H680 V335 H685 V340 H695 V345 H705 V350 H715 V345 H725 V340 H730 V335 H740 V330 H745 V325 H750 V320 H760 V315 H765 V310 H770 V305 H780 V300 H785 V295 H790 V290 H800 V285 H805 V280 H810 V275 H820 V270 H825 V265 H835 V260 H855 V265 H865 V270 H870 V275 H880 V280 H885 V285 H895 V290 H900 V295 H910 V300 H915 V305 H925 V310 H930 V315 H940 V320 H945 V325 H955 V330 H965 V335 H975 V340 H990 V335 H1000 V330 H1010 V325 H1020 V320 H1030 V315 H1040 V310 H1050 V305 H1060 V300 H1070 V295 H1080 V290 H1090 V285 H1105 V280 H1125 V285 H1135 V290 H1145 V295 H1155 V300 H1165 V305 H1175 V310 H1185 V315 H1190 V320 H1200 V325 H1210 V330 H1220 V480 H-20 Z" fill="#273b3b"/>
+        <path d="M325 265 H335 V275 H345 V285 H355 V295 H365 V310 H355 V320 H335 V305 H330 V290 H325 Z" fill="#4f6d6c" opacity="0.72"/>
+        <path d="M590 285 H605 V295 H615 V305 H625 V320 H635 V335 H610 V325 H600 V305 H590 Z" fill="#4f6d6c" opacity="0.68"/>
+        <path d="M850 265 H865 V275 H875 V285 H885 V300 H895 V315 H905 V330 H875 V320 H865 V300 H855 V285 H850 Z" fill="#688881" opacity="0.74"/>
+        <path d="M1115 285 H1130 V295 H1145 V305 H1160 V320 H1135 V325 H1120 V305 H1115 Z" fill="#688881" opacity="0.62"/>
+        <g fill="#d6e6ee" opacity="0.78">
+          <!-- Peak 1 -->
+          <rect x="90" y="305" width="15" height="5"/><rect x="85" y="310" width="30" height="5"/>
+          <rect x="80" y="315" width="15" height="5"/><rect x="110" y="315" width="15" height="5"/>
+
+          <!-- Peak 2 -->
+          <rect x="310" y="255" width="20" height="5"/><rect x="305" y="260" width="30" height="5"/>
+          <rect x="300" y="265" width="40" height="5"/><rect x="295" y="270" width="50" height="5"/>
+          <rect x="290" y="275" width="20" height="5"/><rect x="315" y="275" width="10" height="5"/><rect x="335" y="275" width="20" height="5"/>
+
+          <!-- Peak 3 -->
+          <rect x="575" y="275" width="20" height="5"/><rect x="565" y="280" width="40" height="5"/>
+          <rect x="560" y="285" width="50" height="5"/>
+          <rect x="555" y="290" width="15" height="5"/><rect x="580" y="290" width="10" height="5"/><rect x="605" y="290" width="15" height="5"/>
+
+          <!-- Peak 4 -->
+          <rect x="835" y="260" width="20" height="5"/><rect x="825" y="265" width="40" height="5"/>
+          <rect x="820" y="270" width="50" height="5"/>
+          <rect x="810" y="275" width="20" height="5"/><rect x="840" y="275" width="15" height="5"/><rect x="865" y="275" width="15" height="5"/>
+
+          <!-- Peak 5 -->
+          <rect x="1105" y="280" width="20" height="5"/><rect x="1090" y="285" width="45" height="5"/>
+          <rect x="1080" y="290" width="20" height="5"/><rect x="1110" y="290" width="10" height="5"/><rect x="1130" y="290" width="15" height="5"/>
+        </g>
+      </g>
+
+      <!-- Distant Gliding Pixel Birds -->
+      <g fill="#1b2b2a" opacity="0.65">
+        <g>
+          <animateMotion dur="28s" repeatCount="indefinite"><mpath href="#hmBirdArc"/></animateMotion>
+          <rect x="-10" y="-5" width="5" height="5"/><rect x="-5" y="0" width="5" height="5"/><rect x="0" y="-5" width="5" height="5"/>
+          <rect x="-25" y="5" width="5" height="5"/><rect x="-20" y="10" width="5" height="5"/><rect x="-15" y="5" width="5" height="5"/>
+        </g>
+      </g>
+
+      <!-- Mid Mountain Foothills (5px pixel grid) -->
+      <g>
+        <path d="M-20 445 V440 H-10 V435 H0 V430 H5 V425 H15 V420 H25 V415 H30 V410 H40 V405 H50 V400 H55 V395 H65 V390 H75 V385 H80 V380 H90 V375 H100 V370 H105 V365 H115 V360 H125 V355 H135 V350 H155 V355 H165 V360 H175 V365 H190 V370 H200 V375 H210 V380 H220 V385 H235 V390 H245 V395 H255 V400 H265 V405 H275 V410 H295 V405 H305 V400 H310 V395 H320 V390 H330 V385 H335 V380 H345 V375 H355 V370 H360 V365 H370 V360 H380 V355 H385 V350 H395 V345 H405 V340 H410 V335 H420 V330 H430 V325 H450 V330 H460 V335 H470 V340 H480 V345 H490 V350 H500 V355 H510 V360 H520 V365 H525 V370 H535 V375 H545 V380 H555 V385 H565 V390 H575 V395 H585 V400 H595 V405 H605 V410 H615 V415 H625 V410 H635 V405 H645 V400 H655 V395 H665 V390 H675 V385 H685 V380 H695 V375 H705 V370 H715 V365 H725 V360 H735 V355 H745 V350 H755 V345 H765 V340 H785 V345 H795 V350 H810 V355 H820 V360 H835 V365 H845 V370 H860 V375 H870 V380 H885 V385 H895 V390 H910 V395 H920 V400 H945 V395 H955 V390 H970 V385 H980 V380 H995 V375 H1005 V370 H1020 V365 H1030 V360 H1045 V355 H1055 V350 H1070 V345 H1095 V350 H1110 V355 H1125 V360 H1140 V365 H1150 V370 H1165 V375 H1180 V380 H1195 V385 H1210 V390 H1220 V500 H-20 Z" fill="#344e48"/>
+        <path d="M445 330 H460 V340 H475 V350 H490 V360 H505 V375 H485 V385 H460 V360 H450 V345 H445 Z" fill="#4c6b60" opacity="0.62"/>
+        <path d="M780 345 H795 V355 H815 V365 H830 V375 H845 V385 H815 V390 H795 V370 H785 V360 H780 Z" fill="#587a6b" opacity="0.62"/>
+        <path d="M1090 350 H1110 V360 H1130 V370 H1145 V385 H1115 V390 H1100 V370 H1090 Z" fill="#587a6b" opacity="0.58"/>
+      </g>
+
+      <!-- Banded Pixel Valley Mist -->
+      <g fill="#89a898">
+        <rect x="0" y="385" width="1200" height="25" opacity="0.14"/>
+        <rect x="0" y="410" width="1200" height="25" opacity="0.24"/>
+        <rect x="0" y="435" width="1200" height="25" opacity="0.32"/>
+      </g>
+
+      <!-- Stepped Pixel Savanna Hills -->
+      <g fill="#5a7656">
+        <rect x="0" y="455" width="1200" height="220"/>
+        <rect x="80" y="445" width="380" height="15"/><rect x="160" y="435" width="210" height="10"/>
+        <rect x="740" y="445" width="460" height="15"/><rect x="850" y="435" width="350" height="10"/>
+      </g>
+      <g fill="#4c6749">
+        <rect x="0" y="520" width="1200" height="155"/>
+        <rect x="150" y="510" width="380" height="15"/><rect x="240" y="500" width="200" height="10"/>
+        <rect x="880" y="510" width="320" height="15"/><rect x="970" y="500" width="230" height="10"/>
+      </g>
+      <g fill="#3f573d">
+        <rect x="0" y="585" width="1200" height="90"/>
+        <rect x="170" y="575" width="410" height="15"/><rect x="270" y="565" width="210" height="10"/>
+        <rect x="920" y="575" width="280" height="15"/><rect x="1020" y="565" width="180" height="10"/>
+      </g>
+
+      <!-- Pixel Savanna Grass Tufts & Distant Ridge Acacias -->
+      <g fill="#35513b" opacity="0.8">
+        <rect x="525" y="425" width="5" height="20"/><rect x="505" y="420" width="45" height="5"/><rect x="515" y="415" width="25" height="5"/>
+        <rect x="740" y="430" width="5" height="20"/><rect x="720" y="425" width="45" height="5"/><rect x="730" y="420" width="25" height="5"/>
+        <rect x="920" y="420" width="5" height="25"/><rect x="895" y="415" width="55" height="5"/><rect x="905" y="410" width="35" height="5"/>
+      </g>
+      <g fill="#64865d" opacity="0.55">
+        <rect x="140" y="560" width="5" height="10"/><rect x="150" y="565" width="5" height="5"/>
+        <rect x="430" y="520" width="5" height="10"/><rect x="440" y="525" width="5" height="5"/>
+        <rect x="780" y="635" width="5" height="10"/><rect x="790" y="640" width="5" height="5"/>
+        <rect x="900" y="510" width="5" height="10"/><rect x="910" y="515" width="5" height="5"/>
+      </g>
+
+      <!-- PIXEL PERIMETER SECURITY FENCE LINE -->
+      <g>
+        <g fill="#2b2218">
+          <rect x="25" y="515" width="5" height="25"/><rect x="70" y="510" width="5" height="25"/>
+          <rect x="115" y="505" width="5" height="25"/><rect x="155" y="500" width="5" height="25"/>
+        </g>
+        <g fill="#94a3b8" opacity="0.8">
+          <rect x="25" y="520" width="45" height="3"/><rect x="70" y="515" width="45" height="3"/><rect x="115" y="510" width="45" height="3"/>
+          <rect x="25" y="528" width="45" height="3"/><rect x="70" y="523" width="45" height="3"/><rect x="115" y="518" width="45" height="3"/>
+        </g>
+        <g fill="#2b2218">
+          <rect x="270" y="465" width="5" height="25"/><rect x="320" y="460" width="5" height="25"/>
+          <rect x="370" y="455" width="5" height="25"/><rect x="420" y="450" width="5" height="25"/>
+          <rect x="470" y="445" width="5" height="25"/>
+        </g>
+        <g fill="#94a3b8" opacity="0.8">
+          <rect x="270" y="470" width="50" height="3"/><rect x="320" y="465" width="50" height="3"/>
+          <rect x="370" y="460" width="50" height="3"/><rect x="420" y="455" width="50" height="3"/>
+          <rect x="270" y="478" width="50" height="3"/><rect x="320" y="473" width="50" height="3"/>
+          <rect x="370" y="468" width="50" height="3"/><rect x="420" y="463" width="50" height="3"/>
+        </g>
+        <rect x="270" y="460" width="5" height="5" fill="#fbbf24"/>
+        <rect x="470" y="440" width="5" height="5" fill="#fbbf24"/>
+      </g>
+
+      <!-- STEPPED PIXEL EXTRACTION HIGHWAY (10px-stepped perspective road) -->
+      <g>
+        <!-- Gravel Shoulder -->
+        <g fill="#7c7563" opacity="0.58">
+          <rect x="1015" y="445" width="185" height="30"/><rect x="1020" y="475" width="180" height="40"/>
+          <rect x="1025" y="515" width="175" height="40"/><rect x="1015" y="555" width="185" height="35"/>
+          <rect x="1000" y="590" width="200" height="35"/><rect x="985" y="625" width="215" height="25"/>
+          <rect x="970" y="650" width="230" height="25"/>
+        </g>
+        <!-- Stepped Asphalt Surface -->
+        <g fill="#363d47">
+          <rect x="1025" y="445" width="80" height="15"/><rect x="1030" y="460" width="85" height="15"/>
+          <rect x="1035" y="475" width="90" height="20"/><rect x="1040" y="495" width="95" height="25"/>
+          <rect x="1035" y="520" width="110" height="25"/><rect x="1030" y="545" width="120" height="25"/>
+          <rect x="1020" y="570" width="140" height="25"/><rect x="1010" y="595" width="155" height="25"/>
+          <rect x="1000" y="620" width="170" height="25"/><rect x="990" y="645" width="190" height="30"/>
+        </g>
+        <!-- Pixel White Edge Markings -->
+        <g fill="rgba(255,255,255,0.36)">
+          <rect x="1030" y="445" width="5" height="15"/><rect x="1035" y="460" width="5" height="15"/>
+          <rect x="1040" y="475" width="5" height="20"/><rect x="1045" y="495" width="5" height="25"/>
+          <rect x="1040" y="520" width="5" height="25"/><rect x="1035" y="545" width="5" height="25"/>
+          <rect x="1025" y="570" width="5" height="25"/><rect x="1015" y="595" width="5" height="25"/>
+          <rect x="1005" y="620" width="5" height="25"/><rect x="995" y="645" width="5" height="30"/>
+
+          <rect x="1095" y="445" width="5" height="15"/><rect x="1105" y="460" width="5" height="15"/>
+          <rect x="1115" y="475" width="5" height="20"/><rect x="1125" y="495" width="5" height="25"/>
+          <rect x="1135" y="520" width="5" height="25"/><rect x="1145" y="545" width="5" height="25"/>
+          <rect x="1155" y="570" width="5" height="25"/><rect x="1160" y="595" width="5" height="25"/>
+          <rect x="1165" y="620" width="5" height="25"/><rect x="1175" y="645" width="5" height="30"/>
+        </g>
+        <!-- Dashed Yellow Center Line -->
+        <g fill="#e6b800" opacity="0.9">
+          <rect x="1065" y="450" width="5" height="15"/><rect x="1075" y="480" width="5" height="15"/>
+          <rect x="1085" y="510" width="5" height="15"/><rect x="1090" y="540" width="5" height="15"/>
+          <rect x="1090" y="575" width="5" height="15"/><rect x="1085" y="605" width="5" height="15"/>
+          <rect x="1080" y="635" width="5" height="15"/><rect x="1080" y="660" width="5" height="15"/>
+        </g>
+      </g>
+
+      <!-- PIXEL WILDLIFE WATERHOLE -->
+      <g transform="translate(610, 565)">
+        <rect x="-125" y="-15" width="250" height="30" fill="#bca570"/>
+        <rect x="-105" y="-25" width="210" height="50" fill="#bca570"/>
+        <rect x="-75" y="-35" width="150" height="70" fill="#bca570"/>
+        <rect x="-100" y="-10" width="200" height="20" fill="#2c82b5"/>
+        <rect x="-85" y="-20" width="170" height="40" fill="#2c82b5"/>
+        <rect x="-55" y="-25" width="110" height="50" fill="#2c82b5"/>
+        <rect x="-60" y="-15" width="65" height="5" fill="#6cc4eb"/>
+        <rect x="-45" y="-10" width="40" height="5" fill="#9be0ff"/>
+        <rect x="20" y="5" width="35" height="5" fill="#6cc4eb" opacity="0.7"/>
+        <rect x="-115" y="-5" width="15" height="10" fill="#64748b"/>
+        <rect x="95" y="-10" width="10" height="10" fill="#64748b"/>
+        <rect x="-95" y="-5" width="5" height="15" fill="#3b6e3c"/>
+        <rect x="-85" y="0" width="5" height="15" fill="#4c8a4d"/>
+        <rect x="85" y="-5" width="5" height="15" fill="#3b6e3c"/>
+        <ellipse class="anim-ripple" cx="10" cy="0" rx="45" ry="12" fill="none" stroke="#9be0ff" stroke-width="2.5" opacity="0.65"/>
+        <ellipse class="anim-ripple delay" cx="-18" cy="2" rx="30" ry="8" fill="none" stroke="#9be0ff" stroke-width="2" opacity="0.5"/>
+      </g>
+
+      <!-- PIXEL RHINO & PIXEL ELEPHANT AT WATERHOLE -->
+      <g transform="translate(500, 515)">
+        <rect x="5" y="35" width="45" height="5" fill="rgba(0,0,0,0.3)"/>
+        <rect x="10" y="10" width="35" height="20" fill="#475569"/>
+        <rect x="15" y="5" width="25" height="5" fill="#526278"/>
+        <rect x="10" y="25" width="35" height="5" fill="#334155"/>
+        <rect x="10" y="30" width="8" height="10" fill="#334155"/>
+        <rect x="35" y="30" width="8" height="10" fill="#334155"/>
+        <rect x="42" y="8" width="5" height="5" fill="#334155"/>
+        <rect x="45" y="13" width="12" height="12" fill="#475569"/>
+        <rect x="55" y="8" width="5" height="8" fill="#cbd5e1"/>
+        <rect x="59" y="3" width="4" height="7" fill="#f1f5f9"/>
+      </g>
+      <g transform="translate(655, 500)">
+        <rect x="10" y="48" width="48" height="5" fill="rgba(0,0,0,0.32)"/>
+        <rect x="15" y="10" width="40" height="28" fill="#3b4656"/>
+        <rect x="20" y="5" width="30" height="5" fill="#49576b"/>
+        <rect x="17" y="38" width="9" height="13" fill="#2d3643"/>
+        <rect x="33" y="38" width="8" height="13" fill="#252d38"/>
+        <rect x="44" y="38" width="9" height="13" fill="#2d3643"/>
+        <rect x="3" y="12" width="16" height="18" fill="#424e5f"/>
+        <rect x="15" y="12" width="12" height="16" fill="#516075"/>
+        <rect x="-4" y="28" width="10" height="4" fill="#e2e8f0"/>
+        <g>
+          <animateTransform attributeName="transform" type="translate" values="0 0;-2 0;0 0" dur="4s" repeatCount="indefinite"/>
+          <rect x="-2" y="22" width="6" height="16" fill="#424e5f"/>
+          <rect x="-5" y="36" width="6" height="6" fill="#424e5f"/>
+        </g>
+      </g>
+
+      <!-- Ranger Lookout Searchlight Cone -->
+      <path class="anim-searchlight" d="M214 334 L660 470 L535 618 Z" fill="url(#coneGrad)"/>
+
+      <!-- Swaying Pixel Savanna Acacia Tree -->
+      <g class="anim-tree">
+        <rect x="80" y="468" width="12" height="70" fill="#4d3926"/>
+        <rect x="74" y="464" width="24" height="8" fill="#4d3926"/>
+        <rect x="30" y="458" width="112" height="12" fill="#2c593d"/>
+        <rect x="42" y="446" width="88" height="12" fill="#3c7350"/>
+        <rect x="56" y="436" width="60" height="10" fill="#4e8a62"/>
+      </g>
+
+      <!-- PIXEL RANGER LOOKOUT TOWER (4px pixel grid) -->
+      <g>
+        <!-- Ground Shadow -->
+        <rect x="168" y="544" width="92" height="8" fill="rgba(0,0,0,0.30)"/>
+
+        <!-- Stepped Pixel Wooden Stilts -->
+        <g fill="#5b432c">
+          <rect x="192" y="368" width="8" height="36"/><rect x="188" y="404" width="8" height="36"/>
+          <rect x="184" y="440" width="8" height="36"/><rect x="180" y="476" width="8" height="36"/>
+          <rect x="176" y="512" width="8" height="36"/>
+          <rect x="228" y="368" width="8" height="36"/><rect x="232" y="404" width="8" height="36"/>
+          <rect x="236" y="440" width="8" height="36"/><rect x="240" y="476" width="8" height="36"/>
+          <rect x="244" y="512" width="8" height="36"/>
+        </g>
+        <!-- Stilt Highlights & Crossbeams -->
+        <g fill="#7c5d3f">
+          <rect x="192" y="368" width="4" height="36"/><rect x="188" y="404" width="4" height="36"/>
+          <rect x="184" y="440" width="4" height="36"/><rect x="180" y="476" width="4" height="36"/>
+          <rect x="176" y="512" width="4" height="36"/>
+          <rect x="192" y="420" width="44" height="4"/><rect x="184" y="492" width="60" height="4"/>
+        </g>
+        <!-- Stepped Pixel X-Bracing -->
+        <g fill="#6f5236">
+          <rect x="192" y="428" width="8" height="4"/><rect x="196" y="432" width="8" height="8"/>
+          <rect x="200" y="440" width="8" height="4"/><rect x="204" y="444" width="8" height="8"/>
+          <rect x="208" y="452" width="8" height="4"/><rect x="212" y="456" width="8" height="8"/>
+          <rect x="216" y="464" width="8" height="4"/><rect x="220" y="468" width="8" height="8"/>
+          <rect x="224" y="476" width="8" height="4"/><rect x="228" y="480" width="8" height="8"/>
+          <rect x="232" y="488" width="8" height="4"/>
+
+          <rect x="228" y="428" width="8" height="4"/><rect x="224" y="432" width="8" height="8"/>
+          <rect x="220" y="440" width="8" height="4"/><rect x="216" y="444" width="8" height="8"/>
+          <rect x="212" y="452" width="8" height="4"/><rect x="208" y="456" width="8" height="8"/>
+          <rect x="204" y="464" width="8" height="4"/><rect x="200" y="468" width="8" height="8"/>
+          <rect x="196" y="476" width="8" height="4"/><rect x="192" y="480" width="8" height="8"/>
+          <rect x="188" y="488" width="8" height="4"/>
+        </g>
+
+        <!-- Pixel Deck & Railing -->
+        <rect x="160" y="364" width="108" height="8" fill="#46321e"/>
+        <rect x="164" y="364" width="100" height="4" fill="#6f5236"/>
+        <rect x="164" y="352" width="4" height="12" fill="#46321e"/>
+        <rect x="260" y="352" width="4" height="12" fill="#46321e"/>
+
+        <!-- Pixel Cabin -->
+        <rect x="168" y="316" width="92" height="48" fill="#13201e"/>
+        <rect x="172" y="320" width="84" height="40" fill="#2a9d8f"/>
+        <rect x="172" y="348" width="84" height="12" fill="#207a6f"/>
+        <rect x="180" y="328" width="68" height="20" fill="#13201e"/>
+        <rect x="184" y="332" width="60" height="12" fill="#bae6fd"/>
+        <rect x="188" y="332" width="20" height="12" fill="#fde68a" opacity="0.78"/>
+        <rect x="212" y="332" width="4" height="12" fill="#183f4d"/>
+
+        <!-- Stepped Pixel Roof -->
+        <rect x="156" y="308" width="116" height="12" fill="#13201e"/>
+        <rect x="160" y="312" width="108" height="4" fill="#183f4d"/>
+        <rect x="176" y="296" width="76" height="12" fill="#13201e"/>
+        <rect x="180" y="300" width="68" height="8" fill="#1d4d5e"/>
+        <rect x="196" y="284" width="36" height="12" fill="#13201e"/>
+        <rect x="200" y="288" width="28" height="8" fill="#266378"/>
+
+        <!-- Antenna & Pixel Beacon -->
+        <rect x="212" y="268" width="4" height="16" fill="#13201e"/>
+        <rect class="anim-beacon-ring" x="204" y="256" width="20" height="20" fill="none" stroke="#fbbf24" stroke-width="3"/>
+        <rect class="anim-beacon-ring delay" x="204" y="256" width="20" height="20" fill="none" stroke="#5eead4" stroke-width="2.5"/>
+        <rect x="208" y="260" width="12" height="12" fill="#13201e"/>
+        <rect x="210" y="262" width="8" height="8" fill="#fbbf24"/>
+      </g>
+
+      <!-- PIXEL SUPPLY CACHE CRATES -->
+      <g transform="translate(278, 520)">
+        <rect x="2" y="20" width="30" height="4" fill="rgba(0,0,0,0.3)"/>
+        <rect x="0" y="5" width="22" height="16" fill="#556b2f" stroke="#1a2414" stroke-width="2"/>
+        <rect x="0" y="10" width="22" height="3" fill="#3b4d1e"/>
+        <rect x="19" y="9" width="11" height="12" fill="#2b6cb0" stroke="#0f172a" stroke-width="2"/>
+        <rect x="4" y="7" width="4" height="4" fill="#5eead4"/>
+      </g>
+
+      <!-- PIXEL NON-LETHAL NET LAUNCHER TOWER -->
+      <g transform="translate(344, 484)">
+        <rect x="-4" y="38" width="54" height="6" fill="rgba(0,0,0,0.32)"/>
+        <rect x="2" y="18" width="40" height="22" fill="#334155" stroke="#0f172a" stroke-width="3"/>
+        <g>
+          <animateTransform attributeName="transform" type="translate" dur="15s" repeatCount="indefinite"
+            values="0 0; 0 0; -4 -1; 0 0; 0 0; -4 -1; 0 0; 0 0; -4 -1; 0 0; 0 0"
+            keyTimes="0; 0.079; 0.083; 0.095; 0.516; 0.520; 0.532; 0.779; 0.783; 0.795; 1"/>
+          <rect x="6" y="4" width="32" height="20" fill="#d97706" stroke="#0f172a" stroke-width="3"/>
+          <g transform="rotate(14, 34, 14)">
+            <rect x="30" y="9" width="22" height="10" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
+            <rect x="48" y="8" width="5" height="12" fill="#fbbf24"/>
+            <polygon points="53,14 72,5 66,14 72,23" fill="#fef08a" opacity="0">
+              <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+                values="0; 0; 1; 0; 0; 1; 0; 0; 1; 0; 0"
+                keyTimes="0; 0.079; 0.081; 0.088; 0.516; 0.518; 0.525; 0.779; 0.781; 0.788; 1"/>
+            </polygon>
+          </g>
+          <rect x="16" y="10" width="8" height="8" fill="#38bdf8"/>
+        </g>
+      </g>
+
+      <!-- FLYING PIXEL CONTAINMENT NET BOLT (3 shots / 15s: misses 1st & 3rd, catches on 2nd) -->
+      <g>
+        <g opacity="0">
+          <animateMotion dur="15s" repeatCount="indefinite" calcMode="linear"
+            keyPoints="0; 0; 1; 1; 0; 1; 1; 0; 1; 1"
+            keyTimes="0; 0.080; 0.147; 0.516; 0.517; 0.584; 0.779; 0.780; 0.847; 1">
+            <mpath href="#netShotPath"/>
+          </animateMotion>
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0; 0; 1; 1; 0; 0; 1; 1; 0; 0; 1; 1; 0; 0"
+            keyTimes="0; 0.079; 0.081; 0.145; 0.148; 0.516; 0.518; 0.582; 0.585; 0.779; 0.781; 0.845; 0.848; 1"/>
+          <rect x="-7" y="-7" width="14" height="14" fill="#38bdf8" opacity="0.35"/>
+          <rect x="-4" y="-4" width="8" height="8" fill="#fef08a" stroke="#38bdf8" stroke-width="2"/>
+        </g>
+      </g>
+
+      <!-- Pixel Net Miss Burst (shots 1 & 3) -->
+      <g transform="translate(670, 595)">
+        <g opacity="0">
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0; 0; 0.95; 0; 0; 0.95; 0; 0"
+            keyTimes="0; 0.146; 0.149; 0.195; 0.846; 0.849; 0.895; 1"/>
+          <animateTransform attributeName="transform" type="scale" dur="15s" repeatCount="indefinite"
+            values="0.4; 0.4; 1.8; 0.4; 1.8; 0.4"
+            keyTimes="0; 0.146; 0.195; 0.846; 0.895; 1"/>
+          <rect x="-14" y="-14" width="28" height="28" fill="rgba(56, 189, 248, 0.22)" stroke="#5eead4" stroke-width="2.5" stroke-dasharray="6 4"/>
+          <rect x="-10" y="-1" width="20" height="2" fill="#5eead4" opacity="0.7"/>
+          <rect x="-1" y="-10" width="2" height="20" fill="#5eead4" opacity="0.7"/>
+        </g>
+      </g>
+
+      <!-- Captured Poacher Net Trap (shot 2 catches Poacher 1) -->
+      <g transform="translate(670, 588)">
+        <g opacity="0">
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0; 0; 1; 1; 0; 0"
+            keyTimes="0; 0.583; 0.586; 0.680; 0.708; 1"/>
+          <animateTransform attributeName="transform" type="scale" dur="15s" repeatCount="indefinite"
+            values="0.5; 0.5; 1.25; 1; 1"
+            keyTimes="0; 0.583; 0.592; 0.602; 1"/>
+          <rect x="-11" y="9" width="22" height="4" fill="rgba(0,0,0,0.35)"/>
+          <rect x="-6" y="-8" width="12" height="16" fill="#6b4226" stroke="#18201e" stroke-width="1.5"/>
+          <rect x="-5" y="-13" width="10" height="6" fill="#d4a373" stroke="#18201e" stroke-width="1.5"/>
+          <rect x="-11" y="-15" width="22" height="26" fill="rgba(56, 189, 248, 0.34)" stroke="#5eead4" stroke-width="2.5"/>
+          <rect x="-11" y="-7" width="22" height="2" fill="#5eead4" opacity="0.85"/>
+          <rect x="-11" y="1" width="22" height="2" fill="#5eead4" opacity="0.85"/>
+          <rect x="-4" y="-15" width="2" height="26" fill="#5eead4" opacity="0.85"/>
+          <rect x="3" y="-15" width="2" height="26" fill="#5eead4" opacity="0.85"/>
+        </g>
+      </g>
+
+      <!-- PIXEL POACHER FORWARD CAMP / TENT (Far Left Spawn Base) -->
+      <g>
+        <!-- Cleared Dirt Pad -->
+        <rect x="24" y="608" width="102" height="18" fill="#594a36" opacity="0.65"/>
+        <rect x="38" y="600" width="76" height="10" fill="#594a36" opacity="0.5"/>
+        <rect x="44" y="614" width="68" height="6" fill="rgba(0,0,0,0.34)"/>
+
+        <!-- Left Supply Crate & Fuel Canister -->
+        <rect x="22" y="596" width="20" height="18" fill="#18201e"/>
+        <rect x="24" y="598" width="16" height="14" fill="#556b2f"/>
+        <rect x="24" y="604" width="16" height="3" fill="#3b4d1e"/>
+        <rect x="32" y="588" width="10" height="10" fill="#18201e"/>
+        <rect x="34" y="590" width="6" height="6" fill="#991b1b"/>
+        <rect x="35" y="587" width="4" height="3" fill="#fbbf24"/>
+
+        <!-- Stepped Pixel Canvas Tent -->
+        <rect x="62" y="562" width="32" height="6" fill="#18201e"/>
+        <rect x="56" y="568" width="44" height="6" fill="#18201e"/>
+        <rect x="50" y="574" width="56" height="8" fill="#18201e"/>
+        <rect x="46" y="582" width="64" height="12" fill="#18201e"/>
+        <rect x="44" y="594" width="68" height="22" fill="#18201e"/>
+
+        <!-- Tent Fabric Shading -->
+        <rect x="64" y="566" width="28" height="6" fill="#5e7535"/>
+        <rect x="58" y="572" width="32" height="8" fill="#5e7535"/>
+        <rect x="52" y="580" width="38" height="12" fill="#4d612a"/>
+        <rect x="48" y="592" width="42" height="22" fill="#3f5023"/>
+        <rect x="88" y="572" width="14" height="8" fill="#38471f"/>
+        <rect x="88" y="580" width="18" height="12" fill="#38471f"/>
+        <rect x="88" y="592" width="22" height="22" fill="#2e3b1a"/>
+
+        <!-- Wooden Ridge Pole & Stakes -->
+        <rect x="74" y="558" width="8" height="8" fill="#6f5236"/>
+        <rect x="40" y="610" width="4" height="6" fill="#6f5236"/>
+        <rect x="112" y="610" width="4" height="6" fill="#6f5236"/>
+
+        <!-- Tent Doorway Facing Route Start (110, 622) -->
+        <rect x="92" y="590" width="14" height="24" fill="#101614"/>
+        <rect x="95" y="596" width="6" height="12" fill="#f59e0b" opacity="0.45"/>
+        <rect x="90" y="586" width="18" height="4" fill="#7c5d3f"/>
+
+        <!-- Small Flickering Campfire Beside Entrance -->
+        <rect x="116" y="598" width="14" height="4" fill="#475569"/>
+        <rect x="118" y="596" width="10" height="3" fill="#5b432c"/>
+        <g>
+          <animate attributeName="opacity" values="0.75;1;0.65;1;0.75" dur="0.9s" repeatCount="indefinite"/>
+          <rect x="120" y="588" width="6" height="8" fill="#f59e0b"/>
+          <rect x="122" y="590" width="3" height="6" fill="#fef08a"/>
+        </g>
+      </g>
+
+      <!-- MOVING PIXEL POACHERS -->
+      <g>
+        <animateMotion dur="15s" begin="0s" repeatCount="indefinite"><mpath href="#poacherRoute"/></animateMotion>
+        <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+          values="0; 1; 1; 0; 0" keyTimes="0; 0.025; 0.583; 0.585; 1"/>
+        <g class="anim-walk-bob">
+          <g transform="scale(0.6) translate(-12, -45)">
+            <rect x="0" y="42" width="24" height="5" fill="rgba(0,0,0,0.34)"/>
+            <rect x="5" y="34" width="5" height="9" fill="#1e293b"/>
+            <rect x="14" y="34" width="5" height="9" fill="#1e293b"/>
+            <rect x="-4" y="14" width="10" height="18" fill="#4d612a" stroke="#18201e" stroke-width="2"/>
+            <rect x="4" y="12" width="16" height="23" fill="#6b4226" stroke="#18201e" stroke-width="2"/>
+            <rect x="6" y="1" width="12" height="11" fill="#d4a373" stroke="#18201e" stroke-width="2"/>
+            <rect x="1" y="-3" width="22" height="5" fill="#374151" stroke="#18201e" stroke-width="2"/>
+          </g>
+        </g>
+      </g>
+      <g>
+        <animateMotion dur="15s" begin="-5s" repeatCount="indefinite"><mpath href="#poacherRoute"/></animateMotion>
+        <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+          values="1; 1; 0; 0; 1; 1" keyTimes="0; 0.452; 0.455; 0.667; 0.692; 1"/>
+        <g class="anim-walk-bob">
+          <g transform="scale(0.6) translate(-14, -49)">
+            <rect x="0" y="46" width="28" height="5" fill="rgba(0,0,0,0.36)"/>
+            <rect x="6" y="37" width="6" height="10" fill="#111827"/>
+            <rect x="16" y="37" width="6" height="10" fill="#111827"/>
+            <rect x="-5" y="15" width="11" height="20" fill="#36492c" stroke="#18201e" stroke-width="2"/>
+            <rect x="4" y="12" width="19" height="26" fill="#3f5335" stroke="#18201e" stroke-width="2"/>
+            <rect x="7" y="1" width="13" height="11" fill="#c99768" stroke="#18201e" stroke-width="2"/>
+            <rect x="1" y="-3" width="25" height="5" fill="#1f2937" stroke="#18201e" stroke-width="2"/>
+          </g>
+        </g>
+      </g>
+      <g>
+        <animateMotion dur="15s" begin="-10s" repeatCount="indefinite"><mpath href="#poacherRoute"/></animateMotion>
+        <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+          values="1; 1; 0; 1; 1" keyTimes="0; 0.330; 0.334; 0.358; 1"/>
+        <g class="anim-walk-bob">
+          <g transform="scale(0.6) translate(-11, -43)">
+            <rect x="0" y="40" width="22" height="4" fill="rgba(0,0,0,0.32)"/>
+            <rect x="5" y="32" width="4" height="9" fill="#1e293b"/>
+            <rect x="13" y="32" width="4" height="9" fill="#1e293b"/>
+            <rect x="-3" y="13" width="9" height="17" fill="#556b2f" stroke="#18201e" stroke-width="2"/>
+            <rect x="4" y="11" width="15" height="22" fill="#7c4d2d" stroke="#18201e" stroke-width="2"/>
+            <rect x="6" y="1" width="11" height="10" fill="#d4a373" stroke="#18201e" stroke-width="2"/>
+            <rect x="1" y="-3" width="21" height="5" fill="#374151" stroke="#18201e" stroke-width="2"/>
+          </g>
+        </g>
+      </g>
+
+      <!-- PIXEL SURVEILLANCE DRONE (locks above poachers; sometimes shoots) -->
+      <g>
+        <animateTransform attributeName="transform" type="translate" dur="15s" repeatCount="indefinite"
+          values="785 265; 775 262; 831 258; 904 255; 835 265; 775 268; 808 262; 855 258; 855 260; 835 265; 805 260; 785 265"
+          keyTimes="0; 0.030; 0.093; 0.173; 0.253; 0.347; 0.400; 0.453; 0.493; 0.600; 0.800; 1"/>
+        <polygon class="anim-drone-beam" points="0,16 -44,295 44,295" fill="url(#droneBeamGrad)"/>
+        <line x1="0" y1="18" x2="0" y2="286" stroke="#22d3ee" stroke-width="2" stroke-dasharray="6 6" opacity="0.85"/>
+
+        <!-- Target Lock Box (cyan patrol -> amber scan -> red lethal lock) -->
+        <rect x="-14" y="274" width="28" height="22" fill="none" stroke="#22d3ee" stroke-width="2" stroke-dasharray="6 4" opacity="0.88">
+          <animate attributeName="stroke" dur="15s" repeatCount="indefinite"
+            values="#22d3ee; #22d3ee; #fbbf24; #fbbf24; #22d3ee; #22d3ee; #ef4444; #ef4444; #22d3ee; #22d3ee"
+            keyTimes="0; 0.029; 0.031; 0.172; 0.175; 0.379; 0.382; 0.468; 0.472; 1"/>
+        </rect>
+
+        <!-- Drone Stun Shot Laser + Impact Burst (fires at Poacher 2) -->
+        <g opacity="0">
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0; 0; 1; 1; 0; 0" keyTimes="0; 0.449; 0.451; 0.466; 0.470; 1"/>
+          <rect x="-4" y="16" width="8" height="276" fill="#ef4444" opacity="0.85"/>
+          <rect x="-1.5" y="16" width="3" height="276" fill="#fef08a"/>
+        </g>
+        <g opacity="0">
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0; 0; 1; 0.7; 0; 0" keyTimes="0; 0.452; 0.455; 0.485; 0.510; 1"/>
+          <rect x="-16" y="274" width="32" height="22" fill="rgba(239, 68, 68, 0.32)" stroke="#fef08a" stroke-width="2.5"/>
+          <rect x="-8" y="280" width="16" height="10" fill="#fef08a" opacity="0.8"/>
+        </g>
+
+        <!-- Drone Body & Rotors -->
+        <rect x="-30" y="4" width="60" height="5" fill="#0f172a"/>
+        <rect class="anim-rotor" x="-43" y="-2" width="28" height="5" fill="#94a3b8"/>
+        <rect class="anim-rotor" x="15" y="-2" width="28" height="5" fill="#94a3b8"/>
+        <rect x="-12" y="2" width="24" height="13" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
+        <rect x="-4" y="11" width="8" height="6" fill="#22d3ee">
+          <animate attributeName="fill" dur="15s" repeatCount="indefinite"
+            values="#22d3ee; #22d3ee; #fbbf24; #fbbf24; #22d3ee; #22d3ee; #ef4444; #ef4444; #22d3ee; #22d3ee"
+            keyTimes="0; 0.029; 0.031; 0.172; 0.175; 0.379; 0.382; 0.468; 0.472; 1"/>
+        </rect>
+      </g>
+
+      <!-- PIXEL EXTRACTION VEHICLE PARKED ON PERIMETER ROAD -->
+      <g class="anim-truck">
+        <g transform="translate(1045, 535)">
+          <rect x="-2" y="40" width="70" height="6" fill="rgba(0,0,0,0.34)"/>
+          <polygon points="-75,22 2,12 2,26 -75,42" fill="url(#headlightGrad)"/>
+          <rect x="0" y="8" width="66" height="30" fill="#2b3340" stroke="#0f172a" stroke-width="2.5"/>
+          <rect x="28" y="4" width="32" height="4" fill="#1e293b"/>
+          <rect x="9" y="14" width="24" height="13" fill="#94a3b8"/>
+          <rect x="37" y="14" width="20" height="11" fill="#475569"/>
+          <rect x="0" y="20" width="4" height="5" fill="#fef08a"/>
+          <rect x="62" y="20" width="4" height="5" fill="#ef4444"/>
+          <rect x="10" y="34" width="13" height="12" fill="#0f172a"/><rect x="14" y="37" width="5" height="6" fill="#64748b"/>
+          <rect x="43" y="34" width="13" height="12" fill="#0f172a"/><rect x="47" y="37" width="5" height="6" fill="#64748b"/>
+        </g>
+      </g>
+
+      <!-- Square Pixel Fireflies / Dust Motes -->
+      <g fill="#fde68a">
+        <rect class="anim-firefly" x="340" y="470" width="5" height="5"/>
+        <rect class="bd-fly f2" x="480" y="410" width="4" height="4"/>
+        <rect class="anim-firefly f3" x="760" y="450" width="5" height="5"/>
+        <rect class="anim-firefly f4" x="950" y="390" width="4" height="4"/>
+        <rect class="anim-firefly f2" x="235" y="545" width="4" height="4"/>
+      </g>
+    </svg>
+
+    <div class="scene-vignette" aria-hidden="true"></div>
+    <div class="scene-grid" aria-hidden="true"></div>
+
+    <!-- TOP STATUS BAR -->
+    <header class="home-topbar">
+      <div class="status-pill">
+        <span class="status-dot" aria-hidden="true"></span>
+        Reserve Sector 45×45 • Active Watch
+      </div>
+      <div class="status-pill">
+        10 Waves • Non-Lethal Patrol Ops
+      </div>
+    </header>
+
+    <!-- FLOATING HOME UI OVER THE SCENE -->
+    <main class="home-content">
+      <section class="hero">
+        <span class="hero-kicker">Wildlife Security Tactical Sim</span>
+        <h1>Wave Breaker</h1>
+        <p>
+          Command the reserve rangers. Poacher groups enter from a hidden 4×4 <b>drop-off zone</b> and attempt to escape across <b>any perimeter road</b>. Force detours through <b>waterholes</b> and <b>supply caches</b> using patrols, lookouts, net launchers, drones, and fence lines.
+        </p>
+      </section>
+
+      <section class="difficulty-section" aria-label="Difficulty Selection">
+        <p class="section-label">Select Mission Difficulty — Minimax AI Lookahead</p>
+
+        <div class="difficulty-grid">
+          <button class="difficulty" type="button" data-depth="1">
+            <div class="diff-top">
+              <div class="diff-head">
+                <div class="diff-title">
+                  <svg class="rank-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+                    <rect x="3" y="2" width="10" height="12" fill="#132a27" stroke="#5eead4" stroke-width="1"/>
+                    <rect x="6" y="7" width="4" height="2" fill="#5eead4"/>
+                    <rect x="7" y="5" width="2" height="2" fill="#5eead4"/>
+                  </svg>
+                  <div>
+                    <b>Easy</b>
+                    <span class="diff-sub">Scout AI</span>
+                  </div>
+                </div>
+                <span class="depth-badge">Depth 1</span>
+              </div>
+
+              <div class="threat-row" aria-label="Threat level 1 of 3">
+                <span class="threat-label">Threat</span>
+                <span class="threat-pips">
+                  <i class="on"></i><i></i><i></i>
+                </span>
+              </div>
+
+              <p class="desc">Evaluates only the current wave. Poacher evasion grows slowly so you can learn terrain &amp; patrols.</p>
+
+              <div class="diff-traits">
+                <span>+30% HP / wave</span>
+                <span>1-wave view</span>
+              </div>
+            </div>
+
+            <span class="diff-cta">Deploy Reserve <span class="arrow">→</span></span>
+          </button>
+
+          <button class="difficulty" type="button" data-depth="2">
+            <div class="diff-top">
+              <div class="diff-head">
+                <div class="diff-title">
+                  <svg class="rank-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+                    <rect x="3" y="2" width="10" height="12" fill="#13253b" stroke="#7dd3fc" stroke-width="1"/>
+                    <rect x="5" y="9" width="6" height="2" fill="#7dd3fc"/>
+                    <rect x="6" y="7" width="4" height="2" fill="#7dd3fc"/>
+                    <rect x="7" y="4" width="2" height="2" fill="#bae6fd"/>
+                  </svg>
+                  <div>
+                    <b>Normal</b>
+                    <span class="diff-sub">Recommended</span>
+                  </div>
+                </div>
+                <span class="depth-badge">Depth 2</span>
+              </div>
+
+              <div class="threat-row" aria-label="Threat level 2 of 3">
+                <span class="threat-label">Threat</span>
+                <span class="threat-pips">
+                  <i class="on"></i><i class="on"></i><i></i>
+                </span>
+              </div>
+
+              <p class="desc">Anticipates your next patrol placement and routes around likely killzones. Balanced tactical pressure.</p>
+
+              <div class="diff-traits">
+                <span>+45% HP / wave</span>
+                <span>2-ply counter</span>
+              </div>
+            </div>
+
+            <span class="diff-cta">Deploy Reserve <span class="arrow">→</span></span>
+          </button>
+
+          <button class="difficulty" type="button" data-depth="3">
+            <div class="diff-top">
+              <div class="diff-head">
+                <div class="diff-title">
+                  <svg class="rank-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+                    <rect x="3" y="2" width="10" height="12" fill="#332010" stroke="#fbbf24" stroke-width="1"/>
+                    <rect x="5" y="10" width="6" height="2" fill="#fbbf24"/>
+                    <rect x="5" y="7" width="6" height="2" fill="#fbbf24"/>
+                    <rect x="7" y="4" width="2" height="2" fill="#fef08a"/>
+                  </svg>
+                  <div>
+                    <b>Hard</b>
+                    <span class="diff-sub">Apex AI</span>
+                  </div>
+                </div>
+                <span class="depth-badge">Depth 3</span>
+              </div>
+
+              <div class="threat-row" aria-label="Threat level 3 of 3">
+                <span class="threat-label">Threat</span>
+                <span class="threat-pips">
+                  <i class="on"></i><i class="on"></i><i class="on"></i>
+                </span>
+              </div>
+
+              <p class="desc">Looks two waves ahead. If 2+ poachers escape in a wave, they sabotage your strongest patrol unit.</p>
+
+              <div class="diff-traits">
+                <span>+60% HP / wave</span>
+                <span>Unit sabotage</span>
+              </div>
+            </div>
+
+            <span class="diff-cta">Deploy Reserve <span class="arrow">→</span></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- FLOATING AI & PSO CONTROLS -->
+      <div class="options-dock">
+        <label class="toggle-chip" title="Prunes suboptimal minimax branches without changing the AI's final choice">
+          <input type="checkbox" id="alphaBeta" checked>
+          <span class="toggle-switch" aria-hidden="true"></span>
+          <span class="toggle-text">Alpha-beta pruning</span>
+        </label>
+
+        <label class="toggle-chip" title="Overlays the AI's predicted incursion path on the map during deployment">
+          <input type="checkbox" id="showRoute">
+          <span class="toggle-switch" aria-hidden="true"></span>
+          <span class="toggle-text">Practice route overlay</span>
+        </label>
+
+        <span class="dock-sep" aria-hidden="true"></span>
+
+        <button id="psoBtn" type="button" title="Run Particle Swarm Optimization to tune AI pathfinding weights">
+          Tune route weights (PSO)
+        </button>
+        <span id="psoText" aria-live="polite"></span>
+      </div>
+    </main>
+
+    <footer class="home-footer">
+      Select a difficulty tier to deploy • Protect the wildlife reserve across 10 waves
+    </footer>
+
+    <button id="playIntroBtn" class="intro-play-btn" type="button">
+      Play <span aria-hidden="true">→</span>
+    </button>
+`;
+
+(() => {
+  const homeEl = document.getElementById("home");
+  homeEl.classList.add("before-play");
+  document.getElementById("playIntroBtn").onclick = (e) => {
+    e.stopPropagation();
+    homeEl.classList.remove("before-play");
+  };
+  homeEl.addEventListener("click", (e) => {
+    if (homeEl.classList.contains("before-play")) return;
+    if (e.target.closest(".difficulty-grid, .options-dock, .hero, .status-pill, #playIntroBtn")) return;
+    homeEl.classList.add("before-play");
+  });
+})();

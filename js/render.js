@@ -404,12 +404,17 @@ function drawTerrain(danger) {
 }
 
 function drawBorder() {
-  for (let i = 0; i < GRID; i++) {
+  for (let i = 1; i < GRID - 1; i++) {
     SPRITES.draw(ctx, "border", i * TILE, 0, TILE);
     SPRITES.draw(ctx, "border", i * TILE, (GRID - 1) * TILE, TILE);
-    SPRITES.draw(ctx, "border", 0, i * TILE, TILE);
-    SPRITES.draw(ctx, "border", (GRID - 1) * TILE, i * TILE, TILE);
+    SPRITES.draw(ctx, "borderV", 0, i * TILE, TILE);
+    SPRITES.draw(ctx, "borderV", (GRID - 1) * TILE, i * TILE, TILE);
   }
+  SPRITES.draw(ctx, "borderCorner", 0, 0, TILE);
+  SPRITES.draw(ctx, "borderCorner", (GRID - 1) * TILE, 0, TILE);
+  SPRITES.draw(ctx, "borderCorner", 0, (GRID - 1) * TILE, TILE);
+  SPRITES.draw(ctx, "borderCorner", (GRID - 1) * TILE, (GRID - 1) * TILE, TILE);
+
   ctx.strokeStyle = COLORS.ink;
   ctx.lineWidth = 1;
   ctx.strokeRect(TILE + 0.5, TILE + 0.5, BASE_PX - 2 * TILE - 1, BASE_PX - 2 * TILE - 1);
