@@ -249,31 +249,52 @@ document.getElementById("home").innerHTML = `
         <rect x="-95" y="-5" width="5" height="15" fill="#3b6e3c"/>
         <rect x="-85" y="0" width="5" height="15" fill="#4c8a4d"/>
         <rect x="85" y="-5" width="5" height="15" fill="#3b6e3c"/>
-        <ellipse class="anim-ripple" cx="10" cy="0" rx="45" ry="12" fill="none" stroke="#9be0ff" stroke-width="2.5" opacity="0.65"/>
-        <ellipse class="anim-ripple delay" cx="-18" cy="2" rx="30" ry="8" fill="none" stroke="#9be0ff" stroke-width="2" opacity="0.5"/>
+        <!-- Stepped Pixel Water Ripples -->
+        <g class="anim-ripple" fill="#9be0ff" opacity="0.65">
+          <rect x="-15" y="-12" width="50" height="3"/>
+          <rect x="-27" y="-9" width="12" height="3"/><rect x="35" y="-9" width="12" height="3"/>
+          <rect x="-33" y="-6" width="6" height="3"/><rect x="47" y="-6" width="6" height="3"/>
+          <rect x="-36" y="-3" width="3" height="6"/><rect x="53" y="-3" width="3" height="6"/>
+          <rect x="-33" y="3" width="6" height="3"/><rect x="47" y="3" width="6" height="3"/>
+          <rect x="-27" y="6" width="12" height="3"/><rect x="35" y="6" width="12" height="3"/>
+          <rect x="-15" y="9" width="50" height="3"/>
+        </g>
+        <g class="anim-ripple delay" fill="#bfe8ff" opacity="0.55">
+          <rect x="-34" y="-5" width="32" height="2"/>
+          <rect x="-42" y="-3" width="8" height="2"/><rect x="-2" y="-3" width="8" height="2"/>
+          <rect x="-45" y="-1" width="3" height="6"/><rect x="6" y="-1" width="3" height="6"/>
+          <rect x="-42" y="5" width="8" height="2"/><rect x="-2" y="5" width="8" height="2"/>
+          <rect x="-34" y="7" width="32" height="2"/>
+        </g>
       </g>
 
       <!-- PIXEL RHINO & PIXEL ELEPHANT AT WATERHOLE -->
       <g transform="translate(500, 515)">
-        <rect x="5" y="35" width="45" height="5" fill="rgba(0,0,0,0.3)"/>
+        <rect x="5" y="37" width="46" height="5" fill="rgba(0,0,0,0.32)"/>
+        <rect x="6" y="14" width="4" height="6" fill="#334155"/>
+        <rect x="19" y="29" width="6" height="10" fill="#252f3d"/>
+        <rect x="29" y="29" width="6" height="10" fill="#252f3d"/>
         <rect x="10" y="10" width="35" height="20" fill="#475569"/>
         <rect x="15" y="5" width="25" height="5" fill="#526278"/>
         <rect x="10" y="25" width="35" height="5" fill="#334155"/>
         <rect x="10" y="30" width="8" height="10" fill="#334155"/>
         <rect x="35" y="30" width="8" height="10" fill="#334155"/>
-        <rect x="42" y="8" width="5" height="5" fill="#334155"/>
+        <rect x="42" y="7" width="5" height="6" fill="#334155"/>
         <rect x="45" y="13" width="12" height="12" fill="#475569"/>
+        <rect x="49" y="15" width="3" height="3" fill="#0f172a"/>
         <rect x="55" y="8" width="5" height="8" fill="#cbd5e1"/>
         <rect x="59" y="3" width="4" height="7" fill="#f1f5f9"/>
       </g>
       <g transform="translate(655, 500)">
         <rect x="10" y="48" width="48" height="5" fill="rgba(0,0,0,0.32)"/>
+        <rect x="54" y="16" width="4" height="10" fill="#2d3643"/>
         <rect x="15" y="10" width="40" height="28" fill="#3b4656"/>
         <rect x="20" y="5" width="30" height="5" fill="#49576b"/>
         <rect x="17" y="38" width="9" height="13" fill="#2d3643"/>
         <rect x="33" y="38" width="8" height="13" fill="#252d38"/>
         <rect x="44" y="38" width="9" height="13" fill="#2d3643"/>
         <rect x="3" y="12" width="16" height="18" fill="#424e5f"/>
+        <rect x="8" y="16" width="3" height="3" fill="#0f172a"/>
         <rect x="15" y="12" width="12" height="16" fill="#516075"/>
         <rect x="-4" y="28" width="10" height="4" fill="#e2e8f0"/>
         <g>
@@ -288,34 +309,48 @@ document.getElementById("home").innerHTML = `
 
       <!-- Swaying Pixel Savanna Acacia Tree -->
       <g class="anim-tree">
-        <rect x="80" y="468" width="12" height="70" fill="#4d3926"/>
-        <rect x="74" y="464" width="24" height="8" fill="#4d3926"/>
-        <rect x="30" y="458" width="112" height="12" fill="#2c593d"/>
-        <rect x="42" y="446" width="88" height="12" fill="#3c7350"/>
-        <rect x="56" y="436" width="60" height="10" fill="#4e8a62"/>
+        <rect x="66" y="534" width="40" height="6" fill="rgba(0,0,0,0.28)"/>
+        <rect x="72" y="530" width="28" height="6" fill="#3b2b1c"/>
+        <rect x="80" y="470" width="12" height="64" fill="#4d3926"/>
+        <rect x="80" y="472" width="4" height="58" fill="#6b5036"/>
+        <rect x="62" y="464" width="22" height="6" fill="#4d3926"/>
+        <rect x="88" y="462" width="24" height="6" fill="#4d3926"/>
+        <rect x="26" y="454" width="120" height="10" fill="#234731"/>
+        <rect x="36" y="446" width="100" height="8" fill="#2c593d"/>
+        <rect x="32" y="442" width="48" height="10" fill="#3c7350"/>
+        <rect x="88" y="440" width="48" height="10" fill="#3c7350"/>
+        <rect x="50" y="434" width="72" height="10" fill="#3c7350"/>
+        <rect x="56" y="428" width="56" height="8" fill="#4e8a62"/>
+        <rect x="38" y="438" width="24" height="4" fill="#63a378"/>
+        <rect x="96" y="436" width="24" height="4" fill="#63a378"/>
       </g>
 
       <!-- PIXEL RANGER LOOKOUT TOWER (4px pixel grid) -->
       <g>
-        <!-- Ground Shadow -->
-        <rect x="168" y="544" width="92" height="8" fill="rgba(0,0,0,0.30)"/>
+        <!-- Ground Shadow & Stilt Footings -->
+        <rect x="166" y="544" width="96" height="8" fill="rgba(0,0,0,0.30)"/>
+        <rect x="172" y="542" width="16" height="6" fill="#3b2b1c"/>
+        <rect x="240" y="542" width="16" height="6" fill="#3b2b1c"/>
 
         <!-- Stepped Pixel Wooden Stilts -->
         <g fill="#5b432c">
           <rect x="192" y="368" width="8" height="36"/><rect x="188" y="404" width="8" height="36"/>
           <rect x="184" y="440" width="8" height="36"/><rect x="180" y="476" width="8" height="36"/>
-          <rect x="176" y="512" width="8" height="36"/>
+          <rect x="176" y="512" width="8" height="34"/>
           <rect x="228" y="368" width="8" height="36"/><rect x="232" y="404" width="8" height="36"/>
           <rect x="236" y="440" width="8" height="36"/><rect x="240" y="476" width="8" height="36"/>
-          <rect x="244" y="512" width="8" height="36"/>
+          <rect x="244" y="512" width="8" height="34"/>
         </g>
-        <!-- Stilt Highlights & Crossbeams -->
+        <!-- Stilt Highlights, Under-Deck Struts & Crossbeams -->
         <g fill="#7c5d3f">
           <rect x="192" y="368" width="4" height="36"/><rect x="188" y="404" width="4" height="36"/>
           <rect x="184" y="440" width="4" height="36"/><rect x="180" y="476" width="4" height="36"/>
-          <rect x="176" y="512" width="4" height="36"/>
+          <rect x="176" y="512" width="4" height="34"/>
           <rect x="192" y="420" width="44" height="4"/><rect x="184" y="492" width="60" height="4"/>
         </g>
+        <rect x="176" y="372" width="12" height="8" fill="#46321e"/>
+        <rect x="240" y="372" width="12" height="8" fill="#46321e"/>
+
         <!-- Stepped Pixel X-Bracing -->
         <g fill="#6f5236">
           <rect x="192" y="428" width="8" height="4"/><rect x="196" y="432" width="8" height="8"/>
@@ -333,22 +368,34 @@ document.getElementById("home").innerHTML = `
           <rect x="188" y="488" width="8" height="4"/>
         </g>
 
-        <!-- Pixel Deck & Railing -->
+        <!-- Pixel Deck & Full Front Railing -->
         <rect x="160" y="364" width="108" height="8" fill="#46321e"/>
         <rect x="164" y="364" width="100" height="4" fill="#6f5236"/>
-        <rect x="164" y="352" width="4" height="12" fill="#46321e"/>
-        <rect x="260" y="352" width="4" height="12" fill="#46321e"/>
+        <rect x="164" y="352" width="100" height="4" fill="#5b432c"/>
+        <rect x="164" y="350" width="4" height="14" fill="#46321e"/>
+        <rect x="196" y="350" width="4" height="14" fill="#46321e"/>
+        <rect x="228" y="350" width="4" height="14" fill="#46321e"/>
+        <rect x="260" y="350" width="4" height="14" fill="#46321e"/>
 
-        <!-- Pixel Cabin -->
+        <!-- Pixel Cabin & Side Spotlight -->
         <rect x="168" y="316" width="92" height="48" fill="#13201e"/>
         <rect x="172" y="320" width="84" height="40" fill="#2a9d8f"/>
+        <rect x="172" y="320" width="84" height="4" fill="#3bb5a5"/>
         <rect x="172" y="348" width="84" height="12" fill="#207a6f"/>
         <rect x="180" y="328" width="68" height="20" fill="#13201e"/>
         <rect x="184" y="332" width="60" height="12" fill="#bae6fd"/>
         <rect x="188" y="332" width="20" height="12" fill="#fde68a" opacity="0.78"/>
+        <rect x="220" y="338" width="12" height="6" fill="#13201e"/>
+        <rect x="223" y="334" width="6" height="4" fill="#13201e"/>
+        <rect x="220" y="333" width="12" height="2" fill="#13201e"/>
         <rect x="212" y="332" width="4" height="12" fill="#183f4d"/>
+        <rect x="178" y="348" width="72" height="4" fill="#183f4d"/>
+        <rect x="254" y="332" width="8" height="8" fill="#13201e"/>
+        <rect x="258" y="334" width="4" height="4" fill="#fef08a"/>
 
-        <!-- Stepped Pixel Roof -->
+        <!-- Stepped Pixel Roof & Solar Sensor -->
+        <rect x="176" y="288" width="16" height="8" fill="#13201e"/>
+        <rect x="178" y="290" width="12" height="4" fill="#38bdf8"/>
         <rect x="156" y="308" width="116" height="12" fill="#13201e"/>
         <rect x="160" y="312" width="108" height="4" fill="#183f4d"/>
         <rect x="176" y="296" width="76" height="12" fill="#13201e"/>
@@ -375,23 +422,32 @@ document.getElementById("home").innerHTML = `
 
       <!-- PIXEL NON-LETHAL NET LAUNCHER TOWER -->
       <g transform="translate(344, 484)">
-        <rect x="-4" y="38" width="54" height="6" fill="rgba(0,0,0,0.32)"/>
-        <rect x="2" y="18" width="40" height="22" fill="#334155" stroke="#0f172a" stroke-width="3"/>
+        <rect x="-6" y="38" width="58" height="6" fill="rgba(0,0,0,0.34)"/>
+        <rect x="-3" y="32" width="12" height="8" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
+        <rect x="35" y="32" width="12" height="8" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
+        <rect x="4" y="19" width="36" height="20" fill="#334155" stroke="#0f172a" stroke-width="3"/>
+        <rect x="6" y="31" width="32" height="6" fill="#1e293b"/>
+        <rect x="10" y="16" width="24" height="5" fill="#64748b" stroke="#0f172a" stroke-width="2"/>
         <g>
           <animateTransform attributeName="transform" type="translate" dur="15s" repeatCount="indefinite"
             values="0 0; 0 0; -4 -1; 0 0; 0 0; -4 -1; 0 0; 0 0; -4 -1; 0 0; 0 0"
             keyTimes="0; 0.079; 0.083; 0.095; 0.516; 0.520; 0.532; 0.779; 0.783; 0.795; 1"/>
-          <rect x="6" y="4" width="32" height="20" fill="#d97706" stroke="#0f172a" stroke-width="3"/>
+          <rect x="12" y="-1" width="14" height="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+          <rect x="21" y="1" width="4" height="3" fill="#5eead4"/>
+          <rect x="6" y="4" width="32" height="18" fill="#d97706" stroke="#0f172a" stroke-width="3"/>
+          <rect x="8" y="6" width="28" height="3" fill="#f59e0b"/>
           <g transform="rotate(14, 34, 14)">
             <rect x="30" y="9" width="22" height="10" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
-            <rect x="48" y="8" width="5" height="12" fill="#fbbf24"/>
-            <polygon points="53,14 72,5 66,14 72,23" fill="#fef08a" opacity="0">
+            <rect x="32" y="10" width="14" height="3" fill="#475569"/>
+            <rect x="48" y="7" width="6" height="14" fill="#fbbf24" stroke="#0f172a" stroke-width="2"/>
+            <polygon points="55,14 74,5 68,14 74,23" fill="#fef08a" opacity="0">
               <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
                 values="0; 0; 1; 0; 0; 1; 0; 0; 1; 0; 0"
                 keyTimes="0; 0.079; 0.081; 0.088; 0.516; 0.518; 0.525; 0.779; 0.781; 0.788; 1"/>
             </polygon>
           </g>
-          <rect x="16" y="10" width="8" height="8" fill="#38bdf8"/>
+          <rect x="13" y="10" width="12" height="8" fill="#0f172a"/>
+          <rect x="15" y="12" width="8" height="4" fill="#38bdf8"/>
         </g>
       </g>
 
@@ -435,14 +491,25 @@ document.getElementById("home").innerHTML = `
           <animateTransform attributeName="transform" type="scale" dur="15s" repeatCount="indefinite"
             values="0.5; 0.5; 1.25; 1; 1"
             keyTimes="0; 0.583; 0.592; 0.602; 1"/>
-          <rect x="-11" y="9" width="22" height="4" fill="rgba(0,0,0,0.35)"/>
-          <rect x="-6" y="-8" width="12" height="16" fill="#6b4226" stroke="#18201e" stroke-width="1.5"/>
-          <rect x="-5" y="-13" width="10" height="6" fill="#d4a373" stroke="#18201e" stroke-width="1.5"/>
-          <rect x="-11" y="-15" width="22" height="26" fill="rgba(56, 189, 248, 0.34)" stroke="#5eead4" stroke-width="2.5"/>
-          <rect x="-11" y="-7" width="22" height="2" fill="#5eead4" opacity="0.85"/>
-          <rect x="-11" y="1" width="22" height="2" fill="#5eead4" opacity="0.85"/>
-          <rect x="-4" y="-15" width="2" height="26" fill="#5eead4" opacity="0.85"/>
-          <rect x="3" y="-15" width="2" height="26" fill="#5eead4" opacity="0.85"/>
+          <!-- Trapped Scout Poacher -->
+          <g transform="scale(0.6) translate(-12, -33)">
+            <rect x="1" y="42" width="22" height="4" fill="rgba(0,0,0,0.35)"/>
+            <rect x="5" y="32" width="5" height="10" fill="#1e293b"/>
+            <rect x="13" y="32" width="5" height="10" fill="#111827"/>
+            <rect x="-2" y="15" width="6" height="16" fill="#4d612a"/>
+            <rect x="4" y="13" width="15" height="20" fill="#6b4226" stroke="#18201e" stroke-width="2"/>
+            <rect x="5" y="2" width="12" height="11" fill="#d4a373" stroke="#18201e" stroke-width="2"/>
+            <rect x="5" y="9" width="12" height="4" fill="#991b1b"/>
+            <rect x="1" y="-1" width="20" height="4" fill="#334155"/>
+            <rect x="5" y="-5" width="12" height="4" fill="#475569"/>
+          </g>
+          <!-- Glowing Containment Net Overlay -->
+          <rect x="-12" y="-22" width="24" height="33" fill="rgba(56, 189, 248, 0.34)" stroke="#5eead4" stroke-width="2.5"/>
+          <rect x="-12" y="-13" width="24" height="2" fill="#5eead4" opacity="0.85"/>
+          <rect x="-12" y="-4" width="24" height="2" fill="#5eead4" opacity="0.85"/>
+          <rect x="-12" y="4" width="24" height="2" fill="#5eead4" opacity="0.85"/>
+          <rect x="-5" y="-22" width="2" height="33" fill="#5eead4" opacity="0.85"/>
+          <rect x="3" y="-22" width="2" height="33" fill="#5eead4" opacity="0.85"/>
         </g>
       </g>
 
@@ -498,6 +565,7 @@ document.getElementById("home").innerHTML = `
       </g>
 
       <!-- MOVING PIXEL POACHERS -->
+      <!-- Poacher 1: Scout -->
       <g>
         <animateMotion dur="15s" begin="0s" repeatCount="indefinite"><mpath href="#poacherRoute"/></animateMotion>
         <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
@@ -505,15 +573,33 @@ document.getElementById("home").innerHTML = `
         <g class="anim-walk-bob">
           <g transform="scale(0.6) translate(-12, -45)">
             <rect x="0" y="42" width="24" height="5" fill="rgba(0,0,0,0.34)"/>
-            <rect x="5" y="34" width="5" height="9" fill="#1e293b"/>
-            <rect x="14" y="34" width="5" height="9" fill="#1e293b"/>
-            <rect x="-4" y="14" width="10" height="18" fill="#4d612a" stroke="#18201e" stroke-width="2"/>
-            <rect x="4" y="12" width="16" height="23" fill="#6b4226" stroke="#18201e" stroke-width="2"/>
-            <rect x="6" y="1" width="12" height="11" fill="#d4a373" stroke="#18201e" stroke-width="2"/>
-            <rect x="1" y="-3" width="22" height="5" fill="#374151" stroke="#18201e" stroke-width="2"/>
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="-3 0; 3 -1; -3 0" dur="0.55s" repeatCount="indefinite"/>
+              <rect x="13" y="33" width="5" height="6" fill="#1e293b"/>
+              <rect x="13" y="39" width="6" height="4" fill="#111827"/>
+            </g>
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="3 -1; -3 0; 3 -1" dur="0.55s" repeatCount="indefinite"/>
+              <rect x="6" y="33" width="5" height="6" fill="#334155"/>
+              <rect x="6" y="39" width="6" height="4" fill="#1f2937"/>
+            </g>
+            <rect x="-3" y="15" width="8" height="17" fill="#4d612a" stroke="#18201e" stroke-width="2"/>
+            <rect x="4" y="12" width="15" height="22" fill="#6b4226" stroke="#18201e" stroke-width="2"/>
+            <rect x="4" y="29" width="15" height="3" fill="#291d12"/>
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="-3 0; 3 0; -3 0" dur="0.55s" repeatCount="indefinite"/>
+              <rect x="7" y="16" width="5" height="9" fill="#7d4f2f"/>
+              <rect x="8" y="25" width="4" height="3" fill="#d4a373"/>
+            </g>
+            <rect x="5" y="1" width="13" height="11" fill="#d4a373" stroke="#18201e" stroke-width="2"/>
+            <rect x="6" y="8" width="11" height="4" fill="#991b1b"/>
+            <rect x="1" y="-2" width="21" height="4" fill="#334155" stroke="#18201e" stroke-width="1.5"/>
+            <rect x="5" y="-6" width="12" height="4" fill="#475569"/>
           </g>
         </g>
       </g>
+
+      <!-- Poacher 2: Heavy -->
       <g>
         <animateMotion dur="15s" begin="-5s" repeatCount="indefinite"><mpath href="#poacherRoute"/></animateMotion>
         <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
@@ -521,15 +607,30 @@ document.getElementById("home").innerHTML = `
         <g class="anim-walk-bob">
           <g transform="scale(0.6) translate(-14, -49)">
             <rect x="0" y="46" width="28" height="5" fill="rgba(0,0,0,0.36)"/>
-            <rect x="6" y="37" width="6" height="10" fill="#111827"/>
-            <rect x="16" y="37" width="6" height="10" fill="#111827"/>
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="-3 0; 3 -1; -3 0" dur="0.58s" repeatCount="indefinite"/>
+              <rect x="15" y="37" width="6" height="10" fill="#111827"/>
+            </g>
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="3 -1; -3 0; 3 -1" dur="0.58s" repeatCount="indefinite"/>
+              <rect x="6" y="37" width="6" height="10" fill="#1f2937"/>
+            </g>
+            <rect x="-3" y="4" width="2" height="11" fill="#18201e"/>
+            <rect x="-3" y="3" width="2" height="2" fill="#ef4444"/>
             <rect x="-5" y="15" width="11" height="20" fill="#36492c" stroke="#18201e" stroke-width="2"/>
-            <rect x="4" y="12" width="19" height="26" fill="#3f5335" stroke="#18201e" stroke-width="2"/>
-            <rect x="7" y="1" width="13" height="11" fill="#c99768" stroke="#18201e" stroke-width="2"/>
-            <rect x="1" y="-3" width="25" height="5" fill="#1f2937" stroke="#18201e" stroke-width="2"/>
+            <rect x="4" y="12" width="18" height="25" fill="#3f5335" stroke="#18201e" stroke-width="2"/>
+            <rect x="7" y="15" width="12" height="10" fill="#2b3a24"/>
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="-2 0; 3 0; -2 0" dur="0.58s" repeatCount="indefinite"/>
+              <rect x="9" y="16" width="5" height="11" fill="#4b613f"/>
+            </g>
+            <rect x="6" y="0" width="14" height="12" fill="#1f2937" stroke="#18201e" stroke-width="2"/>
+            <rect x="13" y="4" width="7" height="3" fill="#38bdf8"/>
           </g>
         </g>
       </g>
+
+      <!-- Poacher 3: Runner -->
       <g>
         <animateMotion dur="15s" begin="-10s" repeatCount="indefinite"><mpath href="#poacherRoute"/></animateMotion>
         <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
@@ -537,12 +638,25 @@ document.getElementById("home").innerHTML = `
         <g class="anim-walk-bob">
           <g transform="scale(0.6) translate(-11, -43)">
             <rect x="0" y="40" width="22" height="4" fill="rgba(0,0,0,0.32)"/>
-            <rect x="5" y="32" width="4" height="9" fill="#1e293b"/>
-            <rect x="13" y="32" width="4" height="9" fill="#1e293b"/>
-            <rect x="-3" y="13" width="9" height="17" fill="#556b2f" stroke="#18201e" stroke-width="2"/>
-            <rect x="4" y="11" width="15" height="22" fill="#7c4d2d" stroke="#18201e" stroke-width="2"/>
-            <rect x="6" y="1" width="11" height="10" fill="#d4a373" stroke="#18201e" stroke-width="2"/>
-            <rect x="1" y="-3" width="21" height="5" fill="#374151" stroke="#18201e" stroke-width="2"/>
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="-3 0; 4 -1; -3 0" dur="0.46s" repeatCount="indefinite"/>
+              <rect x="13" y="32" width="4" height="9" fill="#1e293b"/>
+            </g>
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="4 -1; -3 0; 4 -1" dur="0.46s" repeatCount="indefinite"/>
+              <rect x="5" y="32" width="4" height="9" fill="#334155"/>
+            </g>
+            <rect x="-2" y="13" width="8" height="17" fill="#556b2f" stroke="#18201e" stroke-width="2"/>
+            <rect x="4" y="11" width="14" height="21" fill="#7c4d2d" stroke="#18201e" stroke-width="2"/>
+            <rect x="9" y="12" width="5" height="19" fill="#334155"/>
+            <g>
+              <animateTransform attributeName="transform" type="translate" values="-3 0; 3 0; -3 0" dur="0.46s" repeatCount="indefinite"/>
+              <rect x="7" y="15" width="4" height="10" fill="#475569"/>
+              <rect x="7" y="23" width="4" height="3" fill="#d4a373"/>
+            </g>
+            <rect x="5" y="1" width="12" height="10" fill="#d4a373" stroke="#18201e" stroke-width="2"/>
+            <rect x="4" y="-3" width="14" height="6" fill="#374151" stroke="#18201e" stroke-width="1.5"/>
+            <rect x="15" y="0" width="3" height="3" fill="#fef08a"/>
           </g>
         </g>
       </g>
@@ -578,10 +692,15 @@ document.getElementById("home").innerHTML = `
 
         <!-- Drone Body & Rotors -->
         <rect x="-30" y="4" width="60" height="5" fill="#0f172a"/>
-        <rect class="anim-rotor" x="-43" y="-2" width="28" height="5" fill="#94a3b8"/>
-        <rect class="anim-rotor" x="15" y="-2" width="28" height="5" fill="#94a3b8"/>
-        <rect x="-12" y="2" width="24" height="13" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
-        <rect x="-4" y="11" width="8" height="6" fill="#22d3ee">
+        <rect x="-26" y="5" width="52" height="2" fill="#334155"/>
+        <rect x="-31" y="1" width="6" height="5" fill="#475569"/>
+        <rect x="25" y="1" width="6" height="5" fill="#475569"/>
+        <rect class="anim-rotor" x="-43" y="-2" width="28" height="4" fill="#cbd5e1"/>
+        <rect class="anim-rotor" x="15" y="-2" width="28" height="4" fill="#cbd5e1"/>
+        <rect x="-9" y="-1" width="18" height="4" fill="#475569" stroke="#0f172a" stroke-width="2"/>
+        <rect x="-13" y="2" width="26" height="13" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
+        <rect x="-6" y="11" width="12" height="7" fill="#0f172a"/>
+        <rect x="-4" y="12" width="8" height="5" fill="#22d3ee">
           <animate attributeName="fill" dur="15s" repeatCount="indefinite"
             values="#22d3ee; #22d3ee; #fbbf24; #fbbf24; #22d3ee; #22d3ee; #ef4444; #ef4444; #22d3ee; #22d3ee"
             keyTimes="0; 0.029; 0.031; 0.172; 0.175; 0.379; 0.382; 0.468; 0.472; 1"/>
@@ -591,16 +710,22 @@ document.getElementById("home").innerHTML = `
       <!-- PIXEL EXTRACTION VEHICLE PARKED ON PERIMETER ROAD -->
       <g class="anim-truck">
         <g transform="translate(1045, 535)">
-          <rect x="-2" y="40" width="70" height="6" fill="rgba(0,0,0,0.34)"/>
+          <rect x="-3" y="40" width="73" height="6" fill="rgba(0,0,0,0.36)"/>
           <polygon points="-75,22 2,12 2,26 -75,42" fill="url(#headlightGrad)"/>
-          <rect x="0" y="8" width="66" height="30" fill="#2b3340" stroke="#0f172a" stroke-width="2.5"/>
-          <rect x="28" y="4" width="32" height="4" fill="#1e293b"/>
-          <rect x="9" y="14" width="24" height="13" fill="#94a3b8"/>
-          <rect x="37" y="14" width="20" height="11" fill="#475569"/>
+          <rect x="38" y="-2" width="14" height="5" fill="#4d612a" stroke="#0f172a" stroke-width="1.5"/>
+          <rect x="25" y="2" width="35" height="3" fill="#1e293b"/>
+          <rect x="66" y="15" width="5" height="13" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+          <rect x="-3" y="25" width="4" height="8" fill="#0f172a"/>
+          <rect x="16" y="4" width="46" height="11" fill="#333d4d" stroke="#0f172a" stroke-width="2.5"/>
+          <rect x="0" y="13" width="66" height="24" fill="#2b3340" stroke="#0f172a" stroke-width="2.5"/>
+          <rect x="2" y="29" width="62" height="5" fill="#1b212b"/>
+          <rect x="17" y="7" width="16" height="9" fill="#94a3b8"/>
+          <rect x="26" y="7" width="7" height="9" fill="#64748b"/>
+          <rect x="37" y="8" width="20" height="8" fill="#475569"/>
           <rect x="0" y="20" width="4" height="5" fill="#fef08a"/>
           <rect x="62" y="20" width="4" height="5" fill="#ef4444"/>
-          <rect x="10" y="34" width="13" height="12" fill="#0f172a"/><rect x="14" y="37" width="5" height="6" fill="#64748b"/>
-          <rect x="43" y="34" width="13" height="12" fill="#0f172a"/><rect x="47" y="37" width="5" height="6" fill="#64748b"/>
+          <rect x="10" y="32" width="14" height="13" fill="#0f172a"/><rect x="14" y="36" width="6" height="5" fill="#64748b"/>
+          <rect x="43" y="32" width="14" height="13" fill="#0f172a"/><rect x="47" y="36" width="6" height="5" fill="#64748b"/>
         </g>
       </g>
 
