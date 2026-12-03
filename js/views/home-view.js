@@ -436,7 +436,10 @@ document.getElementById("home").innerHTML = `
           <rect x="21" y="1" width="4" height="3" fill="#5eead4"/>
           <rect x="6" y="4" width="32" height="18" fill="#d97706" stroke="#0f172a" stroke-width="3"/>
           <rect x="8" y="6" width="28" height="3" fill="#f59e0b"/>
-          <g transform="rotate(14, 34, 14)">
+          <g>
+            <animateTransform attributeName="transform" type="rotate" dur="15s" repeatCount="indefinite"
+              values="-10 34 14; -26 34 14; -26 34 14; 14 34 14; 14 34 14; -26 34 14; -26 34 14; 14 34 14; 14 34 14; -26 34 14; -26 34 14; 14 34 14; 14 34 14; -10 34 14"
+              keyTimes="0; 0.067; 0.082; 0.093; 0.330; 0.505; 0.519; 0.530; 0.640; 0.768; 0.782; 0.793; 0.900; 1"/>
             <rect x="30" y="9" width="22" height="10" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
             <rect x="32" y="10" width="14" height="3" fill="#475569"/>
             <rect x="48" y="7" width="6" height="14" fill="#fbbf24" stroke="#0f172a" stroke-width="2"/>
@@ -661,36 +664,133 @@ document.getElementById("home").innerHTML = `
         </g>
       </g>
 
-      <!-- PIXEL SURVEILLANCE DRONE (locks above poachers; sometimes shoots) -->
+      <!-- Downed Poacher 2 (stunned by drone, lies down & fades out like the net) -->
+      <g transform="translate(855, 556)">
+        <g opacity="0">
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0; 0; 1; 1; 0; 0"
+            keyTimes="0; 0.452; 0.456; 0.560; 0.620; 1"/>
+          <animateTransform attributeName="transform" type="translate" dur="15s" repeatCount="indefinite"
+            values="0 -10; 0 -10; 0 0; 0 0"
+            keyTimes="0; 0.452; 0.464; 1"/>
+          <g transform="scale(0.6)">
+            <rect x="-24" y="-3" width="48" height="6" fill="rgba(0,0,0,0.34)"/>
+            <!-- Fallen Legs -->
+            <rect x="-22" y="-9" width="12" height="5" fill="#111827"/>
+            <rect x="-20" y="-6" width="12" height="5" fill="#1f2937"/>
+            <!-- Heavy Radio Pack & Antenna -->
+            <rect x="-19" y="-15" width="10" height="2" fill="#18201e"/>
+            <rect x="-21" y="-15" width="2" height="2" fill="#ef4444"/>
+            <rect x="-9" y="-17" width="16" height="7" fill="#36492c" stroke="#18201e" stroke-width="2"/>
+            <!-- Lying Torso & Arm -->
+            <rect x="-10" y="-11" width="22" height="12" fill="#3f5335" stroke="#18201e" stroke-width="2"/>
+            <rect x="-4" y="-9" width="10" height="8" fill="#2b3a24"/>
+            <rect x="-2" y="-5" width="11" height="4" fill="#4b613f"/>
+            <!-- Hooded Head & Dimmed Visor -->
+            <rect x="11" y="-11" width="11" height="11" fill="#1f2937" stroke="#18201e" stroke-width="2"/>
+            <rect x="15" y="-10" width="4" height="5" fill="#38bdf8" opacity="0.75"/>
+          </g>
+          <!-- Residual Electric Stun Sparks -->
+          <g opacity="0">
+            <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+              values="0; 0; 1; 0; 1; 0; 0"
+              keyTimes="0; 0.455; 0.462; 0.480; 0.495; 0.515; 1"/>
+            <rect x="-5" y="-14" width="3" height="2" fill="#fef08a"/>
+            <rect x="4" y="-12" width="3" height="2" fill="#22d3ee"/>
+            <rect x="10" y="-10" width="2" height="2" fill="#fef08a"/>
+          </g>
+        </g>
+      </g>
+
+      <!-- PIXEL SURVEILLANCE DRONE (regenerates after shooting -> misses Poacher 3 -> 2s charge -> zaps Poacher 2) -->
       <g>
         <animateTransform attributeName="transform" type="translate" dur="15s" repeatCount="indefinite"
-          values="785 265; 775 262; 831 258; 904 255; 835 265; 775 268; 808 262; 855 258; 855 260; 835 265; 805 260; 785 265"
-          keyTimes="0; 0.030; 0.093; 0.173; 0.253; 0.347; 0.400; 0.453; 0.493; 0.600; 0.800; 1"/>
-        <polygon class="anim-drone-beam" points="0,16 -44,295 44,295" fill="url(#droneBeamGrad)"/>
-        <line x1="0" y1="18" x2="0" y2="286" stroke="#22d3ee" stroke-width="2" stroke-dasharray="6 6" opacity="0.85"/>
+          values="785 265; 795 263; 845 258; 885 256; 835 265; 755 268; 785 265; 820 261; 855 258; 855 260; 820 264; 785 265"
+          keyTimes="0; 0.030; 0.100; 0.165; 0.250; 0.320; 0.365; 0.410; 0.453; 0.493; 0.720; 1"/>
 
-        <!-- Target Lock Box (cyan patrol -> amber scan -> red lethal lock) -->
-        <rect x="-14" y="274" width="28" height="22" fill="none" stroke="#22d3ee" stroke-width="2" stroke-dasharray="6 4" opacity="0.88">
+        <!-- Scanner Beam (dim while recharging, bright during 2s lock & shock) -->
+        <g opacity="0.32">
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0.32; 0.32; 0.85; 0.85; 1; 0.18; 0.18; 0.32; 0.32"
+            keyTimes="0; 0.260; 0.285; 0.320; 0.453; 0.472; 0.560; 0.850; 1"/>
+          <polygon class="anim-drone-beam" points="0,16 -44,295 44,295" fill="url(#droneBeamGrad)"/>
+          <line x1="0" y1="18" x2="0" y2="286" stroke="#22d3ee" stroke-width="2" stroke-dasharray="6 6" opacity="0.85"/>
+        </g>
+
+        <!-- Target Lock Box (weak fail on Poacher 3 while recharging -> 2s color shift on Poacher 2 -> shock) -->
+        <rect x="-14" y="274" width="28" height="22" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4" opacity="0.55">
           <animate attributeName="stroke" dur="15s" repeatCount="indefinite"
-            values="#22d3ee; #22d3ee; #fbbf24; #fbbf24; #22d3ee; #22d3ee; #ef4444; #ef4444; #22d3ee; #22d3ee"
-            keyTimes="0; 0.029; 0.031; 0.172; 0.175; 0.379; 0.382; 0.468; 0.472; 1"/>
+            values="#64748b; #fbbf24; #64748b; #22d3ee; #fbbf24; #f97316; #fef08a; #fef08a; #64748b"
+            keyTimes="0; 0.080; 0.175; 0.315; 0.355; 0.395; 0.435; 0.468; 1"/>
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0.55; 0.25; 0.55; 0; 0; 0.85; 0.95; 0.95; 0; 0; 0.55"
+            keyTimes="0; 0.080; 0.170; 0.180; 0.315; 0.320; 0.435; 0.468; 0.472; 0.990; 1"/>
         </rect>
 
-        <!-- Drone Stun Shot Laser + Impact Burst (fires at Poacher 2) -->
+        <!-- Drone Electric Stun Bolt (2-frame crackling pixel lightning at Poacher 2) -->
         <g opacity="0">
           <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
-            values="0; 0; 1; 1; 0; 0" keyTimes="0; 0.449; 0.451; 0.466; 0.470; 1"/>
-          <rect x="-4" y="16" width="8" height="276" fill="#ef4444" opacity="0.85"/>
-          <rect x="-1.5" y="16" width="3" height="276" fill="#fef08a"/>
-        </g>
-        <g opacity="0">
-          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
-            values="0; 0; 1; 0.7; 0; 0" keyTimes="0; 0.452; 0.455; 0.485; 0.510; 1"/>
-          <rect x="-16" y="274" width="32" height="22" fill="rgba(239, 68, 68, 0.32)" stroke="#fef08a" stroke-width="2.5"/>
-          <rect x="-8" y="280" width="16" height="10" fill="#fef08a" opacity="0.8"/>
+            values="0; 0; 1; 1; 0; 0" keyTimes="0; 0.450; 0.451; 0.459; 0.460; 1"/>
+          <g fill="#38bdf8" opacity="0.8">
+            <rect x="-4" y="18" width="8" height="36"/><rect x="-4" y="48" width="18" height="9"/>
+            <rect x="6" y="52" width="8" height="44"/><rect x="-12" y="90" width="26" height="9"/>
+            <rect x="-12" y="94" width="8" height="48"/><rect x="-12" y="136" width="28" height="9"/>
+            <rect x="8" y="140" width="8" height="48"/><rect x="-10" y="182" width="26" height="9"/>
+            <rect x="-10" y="186" width="8" height="52"/><rect x="-10" y="232" width="18" height="9"/>
+            <rect x="0" y="236" width="8" height="46"/>
+          </g>
+          <g fill="#22d3ee">
+            <rect x="14" y="70" width="7" height="3"/><rect x="-19" y="116" width="7" height="3"/>
+            <rect x="16" y="164" width="7" height="3"/><rect x="-17" y="210" width="7" height="3"/>
+          </g>
+          <g fill="#fef08a">
+            <rect x="-2" y="18" width="4" height="35"/><rect x="-2" y="50" width="14" height="5"/>
+            <rect x="8" y="53" width="4" height="42"/><rect x="-10" y="92" width="22" height="5"/>
+            <rect x="-10" y="95" width="4" height="46"/><rect x="-10" y="138" width="24" height="5"/>
+            <rect x="10" y="141" width="4" height="46"/><rect x="-8" y="184" width="22" height="5"/>
+            <rect x="-8" y="187" width="4" height="50"/><rect x="-8" y="234" width="14" height="5"/>
+            <rect x="2" y="237" width="4" height="45"/>
+          </g>
         </g>
 
-        <!-- Drone Body & Rotors -->
+        <g opacity="0">
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0; 0; 1; 1; 0; 0" keyTimes="0; 0.459; 0.460; 0.468; 0.470; 1"/>
+          <g fill="#38bdf8" opacity="0.8">
+            <rect x="-4" y="18" width="8" height="38"/><rect x="-14" y="50" width="18" height="9"/>
+            <rect x="-14" y="54" width="8" height="46"/><rect x="-14" y="94" width="26" height="9"/>
+            <rect x="4" y="98" width="8" height="46"/><rect x="-16" y="138" width="28" height="9"/>
+            <rect x="-16" y="142" width="8" height="48"/><rect x="-16" y="184" width="26" height="9"/>
+            <rect x="2" y="188" width="8" height="50"/><rect x="-8" y="232" width="18" height="9"/>
+            <rect x="-8" y="236" width="8" height="46"/>
+          </g>
+          <g fill="#22d3ee">
+            <rect x="-21" y="74" width="7" height="3"/><rect x="12" y="120" width="7" height="3"/>
+            <rect x="-23" y="166" width="7" height="3"/><rect x="10" y="214" width="7" height="3"/>
+          </g>
+          <g fill="#fef08a">
+            <rect x="-2" y="18" width="4" height="36"/><rect x="-12" y="52" width="14" height="5"/>
+            <rect x="-12" y="55" width="4" height="44"/><rect x="-12" y="96" width="22" height="5"/>
+            <rect x="6" y="99" width="4" height="44"/><rect x="-14" y="140" width="24" height="5"/>
+            <rect x="-14" y="143" width="4" height="46"/><rect x="-14" y="186" width="22" height="5"/>
+            <rect x="4" y="189" width="4" height="48"/><rect x="-6" y="234" width="14" height="5"/>
+            <rect x="-6" y="237" width="4" height="45"/>
+          </g>
+        </g>
+
+        <!-- Electric Stun Shock Impact -->
+        <g opacity="0">
+          <animate attributeName="opacity" dur="15s" repeatCount="indefinite"
+            values="0; 0; 1; 0.75; 0; 0" keyTimes="0; 0.452; 0.455; 0.485; 0.510; 1"/>
+          <rect x="-16" y="274" width="32" height="22" fill="rgba(34, 211, 238, 0.30)" stroke="#38bdf8" stroke-width="2.5"/>
+          <rect x="-9" y="279" width="18" height="12" fill="#fef08a" opacity="0.85"/>
+          <rect x="-22" y="269" width="6" height="3" fill="#fef08a"/><rect x="-25" y="266" width="4" height="3" fill="#22d3ee"/>
+          <rect x="16" y="269" width="6" height="3" fill="#fef08a"/><rect x="21" y="266" width="4" height="3" fill="#22d3ee"/>
+          <rect x="-22" y="297" width="6" height="3" fill="#fef08a"/><rect x="-25" y="300" width="4" height="3" fill="#22d3ee"/>
+          <rect x="16" y="297" width="6" height="3" fill="#fef08a"/><rect x="21" y="300" width="4" height="3" fill="#22d3ee"/>
+        </g>
+
+        <!-- Drone Body, Rotors & Hull Charge Bar -->
         <rect x="-30" y="4" width="60" height="5" fill="#0f172a"/>
         <rect x="-26" y="5" width="52" height="2" fill="#334155"/>
         <rect x="-31" y="1" width="6" height="5" fill="#475569"/>
@@ -699,11 +799,24 @@ document.getElementById("home").innerHTML = `
         <rect class="anim-rotor" x="15" y="-2" width="28" height="4" fill="#cbd5e1"/>
         <rect x="-9" y="-1" width="18" height="4" fill="#475569" stroke="#0f172a" stroke-width="2"/>
         <rect x="-13" y="2" width="26" height="13" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
-        <rect x="-6" y="11" width="12" height="7" fill="#0f172a"/>
-        <rect x="-4" y="12" width="8" height="5" fill="#22d3ee">
+
+        <!-- Capacitor Recharge Bar on Hull -->
+        <rect x="-10" y="5" width="20" height="4" fill="#0f172a"/>
+        <rect x="-9" y="6" width="10" height="2" fill="#38bdf8">
+          <animate attributeName="width" dur="15s" repeatCount="indefinite"
+            values="10; 14; 18; 18; 18; 0; 0; 10"
+            keyTimes="0; 0.175; 0.280; 0.320; 0.451; 0.470; 0.520; 1"/>
           <animate attributeName="fill" dur="15s" repeatCount="indefinite"
-            values="#22d3ee; #22d3ee; #fbbf24; #fbbf24; #22d3ee; #22d3ee; #ef4444; #ef4444; #22d3ee; #22d3ee"
-            keyTimes="0; 0.029; 0.031; 0.172; 0.175; 0.379; 0.382; 0.468; 0.472; 1"/>
+            values="#38bdf8; #38bdf8; #5eead4; #fbbf24; #f97316; #fef08a; #ef4444; #38bdf8"
+            keyTimes="0; 0.260; 0.280; 0.355; 0.395; 0.435; 0.470; 1"/>
+        </rect>
+
+        <!-- Camera Gimbal Optic (recharging pulse -> 2s color charge -> boom shock -> drained) -->
+        <rect x="-6" y="11" width="12" height="7" fill="#0f172a"/>
+        <rect x="-4" y="12" width="8" height="5" fill="#475569">
+          <animate attributeName="fill" dur="15s" repeatCount="indefinite"
+            values="#475569; #22d3ee; #475569; #22d3ee; #fbbf24; #f97316; #fef08a; #fef08a; #334155; #475569; #22d3ee; #475569"
+            keyTimes="0; 0.120; 0.220; 0.320; 0.355; 0.395; 0.435; 0.468; 0.472; 0.650; 0.850; 1"/>
         </rect>
       </g>
 
@@ -746,25 +859,25 @@ document.getElementById("home").innerHTML = `
     <header class="home-topbar">
       <div class="status-pill">
         <span class="status-dot" aria-hidden="true"></span>
-        Reserve Sector 45×45 • Active Watch
+        Sector 45×45
       </div>
       <div class="status-pill">
-        10 Waves • Non-Lethal Patrol Ops
+        10 Waves
       </div>
     </header>
 
     <!-- FLOATING HOME UI OVER THE SCENE -->
     <main class="home-content">
       <section class="hero">
-        <span class="hero-kicker">Wildlife Security Tactical Sim</span>
+        <span class="hero-kicker">Wildlife Defense</span>
         <h1>Wave Breaker</h1>
         <p>
-          Command the reserve rangers. Poacher groups enter from a hidden 4×4 <b>drop-off zone</b> and attempt to escape across <b>any perimeter road</b>. Force detours through <b>waterholes</b> and <b>supply caches</b> using patrols, lookouts, net launchers, drones, and fence lines.
+          Intercept poachers before they reach <b>any border</b>. Cut off <b>waterholes</b> &amp; <b>supply caches</b>.
         </p>
       </section>
 
       <section class="difficulty-section" aria-label="Difficulty Selection">
-        <p class="section-label">Select Mission Difficulty — Minimax AI Lookahead</p>
+        <p class="section-label">Select Difficulty</p>
 
         <div class="difficulty-grid">
           <button class="difficulty" type="button" data-depth="1">
@@ -778,7 +891,7 @@ document.getElementById("home").innerHTML = `
                   </svg>
                   <div>
                     <b>Easy</b>
-                    <span class="diff-sub">Scout AI</span>
+                    <span class="diff-sub">Scout</span>
                   </div>
                 </div>
                 <span class="depth-badge">Depth 1</span>
@@ -791,15 +904,14 @@ document.getElementById("home").innerHTML = `
                 </span>
               </div>
 
-              <p class="desc">Evaluates only the current wave. Poacher evasion grows slowly so you can learn terrain &amp; patrols.</p>
+              <p class="desc">Sees current wave only.</p>
 
               <div class="diff-traits">
-                <span>+30% HP / wave</span>
-                <span>1-wave view</span>
+                <span>+30% HP/wave</span>
               </div>
             </div>
 
-            <span class="diff-cta">Deploy Reserve <span class="arrow">→</span></span>
+            <span class="diff-cta">Deploy <span class="arrow">→</span></span>
           </button>
 
           <button class="difficulty" type="button" data-depth="2">
@@ -827,15 +939,14 @@ document.getElementById("home").innerHTML = `
                 </span>
               </div>
 
-              <p class="desc">Anticipates your next patrol placement and routes around likely killzones. Balanced tactical pressure.</p>
+              <p class="desc">Counters your next patrol.</p>
 
               <div class="diff-traits">
-                <span>+45% HP / wave</span>
-                <span>2-ply counter</span>
+                <span>+45% HP/wave</span>
               </div>
             </div>
 
-            <span class="diff-cta">Deploy Reserve <span class="arrow">→</span></span>
+            <span class="diff-cta">Deploy <span class="arrow">→</span></span>
           </button>
 
           <button class="difficulty" type="button" data-depth="3">
@@ -850,7 +961,7 @@ document.getElementById("home").innerHTML = `
                   </svg>
                   <div>
                     <b>Hard</b>
-                    <span class="diff-sub">Apex AI</span>
+                    <span class="diff-sub">Apex</span>
                   </div>
                 </div>
                 <span class="depth-badge">Depth 3</span>
@@ -863,15 +974,15 @@ document.getElementById("home").innerHTML = `
                 </span>
               </div>
 
-              <p class="desc">Looks two waves ahead. If 2+ poachers escape in a wave, they sabotage your strongest patrol unit.</p>
+              <p class="desc">Plans 2 waves ahead.</p>
 
               <div class="diff-traits">
-                <span>+60% HP / wave</span>
-                <span>Unit sabotage</span>
+                <span>+60% HP/wave</span>
+                <span>Sabotage</span>
               </div>
             </div>
 
-            <span class="diff-cta">Deploy Reserve <span class="arrow">→</span></span>
+            <span class="diff-cta">Deploy <span class="arrow">→</span></span>
           </button>
         </div>
       </section>
@@ -881,26 +992,26 @@ document.getElementById("home").innerHTML = `
         <label class="toggle-chip" title="Prunes suboptimal minimax branches without changing the AI's final choice">
           <input type="checkbox" id="alphaBeta" checked>
           <span class="toggle-switch" aria-hidden="true"></span>
-          <span class="toggle-text">Alpha-beta pruning</span>
+          <span class="toggle-text">Alpha-beta</span>
         </label>
 
         <label class="toggle-chip" title="Overlays the AI's predicted incursion path on the map during deployment">
           <input type="checkbox" id="showRoute">
           <span class="toggle-switch" aria-hidden="true"></span>
-          <span class="toggle-text">Practice route overlay</span>
+          <span class="toggle-text">Show AI route</span>
         </label>
 
         <span class="dock-sep" aria-hidden="true"></span>
 
         <button id="psoBtn" type="button" title="Run Particle Swarm Optimization to tune AI pathfinding weights">
-          Tune route weights (PSO)
+          Tune AI (PSO)
         </button>
         <span id="psoText" aria-live="polite"></span>
       </div>
     </main>
 
     <footer class="home-footer">
-      Select a difficulty tier to deploy • Protect the wildlife reserve across 10 waves
+      Protect the reserve across 10 waves
     </footer>
 
     <button id="playIntroBtn" class="intro-play-btn" type="button">

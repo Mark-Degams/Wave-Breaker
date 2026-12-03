@@ -366,8 +366,26 @@ document.getElementById("gameBackdrop").innerHTML = `
   <rect x="35" y="-30" width="14" height="10" fill="#4d8b55"/>
   <rect x="40" y="-28" width="5" height="5" fill="#fbcfe8"/>
   <rect x="-55" y="18" width="12" height="10" fill="#4d8b55"/>
-  <ellipse class="bd-ripple" cx="-4" cy="2" rx="48" ry="28" fill="none" stroke="#bfe8ff" stroke-width="3"/>
-  <ellipse class="bd-ripple d3" cx="-22" cy="8" rx="32" ry="18" fill="none" stroke="#bfe8ff" stroke-width="2.5"/>
+  <g class="bd-ripple" fill="#bfe8ff">
+    <rect x="-28" y="-26" width="48" height="3"/>
+    <rect x="-38" y="-23" width="10" height="3"/><rect x="20" y="-23" width="10" height="3"/>
+    <rect x="-45" y="-20" width="7" height="4"/><rect x="30" y="-20" width="7" height="4"/>
+    <rect x="-49" y="-16" width="4" height="6"/><rect x="37" y="-16" width="4" height="6"/>
+    <rect x="-52" y="-10" width="3" height="24"/><rect x="41" y="-10" width="3" height="24"/>
+    <rect x="-49" y="14" width="4" height="6"/><rect x="37" y="14" width="4" height="6"/>
+    <rect x="-45" y="20" width="7" height="4"/><rect x="30" y="20" width="7" height="4"/>
+    <rect x="-38" y="24" width="10" height="3"/><rect x="20" y="24" width="10" height="3"/>
+    <rect x="-28" y="27" width="48" height="3"/>
+  </g>
+  <g class="bd-ripple d3" fill="#bfe8ff">
+    <rect x="-38" y="-10" width="32" height="3"/>
+    <rect x="-46" y="-7" width="8" height="3"/><rect x="-6" y="-7" width="8" height="3"/>
+    <rect x="-51" y="-4" width="5" height="4"/><rect x="2" y="-4" width="5" height="4"/>
+    <rect x="-54" y="0" width="3" height="16"/><rect x="7" y="0" width="3" height="16"/>
+    <rect x="-51" y="16" width="5" height="4"/><rect x="2" y="16" width="5" height="4"/>
+    <rect x="-46" y="20" width="8" height="3"/><rect x="-6" y="20" width="8" height="3"/>
+    <rect x="-38" y="23" width="32" height="3"/>
+  </g>
   <g fill="#5c8a45">
     <rect x="-95" y="-48" width="4" height="16"/><rect x="-87" y="-54" width="4" height="18"/>
     <rect x="75" y="25" width="4" height="16"/><rect x="83" y="20" width="4" height="16"/>
@@ -390,8 +408,26 @@ document.getElementById("gameBackdrop").innerHTML = `
   <rect x="34" y="-20" width="12" height="10" fill="#4d8b55"/>
   <rect x="38" y="-18" width="4" height="4" fill="#fef08a"/>
   <rect x="-44" y="14" width="12" height="10" fill="#4d8b55"/>
-  <ellipse class="bd-ripple d2" cx="2" cy="2" rx="42" ry="24" fill="none" stroke="#bfe8ff" stroke-width="3"/>
-  <ellipse class="bd-ripple d3" cx="-16" cy="6" rx="28" ry="16" fill="none" stroke="#bfe8ff" stroke-width="2.5"/>
+  <g class="bd-ripple d2" fill="#bfe8ff">
+    <rect x="-19" y="-22" width="42" height="3"/>
+    <rect x="-28" y="-19" width="9" height="3"/><rect x="23" y="-19" width="9" height="3"/>
+    <rect x="-34" y="-16" width="6" height="4"/><rect x="32" y="-16" width="6" height="4"/>
+    <rect x="-37" y="-12" width="3" height="5"/><rect x="38" y="-12" width="3" height="5"/>
+    <rect x="-40" y="-7" width="3" height="18"/><rect x="41" y="-7" width="3" height="18"/>
+    <rect x="-37" y="11" width="3" height="5"/><rect x="38" y="11" width="3" height="5"/>
+    <rect x="-34" y="16" width="6" height="4"/><rect x="32" y="16" width="6" height="4"/>
+    <rect x="-28" y="20" width="9" height="3"/><rect x="23" y="20" width="9" height="3"/>
+    <rect x="-19" y="23" width="42" height="3"/>
+  </g>
+  <g class="bd-ripple d3" fill="#bfe8ff">
+    <rect x="-30" y="-10" width="28" height="3"/>
+    <rect x="-37" y="-7" width="7" height="3"/><rect x="-2" y="-7" width="7" height="3"/>
+    <rect x="-41" y="-4" width="4" height="4"/><rect x="5" y="-4" width="4" height="4"/>
+    <rect x="-44" y="0" width="3" height="12"/><rect x="9" y="0" width="3" height="12"/>
+    <rect x="-41" y="12" width="4" height="4"/><rect x="5" y="12" width="4" height="4"/>
+    <rect x="-37" y="16" width="7" height="3"/><rect x="-2" y="16" width="7" height="3"/>
+    <rect x="-30" y="19" width="28" height="3"/>
+  </g>
   <g fill="#5c8a45">
     <rect x="64" y="-44" width="4" height="16"/><rect x="72" y="-48" width="4" height="18"/>
     <rect x="-68" y="24" width="4" height="16"/><rect x="-60" y="28" width="4" height="16"/>
