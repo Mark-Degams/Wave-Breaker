@@ -3,7 +3,8 @@
 /* BACKDROP: the lively pixel-art savanna scene behind the map (trees, roads, ponds, wildlife, jeeps).
    Edit the markup below like a normal HTML file. It is injected before any game code runs.
    (It lives in a .js file because browsers block loading separate .html files when index.html is opened by double-click.) */
-document.getElementById("gameBackdrop").innerHTML = `
+(function () {
+const BACKDROP_SVG = `
 <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg" focusable="false">
 <defs>
   <!-- Ground & Atmosphere Gradients -->
@@ -714,3 +715,132 @@ document.getElementById("gameBackdrop").innerHTML = `
 <rect width="1600" height="900" fill="url(#bdVig)"/>
 </svg>
 `;
+
+/* ===========================================================================
+   PERFORMANCE SPLIT
+   One giant animated SVG forces the browser to repaint ~700 shapes whenever
+   any single thing moves. So the scene is split into stacked layers:
+     - static layer  : ground, roads, ponds, rocks, bushes (painted ONCE, cached on the GPU)
+     - dynamic layer : pond ripples, radar, beacon, patrol jeeps (tiny repaints)
+     - trees layer   : canopy trees (static)
+     - sky layer     : egrets + fireflies
+     - cloud layers  : each cloud is its own GPU layer moved by a compositor transform
+     - vignette      : plain CSS gradient
+   =========================================================================== */
+const SWAY_TREES   = false;  // true = trees sway again (a little more GPU work)
+const FIREFLY_COUNT = 8;     // original scene had 16
+const LOW_FX = /[?&]lowfx\b/.test(location.search) ||
+               (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+const NS = "http://www.w3.org/2000/svg";
+const host = document.getElementById("gameBackdrop");
+
+const tpl = document.createElement("template");
+tpl.innerHTML = BACKDROP_SVG.trim();
+const src = tpl.content.firstElementChild;          // becomes the static layer
+const srcDefs = src.querySelector("defs");
+
+function newLayer(cls) {
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 1600 900");
+  s.setAttribute("preserveAspectRatio", "xMidYMid slice");
+  s.setAttribute("shape-rendering", "crispEdges");
+  s.setAttribute("focusable", "false");
+  s.setAttribute("class", "bd-layer " + cls);
+  return s;
+}
+function takeDefs(ids) {
+  const d = document.createElementNS(NS, "defs");
+  ids.forEach(id => { const el = srcDefs.querySelector("#" + id); if (el) d.appendChild(el); });
+  return d;
+}
+
+src.setAttribute("class", "bd-layer bd-static");
+const dyn    = newLayer("bd-dyn");
+const trees  = newLayer("bd-static");
+const treesS = SWAY_TREES ? newLayer("bd-dyn") : null;
+const sky    = newLayer("bd-dyn");
+const clouds = [];
+let flies = null;
+
+dyn.appendChild(takeDefs(["bdHeadlight", "bdRadarSweep", "bdRoad0", "bdRoad1"]));
+sky.appendChild(takeDefs(["bdBirdPath0", "bdBirdPath1"]));
+const details = document.createElementNS(NS, "g");   // ripples / radar / beacon go here
+dyn.appendChild(details);
+
+/* 1) sort the top-level scene pieces into layers */
+Array.from(src.children).forEach(el => {
+  if (el === srcDefs) return;
+  const cls = el.getAttribute("class") || "";
+  const mp = el.querySelector(":scope > animateMotion > mpath");
+
+  if (mp) {                                           // jeeps (roads) and egrets (bird paths)
+    (/bdRoad/.test(mp.getAttribute("href")) ? dyn : sky).appendChild(el);
+  } else if (/\bbd-tree\b/.test(cls)) {
+    if (SWAY_TREES && /\bbd-sway\b/.test(cls)) treesS.appendChild(el);
+    else { el.setAttribute("class", "bd-tree"); trees.appendChild(el); }
+  } else if (/\bbd-cloud\b/.test(cls)) {
+    clouds.push(el);
+  } else if (el.querySelector(".bd-fly")) {
+    flies = el;
+  } else if (el.getAttribute("fill") === "url(#bdVig)") {
+    el.remove();                                      // replaced by a CSS gradient
+  }
+});
+
+/* 2) fewer fireflies */
+if (flies) {
+  const step = Math.max(1, Math.round(16 / FIREFLY_COUNT));
+  Array.from(flies.querySelectorAll(".bd-fly")).forEach((f, i) => { if (i % step) f.remove(); });
+  sky.appendChild(flies);
+}
+
+/* 3) lift the few small animated details out of the static layer
+      (keeping their parent transforms) into the dynamic layer */
+function lift(el) {
+  const chain = [];
+  for (let p = el.parentNode; p && p !== src; p = p.parentNode) chain.unshift(p);
+  let target = details;
+  chain.forEach(a => {
+    const g = document.createElementNS(NS, "g");
+    Array.from(a.attributes).forEach(at => { if (at.name !== "class") g.setAttribute(at.name, at.value); });
+    target.appendChild(g);
+    target = g;
+  });
+  target.appendChild(el);
+}
+const liftSet = new Set();
+src.querySelectorAll(".bd-ripple").forEach(el => liftSet.add(el));
+src.querySelectorAll("animateTransform[type='rotate'], animate[attributeName='opacity']")
+   .forEach(a => liftSet.add(a.parentNode));
+liftSet.forEach(lift);
+
+/* 4) everything still animating inside the static layer (animal sway etc.) is frozen */
+src.querySelectorAll("animate, animateTransform, animateMotion").forEach(n => n.remove());
+
+/* 5) every cloud shadow becomes its own compositor-moved layer */
+const cloudLayers = clouds.map(g => {
+  const k = newLayer("bd-cloudlayer");
+  k.style.animationDuration = g.style.animationDuration;
+  k.style.animationDelay = g.style.animationDelay;
+  g.removeAttribute("class");
+  g.removeAttribute("style");
+  k.appendChild(g);
+  return k;
+});
+
+/* 6) vignette as a cheap CSS gradient */
+const vig = document.createElement("div");
+vig.className = "bd-vignette";
+
+host.replaceChildren(...[src, dyn, trees, treesS, sky, ...cloudLayers, vig].filter(Boolean));
+
+/* 7) stop all animation when it can't be seen (hidden tab) or when low-fx / reduced motion is on */
+const svgs = Array.from(host.querySelectorAll("svg"));
+function setPaused(p) {
+  host.classList.toggle("paused", p);
+  svgs.forEach(s => { try { p ? s.pauseAnimations() : s.unpauseAnimations(); } catch (e) {} });
+}
+document.addEventListener("visibilitychange", () => setPaused(document.hidden || LOW_FX));
+setPaused(LOW_FX);
+})();
