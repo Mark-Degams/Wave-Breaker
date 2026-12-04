@@ -20,10 +20,12 @@ const TOWER_TYPES = {
   sniper: { name: "Surveillance drone", cost: 35, dmg: 45, shape: "circle",  range: 6, single: true, threat: 1, hp: 50, color: "#1f2937",
             info: "Locks the toughest target." },
   wall:   { name: "Fence line",         cost: 10, dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
-            info: "Must be cut through. Can go on bridges." }
+            info: "Must be cut through. Can go on bridges." },
+  medic:  { name: "Ranger station",     cost: 40, dmg: 0,  shape: "circle",  range: 3, support: true, heal: 2, threat: 0, hp: 60, color: "#22c55e",
+            info: "Slowly repairs patrols around it." }
 };
 /* seconds a patrol takes to build; it does nothing until finished */
-const BUILD_TIME = { wall: 8, post: 12, watch: 18, cannon: 24, sniper: 30 };
+const BUILD_TIME = { wall: 8, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16 };
 const WALL_HIT = 0.3;
 const WALL_COST = 8;
 const WALL_STALL = 8;

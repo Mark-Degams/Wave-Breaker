@@ -11,7 +11,7 @@ function towerPrice(type, towers = state.towers) {
 }
 
 /* what the AI expects the player to do, learned from what the player actually bought after each route lock */
-function freshModel() { return { waves: 0, total: 0, bought: 0, counts: { post: 0, watch: 0, cannon: 0, sniper: 0, wall: 0 } }; }
+function freshModel() { return { waves: 0, total: 0, bought: 0, counts: { post: 0, watch: 0, cannon: 0, sniper: 0, wall: 0, medic: 0 } }; }
 
 function observePlayer(bought) {
   const m = state.model;
@@ -37,6 +37,7 @@ function rankSpots(towers, paths, wave, limit) {
 
   for (const [type, def] of Object.entries(TOWER_TYPES)) {
     out[type] = [];
+    if (def.support) continue;
     if (def.wall) {
       for (const p of paths) {
         for (const frac of [0.3, 0.5, 0.7]) {

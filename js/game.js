@@ -3,6 +3,13 @@
 let lastFrame = 0, simSpeed = 1;
 const SPEEDS = [1, 2, 4];
 
+let paused = false;
+function setPaused(on) {
+  paused = on;
+  $("pauseMenu").hidden = !on;
+  if (on) closeInspect();
+}
+
 /* the loading screen reuses the home scene: a copy of its SVG with every id renamed so nothing clashes */
 (function () {
   const src = document.querySelector("#home .scene-bg");
@@ -15,6 +22,8 @@ const SPEEDS = [1, 2, 4];
 })();
 
 function showHome() {
+  setPaused(false);
+  closeInspect();
   state.phase = "home";
   state.rt = null;
   document.querySelector(".wrap").classList.remove("big");
@@ -103,8 +112,7 @@ function handleCanvasClick(event) {
   if (!state.selected || state.selected === "hand") return;
   const [x, y] = tileFromEvent(event);
   if (!inBounds(x, y)) return;
-  if (state.selected === "sell" && state.phase === "run") { state.message = "You cannot sell patrols while the day is running."; draw(); return; }
-  const result = state.selected === "sell" ? sellTower(x, y) : buildTower(x, y, state.selected, state.dir);
+  const result = buildTower(x, y, state.selected, state.dir);
   if (result.msg) state.message = result.msg;
   draw();
 }
@@ -176,12 +184,14 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
-  if (loadingBusy) return;
-  if (state.phase === "run") { advanceBuilds(dt * simSpeed); runFrame(dt); }
+  if (loadingBusy || paused) return;
+  if (state.phase === "run") { advanceBuilds(dt * simSpeed); advanceHeals(dt * simSpeed); runFrame(dt); }
   else if (state.phase === "place" || state.phase === "setup") {
-    advanceBuilds(dt);
-    if (state.towers.some(t => t[6] > 0) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }   // keeps the construction animation moving
-    state.countdown -= dt;
+    const sdt = dt * simSpeed;
+    advanceBuilds(sdt);
+    const healed = advanceHeals(sdt);
+    if ((healed || state.towers.some(t => t[6] > 0)) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }   // keeps construction and healing visible
+    state.countdown -= sdt;
     if (state.countdown <= 0) runDay();
     else updateCountdownUI();
   }
@@ -214,7 +224,26 @@ document.onkeydown = event => {
   if (event.key.toLowerCase() === "r" && def && def.shape === "forward") { state.dir = (state.dir + 1) % 4; draw(); }
 };
 buildShop();
-$("menuBtn").onclick = showHome;
+$("menuBtn").onclick = () => setPaused(true);
+$("resumeBtn").onclick = () => setPaused(false);
+
+/* Restart and Main menu lose progress, so they need a second click within 2.5 s */
+function confirmClick(btn, label, action) {
+  btn.onclick = () => {
+    if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = label; action(); return; }
+    btn.dataset.armed = "1";
+    btn.textContent = "Click again to confirm";
+    setTimeout(() => { delete btn.dataset.armed; btn.textContent = label; }, 2500);
+  };
+}
+confirmClick($("restartBtn"), "Restart", () => { setPaused(false); newGame(); });
+confirmClick($("mainMenuBtn"), "Main menu", showHome);
+$("pauseMenu").addEventListener("click", e => { if (e.target === $("pauseMenu")) setPaused(false); });
+document.addEventListener("keydown", e => {
+  if (state.phase === "home" || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.key === "Escape" && paused) setPaused(false);
+  else if (e.key.toLowerCase() === "p") setPaused(!paused);
+});
 $("endMenuBtn").onclick = showHome;
 $("againBtn").onclick = newGame;
 $("showRoute").onchange = () => draw();

@@ -24,12 +24,11 @@ document.getElementById("game").innerHTML = `
           <span id="wildlifeIcons" aria-hidden="true"></span>
           <span id="healthText"></span>
         </div>
-        <span class="hud-sep"></span>
-        <span id="waveText"></span>
-        <span class="hud-sep"></span>
-        <span id="weatherText" class="hud-chip" title="Weather this wave"></span>
-        <span class="hud-sep"></span>
-        <span id="difficultyText" class="hud-dim"></span>
+        <div class="hud-row2">
+          <span id="waveText"></span>
+          <span id="difficultyText" class="hud-dim"></span>
+          <span id="weatherText" class="hud-chip" title="Weather this wave"></span>
+        </div>
       </div>
 
       <div class="hud-actions">
@@ -55,9 +54,6 @@ document.getElementById("game").innerHTML = `
       <span><i style="background:#2f6fb0"></i>River &amp; Bridges</span>
       <span><i style="background:#4a5160"></i>Mountain</span>
     </div>
-
-    <!-- BOTTOM-LEFT TACTICAL LOG -->
-    <div id="log" class="hud-panel"></div>
 
     <!-- BOTTOM-RIGHT CAMERA / ZOOM CONTROLS -->
     <div id="mapControls" class="hud-panel">
@@ -89,6 +85,17 @@ document.getElementById("game").innerHTML = `
         <span>Tip: poachers die when thirst or rations hit zero.</span>
         <span>Tip: fences stall poachers, but they will cut through.</span>
         <span>Tip: the AI never sees what you build after it locks its route.</span>
+      </div>
+    </div>
+
+    <!-- PAUSE MENU -->
+    <div id="pauseMenu" hidden>
+      <div class="pm-card">
+        <h2>Paused</h2>
+        <button id="resumeBtn">Resume</button>
+        <button id="restartBtn">Restart</button>
+        <button id="mainMenuBtn">Main menu</button>
+        <p class="pm-hint">Press P or Esc to resume</p>
       </div>
     </div>
 

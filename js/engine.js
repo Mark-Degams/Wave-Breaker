@@ -20,6 +20,32 @@ function advanceBuilds(dt) {
   for (const t of state.towers) if (t[6] > 0) t[6] = Math.max(0, t[6] - dt);
 }
 
+/* support towers heal every other built patrol in their range; returns true if anything changed */
+function advanceHeals(dt) {
+  let changed = false;
+  for (const m of state.towers) {
+    const rate = TOWER_TYPES[m[2]].heal;
+    if (!rate || !isBuilt(m) || towerHp(m) <= 0) continue;
+    for (const t of state.towers) {
+      if (t === m || !isBuilt(t) || towerHp(t) <= 0) continue;
+      const max = TOWER_TYPES[t[2]].hp, hp = towerHp(t);
+      if (hp >= max || !inTowerRange(t[0], t[1], m)) continue;
+      t[4] = Math.min(max, hp + rate * dt);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function repairTower(t) {
+  const cost = repairCost(t);
+  if (cost <= 0) return { ok: false, msg: "Already at full health." };
+  if (state.gold < cost) return { ok: false, msg: `Repair costs $${cost}, you have $${state.gold}.` };
+  state.gold -= cost;
+  t[4] = TOWER_TYPES[t[2]].hp;
+  return { ok: true, msg: `${TOWER_TYPES[t[2]].name} repaired for $${cost}.` };
+}
+
 function buildTower(x, y, type, dir = 0) {
   const def = TOWER_TYPES[type], id = tileId(x, y);
   if (!inBounds(x, y)) return { ok: false, msg: "" };

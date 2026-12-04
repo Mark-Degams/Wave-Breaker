@@ -661,6 +661,24 @@ const PIXEL_GRIDS = {
     "................",
     "................"
   ],
+  "medic": [
+    "................",
+    "................",
+    "..KKKKKKKKKKKK..",
+    "..KiiiiiiiiiiK..",
+    "..KiiiinniiiiK..",
+    "..KiiiinniiiiK..",
+    "..KiinnnnnniiK..",
+    "..KiinnnnnniiK..",
+    "..KiiiinniiiiK..",
+    "..KiiiinniiiiK..",
+    "..KiiiiiiiiiiK..",
+    "..KKKKKKKKKKKK..",
+    "..KddddddddddK..",
+    "..KKKKKKKKKKKK..",
+    "................",
+    "................"
+  ],
   "repair": [
     "................",
     "................",

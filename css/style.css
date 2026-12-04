@@ -250,21 +250,6 @@ button:disabled { opacity: .45; cursor: default; }
   vertical-align: -1.5px;
 }
 
-/* BOTTOM-LEFT TACTICAL RADIO LOG */
-#log {
-  position: fixed;
-  bottom: 12px;
-  left: 12px;
-  z-index: 19;
-  max-width: 290px;
-  padding: 8px 11px;
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--hud-muted);
-  pointer-events: none;
-}
-#log:empty { display: none; }
-
 /* BOTTOM-RIGHT ZOOM / CAMERA CONTROLS */
 #mapControls {
   position: fixed;
@@ -449,7 +434,6 @@ button:disabled { opacity: .45; cursor: default; }
 
 @media (max-width: 1120px) {
   .hud-bottom { max-width: calc(100vw - 24px); bottom: 10px; }
-  #log { bottom: 96px; max-width: 240px; }
   #mapControls { bottom: 96px; }
   .tower-btn { width: 110px; }
 }
@@ -558,3 +542,315 @@ button:disabled { opacity: .45; cursor: default; }
 .ld-tips span:nth-child(3) { animation-delay: 8s; }
 .ld-tips span:nth-child(4) { animation-delay: 12s; }
 @keyframes ldTip { 0% { opacity: 0; } 4%, 21% { opacity: 1; } 25%, 100% { opacity: 0; } }
+
+/* INSPECT MODAL */
+#inspectModal {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;      /* the map stays pannable and clickable around the card */
+}
+#inspectModal[hidden] { display: none; }
+.im-card {
+  position: fixed;
+  pointer-events: auto;
+  width: min(280px, 90vw);
+  padding: 14px 16px;
+  background: rgba(18, 25, 23, 0.98);
+  color: var(--hud-ink);
+  border: 3px solid #0b1210;
+  border-top: 5px solid #38bdf8;
+  box-shadow: 0 10px 0 rgba(0, 0, 0, 0.4), 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.im-head { display: flex; align-items: center; gap: 10px; cursor: grab; user-select: none; touch-action: none; }
+.im-head:active { cursor: grabbing; }
+.im-icon { width: 44px; height: 44px; flex: none; image-rendering: pixelated; background: rgba(255, 255, 255, 0.06); border: 2px solid rgba(255, 255, 255, 0.12); }
+.im-title { flex: 1; min-width: 0; }
+.im-title h3 { margin: 0; font-family: "Pixelify Sans", "Chakra Petch", sans-serif; font-size: 18px; color: #93c5fd; }
+.im-title p { margin: 2px 0 0; font-size: 11.5px; opacity: .75; }
+#imClose { align-self: flex-start; padding: 0 8px; font-size: 18px; line-height: 24px; background: transparent; color: var(--hud-ink); border-color: rgba(255, 255, 255, 0.16); }
+.im-hp { display: flex; justify-content: space-between; margin: 12px 0 4px; font-size: 12px; }
+.im-hp span { color: var(--hud-muted); }
+.im-bar { display: block; width: 100%; height: 12px; border-radius: 2px; }
+.im-bar i { transition: width .15s, background .15s; }
+#imRows { margin-top: 10px; font-size: 12px; }
+#imRows div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+#imRows span { color: var(--hud-muted); }
+#imNote { min-height: 16px; margin-top: 8px; font-size: 11.5px; color: #fde68a; }
+#imNote:empty { display: none; }
+.im-actions { display: flex; gap: 8px; margin-top: 12px; }
+/* pixel buttons: same look as the home screen's difficulty buttons */
+.im-actions button, #skipBtn, #imClose {
+  font-family: "Silkscreen", "Courier New", monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: #245a94;
+  border: 2px solid #0b1210;
+  border-radius: 0;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.24), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 4px 0 #09100e;
+  transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.12s ease;
+}
+.im-actions button { flex: 1; padding: 10px 8px; font-size: 11px; }
+#skipBtn { font-size: 12px; }
+#imClose { padding: 0 8px; font-size: 16px; line-height: 22px; background: #2a3430; }
+
+.im-actions button:hover:not(:disabled), #skipBtn:hover:not(:disabled), #imClose:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #0b1210;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 6px 0 #09100e;
+}
+.im-actions button:active:not(:disabled), #skipBtn:active:not(:disabled), #imClose:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25), 0 1px 0 #09100e;
+}
+.im-actions button:disabled, #skipBtn:disabled {
+  background: #26302c;
+  color: rgba(255, 255, 255, 0.4);
+  opacity: 1;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.06), 0 4px 0 #09100e;
+}
+
+#imRepair { background: #207a6f; }
+#imRepair:hover:not(:disabled) { background: #2a9d8f; }
+#imSell { background: #b45309; }
+#imSell:hover:not(:disabled) { background: #d97706; }
+#skipBtn { background: #245a94; }
+#skipBtn:hover:not(:disabled) { background: #2b6cb0; }
+#imClose:hover:not(:disabled) { background: #3a4640; }
+
+/* PAUSE MENU */
+#pauseMenu {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 12, 10, 0.72);
+}
+#pauseMenu[hidden] { display: none; }
+.pm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(300px, 88vw);
+  padding: 18px 20px 14px;
+  background: #192622;
+  color: var(--hud-ink);
+  border: 3px solid #0b1210;
+  border-top: 5px solid #38bdf8;
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.08), 0 8px 0 rgba(0, 0, 0, 0.4), 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.pm-card h2 {
+  margin: 0 0 4px;
+  text-align: center;
+  font-family: "Pixelify Sans", "Chakra Petch", sans-serif;
+  font-size: 26px;
+  letter-spacing: 2px;
+  color: #5eead4;
+  text-shadow: 0 3px 0 #0f766e;
+}
+.pm-card button {
+  padding: 11px 10px;
+  font-family: "Silkscreen", "Courier New", monospace;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  border: 2px solid #0b1210;
+  border-radius: 0;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.24), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 4px 0 #09100e;
+  transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.12s ease;
+}
+.pm-card button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #0b1210;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 6px 0 #09100e;
+}
+.pm-card button:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25), 0 1px 0 #09100e; }
+#resumeBtn { background: #207a6f; }
+#resumeBtn:hover:not(:disabled) { background: #2a9d8f; }
+#restartBtn { background: #245a94; }
+#restartBtn:hover:not(:disabled) { background: #2b6cb0; }
+#mainMenuBtn { background: #b45309; }
+#mainMenuBtn:hover:not(:disabled) { background: #d97706; }
+.pm-hint { margin: 2px 0 0; text-align: center; font-size: 11.5px; opacity: 0.6; }
+
+/* ===== PIXEL THEME FOR THE GAME UI (matches the home screen cards) ===== */
+.hud-panel, #towerInfo, #dirs, .end-card, #legend {
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  color: var(--hud-ink);
+  background-color: #192622;
+  background-image:
+    linear-gradient(#344b43, #344b43), linear-gradient(#344b43, #344b43),
+    linear-gradient(#344b43, #344b43), linear-gradient(#344b43, #344b43);
+  background-size: 3px 3px;
+  background-position: left 4px top 4px, right 4px top 4px, left 4px bottom 4px, right 4px bottom 4px;
+  background-repeat: no-repeat;
+  border: 3px solid #0b1210;
+  border-top: 4px solid #2a9d8f;
+  border-radius: 0;
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.08), inset 0 -4px 0 rgba(0, 0, 0, 0.42), 0 5px 0 #080d0c;
+}
+#towerInfo { border-top-color: #38bdf8; }
+.end-card { border-top-color: #fbbf24; }
+.end-card h2 { font-family: "Pixelify Sans", "Chakra Petch", sans-serif; letter-spacing: 2px; color: #5eead4; text-shadow: 0 3px 0 #0f766e; }
+
+/* top bar buttons */
+.hud-icon-btn, #mapControls button, #dirs button, #endScreen button {
+  font-family: "Silkscreen", "Courier New", monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: #2a3430;
+  border: 2px solid #0b1210;
+  border-radius: 0;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 3px 0 #09100e;
+  transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.12s ease;
+}
+.hud-icon-btn:hover, #mapControls button:hover, #dirs button:hover, #endScreen button:hover {
+  background: #245a94;
+  border-color: #0b1210;
+  transform: translateY(-2px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 5px 0 #09100e;
+}
+.hud-icon-btn:active, #mapControls button:active, #dirs button:active, #endScreen button:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25), 0 1px 0 #09100e;
+}
+#dirs button.selected { background: #d97706; color: #fff; border-color: #0b1210; }
+#endScreen button.primary { background: #207a6f; }
+#endScreen button.primary:hover { background: #2a9d8f; }
+#mapControls { gap: 6px; padding: 6px; }
+
+/* HUD text */
+#hud { gap: 12px; }
+#hud .hud-label, #waveText { font-family: "Silkscreen", "Courier New", monospace; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+#waveText { color: #fde68a; }
+#goldBox { font-family: "Pixelify Sans", "Chakra Petch", sans-serif; border-top-color: #fbbf24; }
+.hud-sep { width: 2px; height: 16px; background: #0b1210; box-shadow: 1px 0 0 rgba(255, 255, 255, 0.1); }
+
+/* health bars, in blocky segments */
+.bar { height: 11px; border-radius: 0; background: #0b1210; border: 2px solid #0b1210; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.bar i { background: repeating-linear-gradient(90deg, #2dd4bf 0 6px, #14b8a6 6px 8px); }
+
+/* shop dock cards */
+#shop { gap: 8px; }
+.tower-btn {
+  color: var(--hud-ink);
+  background-color: #182623;
+  border: 3px solid #0b1210;
+  border-top: 4px solid #2a9d8f;
+  border-radius: 0;
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.08), inset 0 -4px 0 rgba(0, 0, 0, 0.42), 0 4px 0 #080d0c;
+}
+.tower-btn:hover:not(:disabled) { background-color: #1e312c; border-color: #0b1210; border-top-color: #5eead4; }
+.tower-btn.selected { outline: none; background-color: #2c2519; border-color: #0b1210; border-top-color: #fbbf24; }
+.tower-btn.poor { opacity: 0.5; }
+.t-text b { font-family: "Chakra Petch", system-ui, sans-serif; font-weight: 700; }
+.tower-btn em { font-family: "Silkscreen", "Courier New", monospace; font-size: 9.5px; color: #5eead4; }
+.info-dot { border-radius: 0; border: 2px solid #0b1210; font-family: "Silkscreen", monospace; line-height: 13px; width: 17px; height: 17px; }
+
+/* floating banner and hover tooltip */
+#banner {
+  border-radius: 0;
+  background: #16222c;
+  border: 3px solid #0b1210;
+  border-top: 4px solid #38bdf8;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.4), 0 4px 0 #080d0c;
+}
+#tileTooltip {
+  border-radius: 0 !important;
+  background: #192622 !important;
+  border: 3px solid #0b1210 !important;
+  border-top: 4px solid #38bdf8 !important;
+  font-family: "Chakra Petch", system-ui, sans-serif !important;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.4), 0 5px 0 #080d0c !important;
+}
+
+/* ===== no movement on hover (fixes the edge flicker) ===== */
+.im-actions button:hover:not(:disabled),
+#skipBtn:hover:not(:disabled),
+#imClose:hover:not(:disabled),
+.pm-card button:hover:not(:disabled) {
+  transform: none;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 4px 0 #09100e;
+}
+.hud-icon-btn:hover,
+#mapControls button:hover,
+#dirs button:hover,
+#endScreen button:hover {
+  transform: none;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 3px 0 #09100e;
+}
+
+/* ===== bigger top HUD ===== */
+#hud { font-size: 16px; gap: 14px; padding: 10px 16px; }
+#hud .hud-label, #waveText { font-size: 13px; }
+#hud .hud-dim { font-size: 14px; }
+.hud-wildlife { gap: 8px; }
+.hud-top .bar { width: 100px; height: 14px; }
+.w-icon { width: 18px; height: 12px; }
+.hud-sep { height: 20px; }
+.hud-icon-btn { font-size: 12px; padding: 9px 13px; }
+
+/* HUD: wildlife on top, day + difficulty below */
+#hud { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 8px; }
+.hud-row2 { display: flex; align-items: center; gap: 12px; }
+.hud-top { align-items: flex-start; }
+
+/* ===== highlights: teal (hover) and amber (selected) instead of blue ===== */
+.hud-icon-btn:hover, #mapControls button:hover, #dirs button:hover, #endScreen button:hover {
+  background: #207a6f;
+  border-color: #0b1210;
+}
+#mapControls button:hover { background: #207a6f; border-color: #0b1210; }
+.info-dot { background: #fbbf24; color: #0b1210; }
+.info-dot:hover { background: #fde68a; }
+.tower-btn:focus-visible, .hud-icon-btn:focus-visible, #mapControls button:focus-visible,
+.im-actions button:focus-visible, .pm-card button:focus-visible, #skipBtn:focus-visible {
+  outline: 3px solid #fef08a;
+  outline-offset: 2px;
+}
+
+/* top-edge accents */
+#towerInfo, .im-card, .pm-card { border-top-color: #2a9d8f; }
+#banner { background: #192622; border-top-color: #2a9d8f; }
+#tileTooltip { border-top-color: #2a9d8f !important; }
+
+/* ===== tooltips and info cards ===== */
+#tileTooltip, #towerInfo { font-size: 12px; line-height: 1.45; }
+#tileTooltip { padding: 10px 12px !important; max-width: 260px !important; }
+#towerInfo h4, .im-title h3, #tileTooltip div[style*="#93c5fd"] {
+  font-family: "Pixelify Sans", "Chakra Petch", sans-serif !important;
+  font-size: 15px;
+  letter-spacing: 0.5px;
+  color: #5eead4 !important;
+}
+#tileTooltip div[style*="font-weight:700"] { font-family: "Pixelify Sans", "Chakra Petch", sans-serif !important; letter-spacing: 0.3px; }
+#tileTooltip div[style*="#60a5fa"] { color: #fbbf24 !important; }
+#tileTooltip div[style*="border-bottom"] { border-bottom: 2px solid #0b1210 !important; }
+#towerInfo p { color: var(--hud-muted); opacity: 1; }
+#towerInfo div, #imRows div { border-top: 2px solid #0b1210; }
+#towerInfo div b, #imRows div b { font-family: "Silkscreen", "Courier New", monospace; font-size: 10.5px; font-weight: 400; color: #fde68a; }
+#towerInfo div span, #imRows div span { color: var(--hud-muted); }
+
+/* themed hover hint */
+#uiTip {
+  position: fixed;
+  z-index: 10000;
+  max-width: 240px;
+  padding: 8px 11px;
+  pointer-events: none;
+  font: 600 12px/1.4 "Chakra Petch", system-ui, sans-serif;
+  color: var(--hud-ink);
+  background: #192622;
+  border: 3px solid #0b1210;
+  border-top: 4px solid #2a9d8f;
+  border-radius: 0;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.4), 0 5px 0 #080d0c;
+}
+#uiTip[hidden] { display: none; }
