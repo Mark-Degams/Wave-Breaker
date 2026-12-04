@@ -9,14 +9,20 @@ Open `index.html`. No install, no server.
 
 ## Rules (v3)
 - **Map:** 45x45. The whole border is the goal: every poacher that reaches an edge tile costs wildlife (1 life; porters 2, the kingpin 3). The AI chooses the exit side.
-- **Incursions:** 10, each from a hidden 4x4 drop-off zone 10 or more tiles from every edge. The AI knows the next zone and the whole weather forecast; you see the current ones. The route stays hidden.
+- **Days:** 10, each from a hidden 4x4 drop-off zone 10 or more tiles from every edge. The AI knows the next zone and the whole weather forecast; you see the current ones. The route stays hidden.
 - **Meters:** every poacher has its own thirst (14) and hunger (16). Entering a tile costs that tile's drain (desert 2x water, snow 2x rations); standing blocked at a fence or sabotaging costs per tick. Waterholes and caches refill. A meter at 0 ends that poacher.
-- **Terrain:** mountains and rivers (bridges only) block movement. Forest halves tower damage, mud doubles it. You cannot build on bridges (fence lines excepted), water, caches, near the spawn zone, or within 3 tiles of a waterhole or cache.
-- **Poachers:** poacher (baseline), scout (twice as fast, fragile, half drain per tile), porter (half speed, armored, 2 lives), saboteur (stops within 2 tiles of a patrol and wears it down), kingpin (incursions 5 and 10, armored, 3 lives).
-- **Squads:** from incursion 3 the wave splits into 2 squads (3 from incursion 6, Hard only). Each squad takes its own route: the AI plans the second with A* penalizing the first route's tiles, within 130% of the cheapest cost.
+- **Terrain:** mountains and rivers (bridges only) block movement. Forest halves tower damage, mud doubles it. You cannot build on bridges (fence lines excepted), water, caches, near the spawn zone, or on the 3x3 around a waterhole or cache.
+- **Poachers:** poacher (baseline), scout (twice as fast, fragile, half drain per tile), porter (half speed, armored, 2 lives), saboteur (stops within 2 tiles of a patrol and wears it down), kingpin (days 5 and 10, armored, 3 lives).
+- **Squads:** from day 3 the wave splits into 2 squads (3 from day 6, Hard only). Each squad takes its own route: the AI plans the second with A* penalizing the first route's tiles, within 130% of the cheapest cost.
 - **Weather:** heat wave (water 1.5x), cold snap (rations 1.5x), fog (tower reach -30%), storm (poachers slower, your strongest tower offline), drought (a waterhole dries up).
 - **Patrols:** all have hit points. Damage persists between incursions; Repair costs funding, destroyed patrols are gone. Prices rise 8% per patrol of the same type; Sell refunds half.
-- **Funding:** start amount, +income per incursion, +$1 per apprehension (not on Hard). Nothing is on a timer.
+- **Funding:** start amount, +income per incursion, +$1 per apprehension (not on Hard). 
+
+## Real time and timers
+- Poachers walk continuously at their own speed (baseline 1.25 tiles/s). Towers fire on cooldowns and shots are projectiles with travel time. The speed button cycles 1x, 2x, 4x.
+- **Day 1:** 60 s to build. The AI plans against the empty map and locks its route at once.
+- **Day 2 onward:** the 30 s build countdown starts when the last poacher is gone, with the next route already locked. Press Start to begin early. You can keep building while a day runs; selling is disabled then.
+- `js/realtime.js` is the real-time sim. `js/battle.js` is now only the AI's tick-based planner model, so its predictions are estimates.
 
 ## Difficulty
 | Level | Depth | Wildlife | Start | Income | Squads | Armor | Saboteurs |
@@ -38,7 +44,8 @@ Drag to pan, pinch or Ctrl + scroll to zoom, WASD or arrows to move the camera, 
 | `js/config.js` | tower, trait, weather and difficulty tables, AI presets, shared state |
 | `js/map.js` | helpers, tower footprints, weather context, map generator, spawn rolls |
 | `js/astar.js` | heap, Dijkstra/A*, meter-aware chained planning, candidate routes, squad routes |
-| `js/battle.js` | the tick-by-tick wave simulation |
+| `js/battle.js` | tick-based wave model the AI plans with |
+| `js/realtime.js` | real-time wave sim: movement, cooldowns, projectiles |
 | `js/minimax.js` | minimax with alpha-beta over squad plans, opponent model |
 | `js/engine.js` | game rules without the DOM: build, sell, repair, plan, finish a wave |
 | `js/bots.js` | scripted players (spammer, balanced, wall-heavy, sniper-focused) |
@@ -53,4 +60,4 @@ Drag to pan, pinch or Ctrl + scroll to zoom, WASD or arrows to move the camera, 
 - **PSO:** tunes 10 AI parameters (danger weights, overlap penalty, heat weight, blend, saboteur target priorities, split timing). Fitness is how close the four scripted bots' win rate gets to the target: 85% Easy, 55% Normal, 25% Hard. Normal's preset came from PSO; Easy and Hard kept the base values, which already met their targets.
 
 ## Tools
-`node tools/test-engine.js`, `test-planner.js`, `test-ui.js` check the simulation, planner and UI path. `node tools/validate.js <1|2|3> <games per bot>` measures bot win rates. `node tools/calib.js <depth> <seconds>` runs a resumable PSO chunk.
+`node tools/test-realtime.js [depth] [seed]` plays 10 days headless with the real-time sim, `node tools/test-ui-rt.js` runs the page scripts against a stub DOM. `node tools/test-engine.js`, `test-planner.js`, `test-ui.js` check the simulation, planner and UI path. `node tools/validate.js <1|2|3> <games per bot>` measures bot win rates. `node tools/calib.js <depth> <seconds>` runs a resumable PSO chunk.

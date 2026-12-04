@@ -33,6 +33,7 @@ document.getElementById("game").innerHTML = `
       </div>
 
       <div class="hud-actions">
+        <button id="speedBtn" class="hud-icon-btn" title="Day speed">1&times;</button>
         <button id="legendToggle" class="hud-icon-btn" title="Toggle terrain legend">Map Key</button>
         <button id="fullscreenBtn" class="hud-icon-btn" title="Toggle browser fullscreen">&#x26F6;</button>
         <button id="menuBtn" class="hud-icon-btn">Menu</button>

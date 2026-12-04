@@ -1,10 +1,12 @@
 "use strict";
 
+let lastFrame = 0, simSpeed = 1;
+const SPEEDS = [1, 2, 4];
+
 function showHome() {
-  clearTimeout(state.timer);
-  document.querySelector(".wrap").classList.remove("big");
   state.phase = "home";
-  state.anim = null;
+  state.rt = null;
+  document.querySelector(".wrap").classList.remove("big");
   $("game").hidden = true;
   $("home").hidden = false;
 }
@@ -17,24 +19,13 @@ function startGame(depth) {
   newGame();
 }
 
-function newGame() {
-  clearTimeout(state.timer);
-  newMatch(state.depth);
-  state.message = `You have $${state.gold} in conservation funding: pick a patrol above and click the map to build. ` +
-                  "The green box is where the poachers are dropped off (later incursions start within about 15 x 15 tiles of it). " +
-                  "They must reach any edge road, and need waterholes and supply caches on the way. You cannot build near either. " +
-                  "Press Start when ready; you can keep building after their route locks.";
-  draw();
-}
-
 function weatherNote(wave) {
   const f = state.weather[Math.min(wave, MAX_WAVES - 1)];
   return f.type === "clear" ? "" : ` Weather: ${WEATHER[f.type].name}. ${WEATHER[f.type].note}`;
 }
 
-function startWave() {
-  if (state.phase !== "idle" || state.wave >= MAX_WAVES || state.lives <= 0) return;
-
+/* the AI plans, then locks its hidden route. It never sees what you build afterwards. */
+function lockPlan() {
   const alphaBeta = $("alphaBeta").checked;
   const result = planWave(alphaBeta);
   let comparison = "";
@@ -42,13 +33,20 @@ function startWave() {
     const other = decide(state.towers, state.depth, !alphaBeta, state.wave);
     comparison = ` (${alphaBeta ? "without" : "with"} alpha-beta: ${other.nodes})`;
   }
-
   const squads = state.plan.routes.length;
-  state.phase = "place";
-  state.message = `Wave ${state.wave + 1}: ${waveSummary(state.wave)}` +
-                  (squads > 1 ? `, split into ${squads} squads` : "") + "." + weatherNote(state.wave) +
-                  ` The AI locked ${squads > 1 ? "hidden routes" : "a hidden route"}: ${result.nodes} nodes in ${result.ms.toFixed(0)} ms${comparison}. ` +
-                  "Guess where they will walk and deploy patrols.";
+  return `Day ${state.wave + 1}: ${waveSummary(state.wave)}` + (squads > 1 ? `, split into ${squads} squads` : "") + "." +
+         weatherNote(state.wave) +
+         ` The AI locked ${squads > 1 ? "hidden routes" : "a hidden route"}: ${result.nodes} nodes in ${result.ms.toFixed(0)} ms${comparison}.`;
+}
+
+function newGame() {
+  newMatch(state.depth);
+  // Day 1: the AI plans against the empty map and locks at once, so it cannot read your build
+  const lock = lockPlan();
+  state.countdown = SETUP_SECONDS;
+  state.message = `You have $${state.gold}. Day 1 starts in ${SETUP_SECONDS} s, or press Start. ` +
+                  "The green box is where poachers are dropped off. They must reach any edge and need waterholes and caches on the way. " +
+                  "You cannot build on the 3x3 around either. " + lock;
   draw();
 }
 
@@ -57,63 +55,55 @@ function tileFromEvent(event) {
   return [Math.floor((event.clientX - box.left) / box.width * GRID), Math.floor((event.clientY - box.top) / box.height * GRID)];
 }
 
+const canBuildPhase = () => state.phase === "place" || state.phase === "setup" || state.phase === "run";
+
 function handleCanvasClick(event) {
-  if (state.phase !== "place" && state.phase !== "setup") return;
+  if (!canBuildPhase()) return;
   if (!state.selected || state.selected === "hand") return;
   const [x, y] = tileFromEvent(event);
   if (!inBounds(x, y)) return;
+  if (state.selected === "sell" && state.phase === "run") { state.message = "You cannot sell patrols while the day is running."; draw(); return; }
   const result = state.selected === "sell" ? sellTower(x, y) : buildTower(x, y, state.selected, state.dir);
   if (result.msg) state.message = result.msg;
   draw();
 }
 
-function startFirstWave() {
-  if (state.phase !== "setup") return;
-  state.phase = "idle";
-  clearTimeout(state.timer);
-  startWave();
-}
-
-function runWave() {
+/* ---- the day ---- */
+function runDay() {
+  if (state.phase !== "place" && state.phase !== "setup") return;
   state.phase = "run";
-  const sim = runSim(true);
-  state.anim = { t0: performance.now(), sim, ticks: sim.trace[0].length, done: [] };
-  requestAnimationFrame(step);
+  state.countdown = 0;
+  state.rt = withWeather(state.wave, () => startRealtime(state.plan, state.wave));
+  state.message = `Day ${state.wave + 1} is under way. You can keep building while it runs.`;
+  draw();
 }
 
-function step(now) {
-  const anim = state.anim;
-  if (!anim || state.phase !== "run") return;
-
-  const sim = anim.sim;
-  const pos = (now - anim.t0) / MS_PER_TILE, tick = Math.floor(pos);
-  anim.pos = pos;
-
-  sim.units.forEach((u, i) => {
-    if (!anim.done[i] && sim.exit[i] >= 0 && tick >= sim.exit[i]) {
-      anim.done[i] = true;
-      state.lives -= u.tr.leak;
+function runFrame(dt) {
+  const rt = state.rt;
+  if (!rt) return;
+  let left = dt * simSpeed;
+  withWeather(state.wave, () => {
+    while (left > 1e-6 && !rt.done && state.lives > 0) {
+      const s = Math.min(left, RT.DT);
+      stepRealtime(rt, s);
+      left -= s;
     }
   });
-  draw(pos);
+  draw();
 
   if (state.lives <= 0) {
-    state.anim = null;
+    state.rt = null;
     state.phase = "over";
     state.lastPlan = state.plan;
     state.plan = null;
     state.message = "Too many poachers escaped with trophies.";
     draw();
-    return;
-  }
-  if (tick < anim.ticks + 2) {
-    requestAnimationFrame(step);
-    return;
-  }
+  } else if (rt.done) finishDay(rt);
+}
 
-  const fin = finishWave(sim, false);
-  state.anim = null;
-  state.phase = "idle";
+function finishDay(rt) {
+  const fin = finishWave(realtimeResult(rt), false);
+  state.rt = null;
 
   const broken = fin.lostTowers.filter(t => TOWER_TYPES[t[2]].wall).length;
   const sabotaged = fin.lostTowers.length - broken;
@@ -123,30 +113,57 @@ function step(now) {
   if (broken) note += ` ${broken} fence${broken > 1 ? "s were" : " was"} cut through.`;
   if (sabotaged) note += ` Saboteurs destroyed ${sabotaged} patrol${sabotaged > 1 ? "s" : ""}.`;
   if (totalRepairCost()) note += ` Repairs would cost $${totalRepairCost()}.`;
-  state.message = `Wave ${state.wave}: ${fin.leaked}/${ENEMIES_PER_WAVE} poachers escaped` +
-                  (fin.lost ? ` (${fin.lost} wildlife lost)` : "") + `. +$${fin.earned}.${note}` +
-                  (state.wave >= MAX_WAVES ? "" : " The next wave is coming…");
+  const summary = `Day ${state.wave}: ${fin.leaked}/${ENEMIES_PER_WAVE} poachers escaped` +
+                  (fin.lost ? ` (${fin.lost} wildlife lost)` : "") + `. +$${fin.earned}.${note}`;
+
+  if (state.wave >= MAX_WAVES) {
+    state.phase = "idle";
+    state.message = summary;
+    draw();
+    return;
+  }
+  // the 30 s build window starts now, with the next day's route already locked
+  const lock = lockPlan();
+  state.phase = "place";
+  state.countdown = BUILD_SECONDS;
+  state.message = `${summary} ${lock}`;
   draw();
-  if (state.wave < MAX_WAVES) state.timer = setTimeout(startWave, 1500);
 }
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
+  lastFrame = now;
+  if (state.phase === "run") runFrame(dt);
+  else if (state.phase === "place" || state.phase === "setup") {
+    state.countdown -= dt;
+    if (state.countdown <= 0) runDay();
+    else updateCountdownUI();
+  }
+}
+requestAnimationFrame(t => { lastFrame = t; requestAnimationFrame(loop); });
 
 document.querySelectorAll(".difficulty").forEach(btn => {
   btn.onclick = () => startGame(+btn.dataset.depth);
 });
 canvas.onclick = handleCanvasClick;
-$("skipBtn").onclick = () => { if (state.phase === "setup") startFirstWave(); else if (state.phase === "place") runWave(); };
+$("skipBtn").onclick = runDay;
+$("speedBtn").onclick = () => {
+  simSpeed = SPEEDS[(SPEEDS.indexOf(simSpeed) + 1) % SPEEDS.length];
+  $("speedBtn").textContent = simSpeed + "\u00d7";
+};
 let hoverQueued = false;
 canvas.onmousemove = event => {
   const [x, y] = tileFromEvent(event);
   const next = inBounds(x, y) ? [x, y] : null;
   if (next && state.hover && next[0] === state.hover[0] && next[1] === state.hover[1]) return;
   state.hover = next;
-  if ((state.phase === "place" || state.phase === "setup") && !hoverQueued) {
+  if (state.phase !== "run" && !hoverQueued) {
     hoverQueued = true;
     requestAnimationFrame(() => { hoverQueued = false; draw(); });
   }
 };
-canvas.onmouseleave = () => { state.hover = null; if (state.phase === "place" || state.phase === "setup") draw(); };
+canvas.onmouseleave = () => { state.hover = null; if (state.phase !== "run") draw(); };
 document.onkeydown = event => {
   const def = TOWER_TYPES[state.selected];
   if (event.key.toLowerCase() === "r" && def && def.shape === "forward") { state.dir = (state.dir + 1) % 4; draw(); }

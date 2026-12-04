@@ -9,7 +9,7 @@ function newMatch(depth) {
   Object.assign(state, {
     towers: [], wave: 0, lives: d.lives, maxLives: d.lives, gold: d.gold,
     selected: "post", dir: 0, hover: null, plan: null, lastPlan: null, candidates: [], bought: [],
-    heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), anim: null, phase: "setup"
+    heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), rt: null, countdown: SETUP_SECONDS, phase: "setup"
   });
 }
 
@@ -17,14 +17,14 @@ function buildTower(x, y, type, dir = 0) {
   const def = TOWER_TYPES[type], id = tileId(x, y);
   if (!inBounds(x, y)) return { ok: false, msg: "" };
   if (inNoBuildZone(x, y)) return { ok: false, msg: "You cannot build next to the spawn region." };
-  if (state.protect[id] && !isSolid(state.terrain[id])) return { ok: false, msg: "Too close to a waterhole or supply cache: keep patrols away from the wildlife." };
+  if (state.protect[id] && !isSolid(state.terrain[id])) return { ok: false, msg: "Too close to a waterhole or supply cache: leave the 3x3 around it clear." };
   if (!canBuild(x, y, state.wave, !!def.wall) || state.towers.some(t => t[0] === x && t[1] === y)) return { ok: false, msg: "" };
   if (def.max && ownedCount(state.towers, type) >= def.max) return { ok: false, msg: `You can only have ${def.max} ${def.name}s.` };
   const price = towerPrice(type);
   if (state.gold < price) return { ok: false, msg: `${def.name} costs $${price}, you have $${state.gold}.` };
   state.gold -= price;
   state.towers.push(makeTower(x, y, type, def.shape === "forward" ? dir : 0, price));
-  if (state.phase === "place") state.bought.push(type);
+  if (state.phase === "place" || state.phase === "run") state.bought.push(type);
   return { ok: true, msg: `${def.name} built. Funding left: $${state.gold}.` };
 }
 

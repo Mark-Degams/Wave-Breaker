@@ -139,7 +139,7 @@ function protectMap(waters, foods) {
     const cx = tileX(id), cy = tileY(id);
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
-        if (dx * dx + dy * dy <= r * r && inBounds(cx + dx, cy + dy)) out[tileId(cx + dx, cy + dy)] = 1;
+        if (inBounds(cx + dx, cy + dy)) out[tileId(cx + dx, cy + dy)] = 1;
       }
     }
   }

@@ -862,7 +862,7 @@ document.getElementById("home").innerHTML = `
         Sector 45×45
       </div>
       <div class="status-pill">
-        10 Waves
+        10 Days
       </div>
     </header>
 
@@ -904,10 +904,10 @@ document.getElementById("home").innerHTML = `
                 </span>
               </div>
 
-              <p class="desc">One squad. Sees the current wave only.</p>
+              <p class="desc">One squad. Sees the current day only.</p>
 
               <div class="diff-traits">
-                <span>+30% HP/wave</span>
+                <span>+30% HP/day</span>
                 <span>15 wildlife</span>
               </div>
             </div>
@@ -943,7 +943,7 @@ document.getElementById("home").innerHTML = `
               <p class="desc">Two squads. Counters your next patrol.</p>
 
               <div class="diff-traits">
-                <span>+45% HP/wave</span>
+                <span>+45% HP/day</span>
                 <span>Armor</span>
                 <span>Sabotage</span>
               </div>
@@ -977,10 +977,10 @@ document.getElementById("home").innerHTML = `
                 </span>
               </div>
 
-              <p class="desc">Up to 3 squads. Plans 2 waves ahead.</p>
+              <p class="desc">Up to 3 squads. Plans 2 days ahead.</p>
 
               <div class="diff-traits">
-                <span>+60% HP/wave</span>
+                <span>+60% HP/day</span>
                 <span>Heavy armor</span>
                 <span>Sabotage</span>
               </div>
@@ -1020,7 +1020,7 @@ document.getElementById("home").innerHTML = `
     </main>
 
     <footer class="home-footer">
-      Protect the reserve across 10 waves
+      Protect the reserve across 10 days
     </footer>
 
     <button id="playIntroBtn" class="intro-play-btn" type="button">

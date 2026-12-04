@@ -32,7 +32,7 @@ const SAB_REACH = 2;
 const PRICE_STEP = 0.08;
 const SELL_REFUND = 0.5;
 const REPAIR_RATE = 0.5;
-const PROTECT_RADIUS = 3;
+const PROTECT_RADIUS = 1;              /* 3x3 around each waterhole or cache */
 
 const REGION_SIZE = 4;
 const REGION_BORDER_GAP = 10;
@@ -61,6 +61,8 @@ const SHARED_START = 3;
 const FUTURE_DISCOUNT = 0.5;
 
 const MAX_WAVES = 10;
+const SETUP_SECONDS = 60;             /* Day 1 build time */
+const BUILD_SECONDS = 30;             /* build time after each day, starts when the last poacher is gone */
 const ENEMIES_PER_WAVE = 10;
 const BOSS_WAVES = [4, 9];
 const BOSS_HEALTH = 70;
@@ -115,7 +117,7 @@ const state = {
   phase: "home",
   plan: null, lastPlan: null, candidates: [],
   bought: [],
-  anim: null, message: "", timer: null
+  rt: null, countdown: 0, message: ""
 };
 
 const $ = id => document.getElementById(id);

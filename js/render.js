@@ -101,20 +101,20 @@ function getTileTooltipHTML(tx, ty) {
     );
   }
 
-  // 2. Poachers on this tile (during run phase)
-  if (state.anim && state.plan) {
-    const tick = Math.floor(state.anim.pos || 0), sim = state.anim.sim, here = {};
-    sim.units.forEach((u, i) => {
-      const trace = sim.trace[i], k = trace[Math.min(tick, trace.length - 1)];
-      if (k < 0 || (sim.dead[i] >= 0 && k >= sim.dead[i]) || (sim.exit[i] >= 0 && tick > sim.exit[i])) return;
-      if (planPath(u)[k] === id) here[u.tr.name] = (here[u.tr.name] || 0) + 1;
-    });
-    const names = Object.entries(here).map(([name, n]) => name + (n > 1 ? " ×" + n : ""));
+  // 2. Poachers on this tile (during a day)
+  if (state.rt) {
+    const here = {};
+    for (const r of state.rt.units) {
+      if (r.state !== "walk") continue;
+      const t = rtTile(r);
+      if (t === id) here[r.u.tr.name + " " + Math.max(0, Math.round(r.hp)) + " hp"] = 1;
+    }
+    const names = Object.keys(here);
     if (names.length) {
       sections.push(
         `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
         `<div style="font-weight:700;color:#fca5a5">${names.join(", ")}</div>` +
-        `<div style="color:#cbd5e1">Trying to reach the exit or raid resources. Apprehend them with patrol coverage before they escape.</div>` +
+        `<div style="color:#cbd5e1">Trying to reach the exit or raid resources. Apprehend them before they escape.</div>` +
         `</div>`
       );
     }
@@ -131,7 +131,7 @@ function getTileTooltipHTML(tx, ty) {
       sections.push(
         `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
         `<div style="font-weight:700;color:#5eead4">Poacher Drop-Off Zone</div>` +
-        `<div style="color:#cbd5e1">Poachers enter the reserve from here this wave. No building allowed inside.</div>` +
+        `<div style="color:#cbd5e1">Poachers enter the reserve from here today. No building allowed inside.</div>` +
         `</div>`
       );
     } else if (inMargin) {
@@ -312,7 +312,7 @@ function initCameraControls() {
     // 0 or Escape -> Hand / Inspect mode (no tower selected)
     if (e.key === "0" || e.key === "Escape") {
       state.selected = "hand";
-      draw(state.anim ? state.anim.pos : undefined);
+      draw();
       return;
     }
 
@@ -321,7 +321,7 @@ function initCameraControls() {
     const idx = parseInt(e.key, 10) - 1;
     if (idx >= 0 && idx < towerIds.length) {
       state.selected = towerIds[idx];
-      draw(state.anim ? state.anim.pos : undefined);
+      draw();
       return;
     }
 
@@ -492,7 +492,7 @@ function drawProtectedZones() {
 }
 
 function drawPreview() {
-  if (!state.hover || (state.phase !== "place" && state.phase !== "setup")) return;
+  if (!state.hover || state.phase === "home" || state.phase === "over" || state.phase === "idle") return;
   const [hx, hy] = state.hover;
 
   if (isHandMode() || state.selected === "sell") {
@@ -526,44 +526,78 @@ function drawPreview() {
   ctx.strokeRect(hx * TILE + 0.5, hy * TILE + 0.5, TILE - 1, TILE - 1);
 }
 
-function drawEnemies(pos) {
-  const sim = state.anim.sim, tick = Math.floor(pos), active = [];
+const SHOT_COLOR = { post: "#93c5fd", watch: "#5eead4", cannon: "#fbbf24", sniper: "#22d3ee" };
 
-  sim.units.forEach((u, i) => {
-    const path = planPath(u), trace = sim.trace[i];
-    const k = trace[Math.min(tick, trace.length - 1)];
-    if (k < 0) return;
-
-    // apprehended badge for a tower stop, white flag for a poacher that ran dry
-    if (sim.dead[i] >= 0 && k >= sim.dead[i]) {
-      const tile = path[sim.dead[i]];
-      SPRITES.draw(ctx, sim.cause[i] === "tower" ? "caught" : "aborted", tileX(tile) * TILE, tileY(tile) * TILE, TILE);
-      return;
-    }
-    if (sim.exit[i] >= 0 && tick > sim.exit[i]) return;
-
-    const tile = path[k], px = tileX(tile) * TILE, py = tileY(tile) * TILE;
-    active.push({ x: px + TILE / 2, y: py + TILE / 2, tile, health: u.health });
-    SPRITES.draw(ctx, UNIT_SPRITE[u.trait], px, py, TILE);
-  });
-
-  // surveillance drone cyan tracking laser
-  state.towers.forEach((t, ti) => {
-    if (!TOWER_TYPES[t[2]].single || sim.off === ti) return;
-    let best = null;
-    for (const p of active) {
-      if (inTowerRange(tileX(p.tile), tileY(p.tile), t) && (!best || p.health > best.health)) best = p;
-    }
-    if (!best) return;
-    ctx.strokeStyle = "rgba(6, 182, 212, 0.85)";
+function drawEnemies(rt) {
+  const T = TILE;
+  // badges where poachers were stopped
+  for (const r of rt.units) {
+    if (r.state !== "dead") continue;
+    const tile = r.path[r.deadIdx];
+    SPRITES.draw(ctx, r.cause === "tower" ? "caught" : "aborted", tileX(tile) * T, tileY(tile) * T, T);
+  }
+  // drone lock-on lines
+  for (const t of state.towers) {
+    if (!TOWER_TYPES[t[2]].single || rt.off === t || towerHp(t) <= 0) continue;
+    const cfg = RT_TOWER[t[2]], target = rtPick(rt, t, cfg);
+    if (!target) continue;
+    ctx.strokeStyle = "rgba(6, 182, 212, 0.45)";
     ctx.lineWidth = 1;
-    ctx.setLineDash([2, 2]);
+    ctx.setLineDash([2, 3]);
     ctx.beginPath();
-    ctx.moveTo(t[0] * TILE + TILE / 2, t[1] * TILE + TILE / 2);
-    ctx.lineTo(best.x, best.y);
+    ctx.moveTo((t[0] + 0.5) * T, (t[1] + 0.5) * T);
+    ctx.lineTo(target.x * T, target.y * T);
     ctx.stroke();
     ctx.setLineDash([]);
-  });
+  }
+  // walking poachers, drawn at their smooth position with a health bar
+  for (const r of rt.units) {
+    if (r.state !== "walk") continue;
+    const px = (r.x - 0.5) * T, py = (r.y - 0.5) * T;
+    SPRITES.draw(ctx, UNIT_SPRITE[r.u.trait], px, py, T);
+    if (r.flash > 0) { ctx.fillStyle = "rgba(255, 90, 90, 0.4)"; ctx.fillRect(px + 3, py + 3, T - 6, T - 6); }
+    const frac = Math.max(0, r.hp / r.u.health);
+    ctx.fillStyle = "#1e242b";
+    ctx.fillRect(px + 2, py - 1, T - 4, 2);
+    ctx.fillStyle = frac > 0.5 ? "#2ecc71" : frac > 0.25 ? "#e67e22" : "#e74c3c";
+    ctx.fillRect(px + 2, py - 1, Math.round((T - 4) * frac), 2);
+    if (r.blocked) { ctx.fillStyle = "#fde68a"; ctx.fillRect(px + T - 4, py + 1, 2, 2); }
+  }
+  // projectiles
+  for (const sh of rt.shots) {
+    ctx.strokeStyle = SHOT_COLOR[sh.type] || "#fff";
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.lineWidth = sh.type === "sniper" ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.moveTo(sh.ox * T, sh.oy * T);
+    ctx.lineTo(sh.x * T, sh.y * T);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(sh.x * T, sh.y * T, sh.type === "cannon" ? 2.5 : 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // impact rings and floating damage
+  for (const f of rt.fx) {
+    if (f.k === "ring") {
+      const life = f.age / 0.3;
+      ctx.strokeStyle = `rgba(251, 191, 36, ${1 - life})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(f.x * T, f.y * T, f.r * T * (0.4 + 0.6 * life), 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.globalAlpha = Math.max(0, 1 - f.age / 0.8);
+      ctx.font = "bold 7px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = "#1e242b";
+      ctx.lineWidth = 2;
+      const ty = f.y * T - f.age * 12;
+      ctx.strokeText(f.text, f.x * T, ty);
+      ctx.fillText(f.text, f.x * T, ty);
+      ctx.globalAlpha = 1;
+    }
+  }
 }
 
 /* ===== Patrol Shop & Wildlife HUD ===== */
@@ -587,9 +621,9 @@ function towerStats(id) {
   const def = TOWER_TYPES[id], owned = ownedCount(state.towers, id);
   const rows = [["Cost", "$" + towerPrice(id)], ["Health", def.hp + " hp"]];
   if (def.wall) rows.push(["Effect", "Must be cut through"]);
-  else if (def.single) rows.push(["Damage", def.dmg + " every " + SNIPER_PERIOD + " tiles"], ["Target", "One poacher: the tankiest"], ["Range", def.range + " tiles"]);
-  else if (def.shape === "forward") rows.push(["Damage", def.dmg + " per tile"], ["Reach", def.length + " long × " + (def.half * 2 + 1) + " wide"], ["Aim", "Press R to rotate"]);
-  else rows.push(["Damage", def.dmg + " per tile"], ["Range", def.range + " tiles"]);
+  else if (def.single) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "One poacher: the tankiest"], ["Range", def.range + " tiles"]);
+  else if (def.shape === "forward") rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Reach", def.length + " long × " + (def.half * 2 + 1) + " wide"], ["Aim", "Press R to rotate"]);
+  else rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"]);
   rows.push(def.max ? ["Built", owned + " / " + def.max] : ["Built", String(owned)]);
   return rows;
 }
@@ -735,16 +769,27 @@ function updateWildlifeIcons(lives) {
 
 let lastCenteredWave = -1;
 
+function updateCountdownUI() {
+  const skip = $("skipBtn");
+  if (!skip) return;
+  const building = state.phase === "setup" || state.phase === "place";
+  const label = state.phase === "run" ? "Day " + (state.wave + 1) + " in progress"
+    : building ? "Start Day " + (state.wave + 1) + " now \u00b7 " + Math.max(0, Math.ceil(state.countdown)) + "s"
+    : state.wave >= MAX_WAVES ? "Complete" : "...";
+  setText(skip, label);
+  skip.disabled = !building;
+}
+
 function updateHud(pos) {
   const lives = Math.max(0, state.lives);
   const won = state.phase === "idle" && state.wave >= MAX_WAVES;
   const lost = state.phase === "over";
-  const placing = state.phase === "place" || state.phase === "setup";
+  const placing = state.phase === "place" || state.phase === "setup" || state.phase === "run";
 
   $("healthFill").style.width = (lives / state.maxLives) * 100 + "%";
   setText($("healthText"), lives + "/" + state.maxLives);
   updateWildlifeIcons(lives);
-  setText($("waveText"), "Wave " + Math.min(MAX_WAVES, state.wave + (won || lost ? 0 : 1)) + "/" + MAX_WAVES);
+  setText($("waveText"), "Day " + Math.min(MAX_WAVES, state.wave + (won || lost ? 0 : 1)) + "/" + MAX_WAVES);
   setText($("difficultyText"), DIFFICULTY[state.depth].name + " (d" + state.depth + ")");
   const forecast = state.weather[Math.min(state.wave, MAX_WAVES - 1)];
   setText($("weatherText"), forecast ? WEATHER[forecast.type].name : "");
@@ -754,31 +799,27 @@ function updateHud(pos) {
   updateShop();
   $("shop").style.display = state.phase === "home" ? "none" : "";
 
-  const skip = $("skipBtn");
-  setText(skip, state.phase === "setup" ? "Start Wave 1" : "Run Incursion");
-  skip.disabled = !(state.phase === "setup" || state.phase === "place");
+  updateCountdownUI();
 
   let thirst = 1, hunger = 1;
-  if (state.anim && pos !== undefined) {
-    const sim = state.anim.sim, tick = Math.max(0, Math.floor(pos));
-    sim.units.forEach((u, i) => {
-      const at = Math.min(tick, sim.trace[i].length - 1), k = sim.trace[i][at];
-      if (k < 0 || (sim.dead[i] >= 0 && k >= sim.dead[i]) || (sim.exit[i] >= 0 && tick > sim.exit[i])) return;
-      thirst = Math.min(thirst, sim.th[i][at] / THIRST_MAX);
-      hunger = Math.min(hunger, sim.hu[i][at] / HUNGER_MAX);
-    });
+  if (state.rt) {
+    for (const r of state.rt.units) {
+      if (r.state !== "walk") continue;
+      thirst = Math.min(thirst, Math.max(0, r.th) / THIRST_MAX);
+      hunger = Math.min(hunger, Math.max(0, r.hu) / HUNGER_MAX);
+    }
   }
   $("thirstFill").style.width = thirst * 100 + "%";
   $("hungerFill").style.width = hunger * 100 + "%";
 
   $("banner").style.display = placing ? "block" : "none";
   setText($("banner"), state.selected === "sell"
-    ? "Sell mode: click one of your patrols to refund half its price · Press 0/Esc to Inspect"
+    ? "Sell mode: click one of your patrols to refund half its price (not during a day) · Press 0/Esc to Inspect"
     : isHandMode()
     ? "Inspect Mode: Hover any tile for info · Drag to pan · Press 1-5 to select a patrol"
     : state.phase === "setup"
       ? "Drag map to pan · Pinch or Ctrl + scroll to zoom · Click to deploy patrols · Press 0/Esc to Inspect"
-      : "Deploy patrols ($" + state.gold + " left), then press Run Incursion · Press 0/Esc to Inspect");
+      : "Deploy patrols ($" + state.gold + " left). The day starts when the timer ends · Press 0/Esc to Inspect");
 
   $("endScreen").style.display = won || lost ? "flex" : "none";
   $("endTitle").textContent = won ? "Reserve Protected!" : "Wildlife Population Depleted";
@@ -809,15 +850,15 @@ function drawScene(pos) {
   if (state.plan && (state.phase === "run" || practice)) state.plan.routes.forEach((r, i) => strokePath(r.path, SQUAD_COLORS[i], 2, [4, 2]));
   if (state.lastPlan && !state.plan) state.lastPlan.routes.forEach(r => strokePath(r.path, "rgba(217, 119, 6, 0.3)", 1.5, [2, 2]));
 
-  const sim = state.anim && state.anim.sim;
-  state.towers.forEach((t, i) => drawTower(t, sim && sim.off === i));
+  const rt = state.rt;
+  state.towers.forEach(t => { if (towerHp(t) > 0) drawTower(t, rt && rt.off === t); });
   drawPreview();
 
   if (WEATHER_TINT[WX.type]) {
     ctx.fillStyle = WEATHER_TINT[WX.type];
     ctx.fillRect(0, 0, BASE_PX, BASE_PX);
   }
-  if (state.anim && pos !== undefined) drawEnemies(pos);
+  if (state.rt) drawEnemies(state.rt);
 }
 
 function draw(pos) {
