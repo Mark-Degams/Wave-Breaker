@@ -146,73 +146,122 @@ function protectMap(waters, foods) {
   return out;
 }
 
+/* smooth value noise on a coarse lattice (bigger cell = broader features). Uses Math.random, so seeded matches stay repeatable. */
+function makeNoise(cell) {
+  const n = Math.ceil(GRID / cell) + 3, lat = [];
+  for (let i = 0; i < n * n; i++) lat.push(Math.random());
+  const smooth = v => v * v * (3 - 2 * v);
+  return (x, y) => {
+    const gx = x / cell, gy = y / cell, ix = Math.floor(gx), iy = Math.floor(gy);
+    const fx = smooth(gx - ix), fy = smooth(gy - iy);
+    const a = lat[iy * n + ix], b = lat[iy * n + ix + 1], c = lat[(iy + 1) * n + ix], d = lat[(iy + 1) * n + ix + 1];
+    return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+  };
+}
+const percentile = (values, p) => values.slice().sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))];
+const OPEN_LEFT = 0.12;        // share of the normal land that stays normal (0.10 to 0.20 = 80-90% covered)
+const MOUNTAIN_CUT = 0.93;     // higher = fewer mountains
+
 function generateTerrain() {
   setWeather(null);
   for (let attempt = 0; ; attempt++) {
-    const t = new Array(CELLS).fill(OPEN);
+        const t = new Array(CELLS).fill(OPEN);
 
-    const ridges = Math.round((5 + randInt(3)) * AREA);
-    for (let k = 0; k < ridges; k++) {
-      const length = 8 + randInt(8), horizontal = Math.random() < 0.5;
-      let x = 3 + randInt(GRID - 6), y = 3 + randInt(GRID - 6);
-      for (let i = 0; i < length; i++) {
-        if (inBounds(x, y) && Math.random() > 0.15) t[tileId(x, y)] = MOUNTAIN;
-        if (horizontal) { x++; if (Math.random() < 0.2) y += randInt(3) - 1; }
-        else            { y++; if (Math.random() < 0.2) x += randInt(3) - 1; }
-      }
+    // broad noise fields: elevation (mountains), temperature (snow cold, desert hot), moisture (forest, mud)
+    const field = cell => {
+      const big = makeNoise(cell), fine = makeNoise(Math.max(3, Math.round(cell / 2.5)));
+      return (x, y) => 0.7 * big(x, y) + 0.3 * fine(x, y);
+    };
+    const elevF = field(10), tempF = field(16), wetF = field(12), gapF = makeNoise(4);
+    const elev = new Array(CELLS), temp = new Array(CELLS), wet = new Array(CELLS);
+    for (let id = 0; id < CELLS; id++) {
+      const x = tileX(id), y = tileY(id);
+      elev[id] = elevF(x, y); temp[id] = tempF(x, y); wet[id] = wetF(x, y);
     }
 
+    // mountains: thin ridges. High ground with noisy gaps, then solid interiors are hollowed out
+    const peak = percentile(elev, MOUNTAIN_CUT);
+    for (let id = 0; id < CELLS; id++) {
+      const x = tileX(id), y = tileY(id);
+      if (x < 3 || y < 3 || x > GRID - 4 || y > GRID - 4) continue;
+      if (elev[id] >= peak && gapF(x, y) > 0.4) t[id] = MOUNTAIN;
+    }
+    const inner = [];
+    for (let id = 0; id < CELLS; id++) {
+      if (t[id] !== MOUNTAIN) continue;
+      const x = tileX(id), y = tileY(id);
+      let around = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dy) && inBounds(x + dx, y + dy) && t[tileId(x + dx, y + dy)] === MOUNTAIN) around++;
+      }
+      if (around >= 6 && Math.random() < 0.7) inner.push(id);
+    }
+    for (const id of inner) t[id] = OPEN;
+
+    // meandering rivers; a bend fills both tiles so there is no diagonal gap to slip through
     const rivers = Math.round((1 + randInt(2)) * SCALE);
     for (let k = 0; k < rivers; k++) {
       const horizontal = Math.random() < 0.5;
-      const pos = 4 + randInt(GRID - 8);
-      const bridges = new Set();
-      const count = Math.round((2 + randInt(2)) * SCALE);
-      while (bridges.size < count) bridges.add(3 + randInt(GRID - 6));
+      let pos = 6 + randInt(GRID - 12);
+      const bridges = [], count = Math.round((2 + randInt(2)) * SCALE);
+      for (let tries = 0; tries < 200 && bridges.length < count; tries++) {
+        const b = 3 + randInt(GRID - 6);
+        if (bridges.every(o => Math.abs(o - b) >= 6)) bridges.push(b);
+      }
       for (let i = 0; i < GRID; i++) {
-        const x = horizontal ? i : pos, y = horizontal ? pos : i;
-        t[tileId(x, y)] = bridges.has(i) ? BRIDGE : RIVER;
-      }
-    }
-
-    const mudPatches = Math.round(4 * AREA);
-    for (let k = 0; k < mudPatches; k++) {
-      const cx = randInt(GRID), cy = randInt(GRID);
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const x = cx + dx, y = cy + dy;
-          if (inBounds(x, y) && t[tileId(x, y)] === OPEN) t[tileId(x, y)] = MUD;
+        const prev = pos;
+        if (Math.random() < 0.3) pos = Math.max(4, Math.min(GRID - 5, pos + (Math.random() < 0.5 ? -1 : 1)));
+        for (let p = Math.min(prev, pos); p <= Math.max(prev, pos); p++) {
+          const x = horizontal ? i : p, y = horizontal ? p : i;
+          t[tileId(x, y)] = bridges.includes(i) ? BRIDGE : RIVER;
         }
       }
     }
 
-    const patch = (type, count, minSize, maxSize) => {
-      for (let k = 0; k < count; k++) {
-        const w = minSize + randInt(maxSize - minSize + 1), h = minSize + randInt(maxSize - minSize + 1);
-        const x0 = randInt(GRID - w), y0 = randInt(GRID - h);
-        for (let y = y0; y < y0 + h; y++) {
-          for (let x = x0; x < x0 + w; x++) {
-            const corner = (x === x0 || x === x0 + w - 1) && (y === y0 || y === y0 + h - 1);
-            if (!corner && t[tileId(x, y)] === OPEN) t[tileId(x, y)] = type;
-          }
-        }
-      }
-    };
-    patch(DESERT, Math.round(4 * AREA), 5, 8);
-    patch(SNOW, Math.round(4 * AREA), 5, 8);
-    patch(FOREST, Math.round(3 * AREA), 3, 5);
+    // muddy riverbanks
+    const banks = [];
+    for (let id = 0; id < CELLS; id++) {
+      if (t[id] !== OPEN) continue;
+      const x = tileX(id), y = tileY(id);
+      const wetSide = MOVES.some(([dx, dy]) => inBounds(x + dx, y + dy) && (t[tileId(x + dx, y + dy)] === RIVER || t[tileId(x + dx, y + dy)] === BRIDGE));
+      if (wetSide && Math.random() < 0.5) banks.push(id);
+    }
+    for (const id of banks) t[id] = MUD;
 
     const waters = [], foods = [], spots = [];
     const place = (type, list, [min, max]) => {
       const count = Math.round((min + randInt(max - min + 1)) * AREA);
-      for (let tries = 0; tries < 2000 && list.length < count; tries++) {
-        const x = 3 + randInt(GRID - 6), y = 3 + randInt(GRID - 6), id = tileId(x, y);
-        if (t[id] !== OPEN || spots.some(([sx, sy]) => distSq(x, y, sx, sy) < 25)) continue;
-        t[id] = type; list.push(id); spots.push([x, y]);
+      for (let misses = 0; list.length < count && misses < 60; ) {
+        let best = null, bestD = -1;
+        for (let tries = 0; tries < 30; tries++) {          // best of 30 candidates = the one farthest from the rest
+          const x = 3 + randInt(GRID - 6), y = 3 + randInt(GRID - 6);
+          if (t[tileId(x, y)] !== OPEN) continue;
+          const d = spots.reduce((m, [sx, sy]) => Math.min(m, distSq(x, y, sx, sy)), INF);
+          if (d >= 25 && d > bestD) { best = [x, y]; bestD = d; }
+        }
+        if (!best) { misses++; continue; }
+        const id = tileId(best[0], best[1]);
+        t[id] = type; list.push(id); spots.push(best);
       }
     };
     place(WATER, waters, WATER_COUNT);
     place(FOOD, foods, FOOD_COUNT);
+
+    // biomes cover almost all the normal land that is left: coldest quarter snow, hottest quarter desert,
+    // the middle by moisture (wettest mud, then forest). Only the driest middle stays normal, as small patches.
+    const free = [];
+    for (let id = 0; id < CELLS; id++) if (t[id] === OPEN) free.push(id);
+    const cold = percentile(free.map(id => temp[id]), 0.24), hot = percentile(free.map(id => temp[id]), 0.76);
+    const mid = free.filter(id => temp[id] > cold && temp[id] < hot);
+    const midWet = mid.map(id => wet[id]);
+    const keepBelow = percentile(midWet, Math.min(0.9, OPEN_LEFT * free.length / Math.max(1, mid.length)));
+    const mudFrom = percentile(midWet, 0.88);
+    for (const id of free) {
+      if (temp[id] <= cold) t[id] = SNOW;
+      else if (temp[id] >= hot) t[id] = DESERT;
+      else if (wet[id] >= mudFrom) t[id] = MUD;
+      else if (wet[id] >= keepBelow) t[id] = FOREST;
+    }
 
     Object.assign(state, { terrain: t, waters, foods, spawns: [], weather: [], protect: protectMap(waters, foods) });
     clearRouteCache();
