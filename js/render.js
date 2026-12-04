@@ -91,6 +91,7 @@ function getTileTooltipHTML(tx, ty) {
     const def = TOWER_TYPES[tType];
     const meta = UNIT_META[tType] || { label: def.name, color: def.color, info: def.info };
     let extra = `Paid: $${tower[5] || def.cost} · Health: ${Math.round(towerHp(tower))}/${def.hp}`;
+    if (!isBuilt(tower)) extra += ` · Under construction: ${Math.ceil(tower[6])} s left (sell = full refund)`;
     if (def.shape === "forward") extra += ` · Aim: ${DIR_LABELS[tower[3] || 0]}`;
     sections.push(
       `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
@@ -452,16 +453,66 @@ function drawSpawnRegions() {
   SPRITES.draw(ctx, "truck", nx + 2, ny + 2, TILE);
 }
 
+/* 3 build layers: 1 foundation, 2 scaffold with a ghost of the patrol, 3 nearly done (more beams, stronger ghost) */
+function drawConstruction(t, x, y, f, stage) {
+  const T = TILE;
+  ctx.fillStyle = "rgba(120, 90, 60, 0.55)";
+  ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+  ctx.strokeStyle = "#e7c98f";
+  ctx.lineWidth = 1;
+  if (stage === 0) {
+    ctx.setLineDash([2, 2]);
+    ctx.strokeRect(x + 2.5, y + 2.5, T - 5, T - 5);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#e7c98f";
+    for (const [cx, cy] of [[2, 2], [T - 4, 2], [2, T - 4], [T - 4, T - 4]]) ctx.fillRect(x + cx, y + cy, 2, 2);
+  } else {
+    ctx.strokeRect(x + 2.5, y + 2.5, T - 5, T - 5);
+    ctx.beginPath();
+    ctx.moveTo(x + 2.5, y + T / 2); ctx.lineTo(x + T - 2.5, y + T / 2);
+    if (stage === 2) { ctx.moveTo(x + 2.5, y + 2.5); ctx.lineTo(x + T - 2.5, y + T - 2.5); ctx.moveTo(x + T - 2.5, y + 2.5); ctx.lineTo(x + 2.5, y + T - 2.5); }
+    ctx.stroke();
+  }
+  // progress bar below the tile, wider than the tile, in 3 segments
+  const bx = x - 2, bw = T + 4, by = y + T + 1;
+  ctx.fillStyle = "#06090a";
+  ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+  ctx.fillStyle = "#3a4540";
+  ctx.fillRect(bx, by, bw, 5);
+  ctx.fillStyle = stage === 0 ? "#fbbf24" : stage === 1 ? "#facc15" : "#a3e635";
+  ctx.fillRect(bx, by, Math.round(bw * f), 5);
+  ctx.fillStyle = "#06090a";
+  ctx.fillRect(bx + Math.round(bw / 3), by, 1, 5);
+  ctx.fillRect(bx + Math.round(bw * 2 / 3), by, 1, 5);
+
+  // time chip above the tile: dark plate, big white digits
+  const label = Math.ceil(t[6]) + "s", cw = label.length * 5 + 8, cx = x + T / 2 - cw / 2, cy = y - 11;
+  ctx.fillStyle = "#06090a";
+  ctx.fillRect(cx - 1, cy - 1, cw + 2, 11);
+  ctx.fillStyle = "#1f2a26";
+  ctx.fillRect(cx, cy, cw, 9);
+  ctx.font = "bold 8px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(label, x + T / 2, cy + 5);
+  ctx.textBaseline = "alphabetic";
+}
+
 function drawTower(t, disabled) {
   const type = t[2];
   const def = TOWER_TYPES[type];
   const x = t[0] * TILE, y = t[1] * TILE;
 
+  const building = !isBuilt(t), f = buildFrac(t), stage = f < 1 / 3 ? 0 : f < 2 / 3 ? 1 : 2;
+  if (building) ctx.globalAlpha = stage === 0 ? 0 : stage === 1 ? 0.35 : 0.7;
   if (def.shape === "forward") {
     SPRITES.draw(ctx, "cannon_" + (t[3] || 0), x, y, TILE);
   } else {
     SPRITES.draw(ctx, type, x, y, TILE);
   }
+  ctx.globalAlpha = 1;
+  if (building) { drawConstruction(t, x, y, f, stage); return; }
 
   if (disabled) {
     ctx.fillStyle = "rgba(20, 26, 36, 0.55)";
@@ -538,7 +589,7 @@ function drawEnemies(rt) {
   }
   // drone lock-on lines
   for (const t of state.towers) {
-    if (!TOWER_TYPES[t[2]].single || rt.off === t || towerHp(t) <= 0) continue;
+    if (!TOWER_TYPES[t[2]].single || rt.off === t || towerHp(t) <= 0 || !isBuilt(t)) continue;
     const cfg = RT_TOWER[t[2]], target = rtPick(rt, t, cfg);
     if (!target) continue;
     ctx.strokeStyle = "rgba(6, 182, 212, 0.45)";
@@ -556,12 +607,24 @@ function drawEnemies(rt) {
     const px = (r.x - 0.5) * T, py = (r.y - 0.5) * T;
     SPRITES.draw(ctx, UNIT_SPRITE[r.u.trait], px, py, T);
     if (r.flash > 0) { ctx.fillStyle = "rgba(255, 90, 90, 0.4)"; ctx.fillRect(px + 3, py + 3, T - 6, T - 6); }
-    const frac = Math.max(0, r.hp / r.u.health);
-    ctx.fillStyle = "#1e242b";
-    ctx.fillRect(px + 2, py - 1, T - 4, 2);
-    ctx.fillStyle = frac > 0.5 ? "#2ecc71" : frac > 0.25 ? "#e67e22" : "#e74c3c";
-    ctx.fillRect(px + 2, py - 1, Math.round((T - 4) * frac), 2);
-    if (r.blocked) { ctx.fillStyle = "#fde68a"; ctx.fillRect(px + T - 4, py + 1, 2, 2); }
+    // bars wider than the sprite and outlined: health on top, water (left half) and rations (right half) below
+    const bw = T + 4, bx = px - 2, by = py - 9, frac = Math.max(0, r.hp / r.u.health);
+    const wf = Math.max(0, r.th) / THIRST_MAX, rf = Math.max(0, r.hu) / HUNGER_MAX, half = bw / 2;
+    ctx.fillStyle = "#06090a";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
+    ctx.fillRect(bx - 1, by + 4, bw + 2, 5);
+    ctx.fillStyle = "#3a4540";
+    ctx.fillRect(bx, by, bw, 3);
+    ctx.fillRect(bx, by + 5, bw, 3);
+    ctx.fillStyle = frac > 0.5 ? "#4ade80" : frac > 0.25 ? "#fb923c" : "#f87171";
+    ctx.fillRect(bx, by, Math.round(bw * frac), 3);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(bx, by + 5, Math.round((half - 0.5) * wf), 3);
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(bx + half + 0.5, by + 5, Math.round((half - 0.5) * rf), 3);
+    ctx.fillStyle = "#06090a";
+    ctx.fillRect(bx + half - 0.5, by + 5, 1, 3);
+    if (r.blocked) { ctx.fillStyle = "#fde68a"; ctx.fillRect(px + T - 4, py + 2, 2, 2); }
   }
   // projectiles
   for (const sh of rt.shots) {
@@ -619,7 +682,7 @@ function hideTowerInfo() { infoEl.hidden = true; infoFor = null; }
 
 function towerStats(id) {
   const def = TOWER_TYPES[id], owned = ownedCount(state.towers, id);
-  const rows = [["Cost", "$" + towerPrice(id)], ["Health", def.hp + " hp"]];
+  const rows = [["Cost", "$" + towerPrice(id)], ["Build time", BUILD_TIME[id] + " s"], ["Health", def.hp + " hp"]];
   if (def.wall) rows.push(["Effect", "Must be cut through"]);
   else if (def.single) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "One poacher: the tankiest"], ["Range", def.range + " tiles"]);
   else if (def.shape === "forward") rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Reach", def.length + " long × " + (def.half * 2 + 1) + " wide"], ["Aim", "Press R to rotate"]);
@@ -801,16 +864,6 @@ function updateHud(pos) {
 
   updateCountdownUI();
 
-  let thirst = 1, hunger = 1;
-  if (state.rt) {
-    for (const r of state.rt.units) {
-      if (r.state !== "walk") continue;
-      thirst = Math.min(thirst, Math.max(0, r.th) / THIRST_MAX);
-      hunger = Math.min(hunger, Math.max(0, r.hu) / HUNGER_MAX);
-    }
-  }
-  $("thirstFill").style.width = thirst * 100 + "%";
-  $("hungerFill").style.width = hunger * 100 + "%";
 
   $("banner").style.display = placing ? "block" : "none";
   setText($("banner"), state.selected === "sell"

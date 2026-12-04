@@ -130,12 +130,15 @@ function finishDay(rt) {
   draw();
 }
 
+let buildDraw = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
-  if (state.phase === "run") runFrame(dt);
+  if (state.phase === "run") { advanceBuilds(dt * simSpeed); runFrame(dt); }
   else if (state.phase === "place" || state.phase === "setup") {
+    advanceBuilds(dt);
+    if (state.towers.some(t => t[6] > 0) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }   // keeps the construction animation moving
     state.countdown -= dt;
     if (state.countdown <= 0) runDay();
     else updateCountdownUI();

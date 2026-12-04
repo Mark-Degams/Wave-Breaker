@@ -22,6 +22,8 @@ const TOWER_TYPES = {
   wall:   { name: "Fence line",         cost: 10, dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
             info: "Must be cut through. Can go on bridges." }
 };
+/* seconds a patrol takes to build; it does nothing until finished */
+const BUILD_TIME = { wall: 8, post: 12, watch: 18, cannon: 24, sniper: 30 };
 const WALL_HIT = 0.3;
 const WALL_COST = 8;
 const WALL_STALL = 8;

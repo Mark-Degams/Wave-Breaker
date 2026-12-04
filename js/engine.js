@@ -13,6 +13,13 @@ function newMatch(depth) {
   });
 }
 
+/* t[6] = seconds of construction left (missing = built). Planner towers made by makeTower() count as built. */
+const isBuilt = t => !(t[6] > 0);
+const buildFrac = t => isBuilt(t) ? 1 : 1 - t[6] / BUILD_TIME[t[2]];
+function advanceBuilds(dt) {
+  for (const t of state.towers) if (t[6] > 0) t[6] = Math.max(0, t[6] - dt);
+}
+
 function buildTower(x, y, type, dir = 0) {
   const def = TOWER_TYPES[type], id = tileId(x, y);
   if (!inBounds(x, y)) return { ok: false, msg: "" };
@@ -23,15 +30,17 @@ function buildTower(x, y, type, dir = 0) {
   const price = towerPrice(type);
   if (state.gold < price) return { ok: false, msg: `${def.name} costs $${price}, you have $${state.gold}.` };
   state.gold -= price;
-  state.towers.push(makeTower(x, y, type, def.shape === "forward" ? dir : 0, price));
+  const tower = makeTower(x, y, type, def.shape === "forward" ? dir : 0, price);
+  tower[6] = BUILD_TIME[type];
+  state.towers.push(tower);
   if (state.phase === "place" || state.phase === "run") state.bought.push(type);
-  return { ok: true, msg: `${def.name} built. Funding left: $${state.gold}.` };
+  return { ok: true, msg: `${def.name} started: ${BUILD_TIME[type]} s to build. Funding left: $${state.gold}.` };
 }
 
 function sellTower(x, y) {
   const i = state.towers.findIndex(t => t[0] === x && t[1] === y);
   if (i < 0) return { ok: false, msg: "" };
-  const t = state.towers[i], refund = Math.floor(t[5] * SELL_REFUND);
+  const t = state.towers[i], refund = isBuilt(t) ? Math.floor(t[5] * SELL_REFUND) : t[5];   // cancelling a build refunds everything
   state.towers.splice(i, 1);
   state.gold += refund;
   return { ok: true, msg: `${TOWER_TYPES[t[2]].name} sold for $${refund}.` };

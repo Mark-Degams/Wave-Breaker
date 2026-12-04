@@ -40,13 +40,6 @@ document.getElementById("game").innerHTML = `
       </div>
     </div>
 
-    <!-- TOP-LEFT CARRIED SUPPLIES PILL -->
-    <div id="meters" class="hud-panel">
-      <span>Water <span class="bar"><i id="thirstFill"></i></span></span>
-      <span>Rations <span class="bar"><i id="hungerFill"></i></span></span>
-      <span class="hint">weakest poacher</span>
-    </div>
-
     <!-- FLOATING INSTRUCTION BANNER -->
     <div id="banner"></div>
 
