@@ -711,8 +711,8 @@ function showTowerInfo(id, anchor) {
   infoEl.hidden = false;
   infoFor = id;
   const r = anchor.getBoundingClientRect(), w = infoEl.offsetWidth, h = infoEl.offsetHeight;
-  infoEl.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
-  infoEl.style.top = Math.max(8, r.top - h - 10) + "px";
+  infoEl.style.left = Math.min(window.innerWidth - w - 8, r.right + 14) + "px";
+  infoEl.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2)) + "px";
 }
 
 document.addEventListener("click", e => {
@@ -876,7 +876,7 @@ function buildShop() {
   const handBtn = document.createElement("button");
   handBtn.className = "tower-btn";
   handBtn.dataset.type = "hand";
-  handBtn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas><span class="t-text"><b>[0] Inspect</b><em>Look only</em></span>`;
+  handBtn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas><span class="t-text"><b><span class="key">0</span>Inspect</b><em>Look only</em></span>`;
   handBtn.title = "[0 / Esc] Inspect: look at tiles and pan the map without placing a tower.";
   const handIcon = handBtn.querySelector(".t-icon").getContext("2d");
   handIcon.imageSmoothingEnabled = false;
@@ -890,8 +890,8 @@ function buildShop() {
     btn.className = "tower-btn";
     btn.dataset.type = id;
     btn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas>` +
-                    `<span class="t-text"><b>[${i + 1}] ${meta.label}</b><em>$${def.cost}</em></span>` +
-                    `<span class="info-dot" title="Tower status">!</span>`;
+                    `<span class="t-text"><b><span class="key">${i + 1}</span>${meta.label}</b><em>$${def.cost}</em></span>` +
+                    `<span class="info-dot" title="Tower stats">i</span>`;
     const sprite = SPRITES.cache[SHOP_SPRITE[id]];
     if (sprite) {
       const g = btn.querySelector(".t-icon").getContext("2d");
@@ -968,10 +968,11 @@ function updateCountdownUI() {
   const skip = $("skipBtn");
   if (!skip) return;
   const building = state.phase === "setup" || state.phase === "place";
-  const label = state.phase === "run" ? "Day " + (state.wave + 1) + " in progress"
-    : building ? "Start Day " + (state.wave + 1) + " now \u00b7 " + Math.max(0, Math.ceil(state.countdown)) + "s"
-    : state.wave >= MAX_WAVES ? "Complete" : "...";
-  setText(skip, label);
+  setText($("cdLabel"), state.phase === "run" ? "Day " + (state.wave + 1) + " in progress"
+    : building ? "Day " + (state.wave + 1) + " starts in"
+    : state.wave >= MAX_WAVES ? "Complete" : "...");
+  setText($("cdTime"), building ? Math.max(0, Math.ceil(state.countdown)) + "s" : "");
+  setText(skip, building ? "Start Day " + (state.wave + 1) : "Running");
   skip.disabled = !building;
 }
 
@@ -1085,6 +1086,11 @@ function placeTip(el) {
   const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
   let top = r.bottom + 10;
   if (top + h > window.innerHeight - 8) top = r.top - h - 10;   // no room below: show above
+  if (el.closest("#shopDock")) {                       // shop cards: show the hint to the right
+    uiTip.style.left = Math.min(window.innerWidth - w - 8, r.right + 10) + "px";
+    uiTip.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2)) + "px";
+    return;
+  }
   uiTip.style.left = left + "px";
   uiTip.style.top = Math.max(8, top) + "px";
 }
@@ -1106,3 +1112,16 @@ document.addEventListener("mouseover", e => {
 document.addEventListener("mouseout", e => { if (tipFor && !tipFor.contains(e.relatedTarget)) hideTip(); });
 document.addEventListener("pointerdown", hideTip);
 document.addEventListener("wheel", hideTip, { passive: true });
+
+/* shop deck: toggle, and keep its top edge just under the health card */
+function setShopOpen(on) {
+  $("shopDock").classList.toggle("closed", !on);
+  $("shopCaret").innerHTML = on ? "&#9660;" : "&#9650;";
+  hideTowerInfo();
+  if (!on) { state.selected = "hand"; draw(); }
+}
+$("shopToggle").onclick = () => setShopOpen($("shopDock").classList.contains("closed"));
+
+const syncShopTop = () => { $("shopDock").style.top = ($("hud").getBoundingClientRect().bottom + 10) + "px"; };
+new ResizeObserver(syncShopTop).observe($("hud"));
+window.addEventListener("resize", syncShopTop);

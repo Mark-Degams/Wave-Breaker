@@ -854,3 +854,149 @@ button:disabled { opacity: .45; cursor: default; }
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.4), 0 5px 0 #080d0c;
 }
 #uiTip[hidden] { display: none; }
+
+/* shop slots fill their row, no empty gap */
+.tower-btn { width: auto; flex: 1 1 168px; }
+@media (max-width: 1120px) { .tower-btn { flex-basis: 130px; } }
+@media (max-width: 720px)  { .tower-btn { flex-basis: 92px; } }
+
+/* key badge, e.g. the 1 in "1 Patrol Post" */
+.key {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 7px;
+  padding: 1px 4px;
+  text-align: center;
+  font-family: "Silkscreen", "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  color: #0b1210;
+  background: #fbbf24;
+  border: 2px solid #0b1210;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25), 0 2px 0 #09100e;
+}
+.tower-btn.selected .key { background: #fde68a; }
+.tower-btn.poor .key { background: #a8864a; }
+
+/* tower cost = coin color */
+.tower-btn em { color: #facc15; }
+
+/* info button: sits inside the card instead of hanging off the corner */
+.info-dot {
+  top: 50%;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-family: "Pixelify Sans", "Chakra Petch", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: #5eead4;
+  background: #0b1210;
+  border: 2px solid #2a9d8f;
+  border-radius: 0;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+  cursor: help;
+}
+.info-dot:hover { color: #0b1210; background: #fbbf24; border-color: #fbbf24; }
+.tower-btn:has(.info-dot) .t-text { padding-right: 22px; }
+
+/* ===== SHOP DECK (bottom-left, vertical) ===== */
+#shopDock {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  top: 120px;                       /* kept just under the health card by JS */
+  width: 224px;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+#shopDock > * { pointer-events: auto; }
+#shopDock.closed #shop { display: none; }
+
+#shop {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-height: 0;
+  width: 100%;
+  padding: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #2a9d8f #0b1210;
+}
+#shop::-webkit-scrollbar { width: 8px; }
+#shop::-webkit-scrollbar-track { background: #0b1210; }
+#shop::-webkit-scrollbar-thumb { background: #2a9d8f; border: 2px solid #0b1210; }
+#shop .tower-btn { flex: 0 0 52px; width: 100%; }
+#shop #dirs {                       /* aim buttons float at the bottom center of the screen */
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: auto;
+  white-space: nowrap;
+  z-index: 22;
+}
+
+.shop-bar { display: flex; align-items: stretch; gap: 8px; flex: none; }
+#shopToggle {
+  flex: 1;
+  padding: 10px 12px;
+  font-family: "Silkscreen", "Courier New", monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: #207a6f;
+  border: 2px solid #0b1210;
+  border-radius: 0;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.24), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 4px 0 #09100e;
+}
+#shopToggle:hover { background: #2a9d8f; border-color: #0b1210; }
+#shopToggle:active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25), 0 1px 0 #09100e; }
+#shopCaret { margin-left: 4px; font-size: 10px; }
+.shop-bar #goldBox { flex: 1; min-width: 0; padding: 4px 10px; font-size: 18px; }
+
+/* ===== TOP-CENTER DAY BAR ===== */
+#dayBar {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 10px 8px 16px;
+}
+.cd-box { display: flex; flex-direction: column; line-height: 1.1; }
+#cdLabel { font-family: "Silkscreen", "Courier New", monospace; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--hud-muted); }
+#cdTime { min-width: 3ch; font-family: "Pixelify Sans", "Chakra Petch", sans-serif; font-size: 24px; color: #fde68a; }
+#dayBar #skipBtn { flex: none; width: auto; height: auto; padding: 10px 16px; font-size: 12px; }
+#banner { top: 78px; }
+
+/* the bottom dock is gone, so the map controls drop back to the corner */
+#mapControls { bottom: 12px; }
+@media (max-width: 1120px) { #mapControls { bottom: 12px; } }
+#mapStage { padding-left: 250px; }
+
+/* instruction banner: bottom center (clear of the shop deck on the left and map controls on the right) */
+#banner { top: auto; bottom: 12px; }
+
+/* aim net: top center, under the day bar */
+#shop #dirs { top: 78px; bottom: auto; }

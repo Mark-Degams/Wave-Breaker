@@ -63,16 +63,25 @@ document.getElementById("game").innerHTML = `
       <button id="resetViewBtn" title="Fit map to screen">Fit</button>
     </div>
 
-    <!-- BOTTOM-CENTER FLOATING PATROL DOCK + RUN BUTTON -->
-    <div class="hud-bottom">
+    <!-- BOTTOM-LEFT SHOP DECK (opens upward, scrolls when it runs out of space) -->
+    <div id="shopDock">
       <div id="shop" class="hud-panel"></div>
-      <div class="dock-action">
+      <div class="shop-bar">
+        <button id="shopToggle" title="Open or close the shop (B)">Shop <span id="shopCaret">&#9650;</span></button>
         <div id="goldBox" class="hud-panel" title="Gold">
           <canvas id="coinIcon" width="16" height="16"></canvas>
           <b id="goldText"></b>
         </div>
-        <button class="primary" id="skipBtn">Run Incursion</button>
       </div>
+    </div>
+
+    <!-- TOP-CENTER DAY COUNTDOWN + START BUTTON -->
+    <div id="dayBar" class="hud-panel">
+      <div class="cd-box">
+        <span id="cdLabel"></span>
+        <b id="cdTime"></b>
+      </div>
+      <button class="primary" id="skipBtn">Start</button>
     </div>
 
     <!-- LOADING OVERLAY -->

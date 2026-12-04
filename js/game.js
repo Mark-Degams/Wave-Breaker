@@ -93,6 +93,7 @@ function newGame() {
 }
 
 function finishNewGame(lock) {
+  setShopOpen(true);
   state.countdown = SETUP_SECONDS;
   state.message = `You have $${state.gold}. Day 1 starts in ${SETUP_SECONDS} s, or press Start. ` +
                   "The green box is where poachers are dropped off. They must reach any edge and need waterholes and caches on the way. " +
@@ -120,6 +121,9 @@ function handleCanvasClick(event) {
 /* ---- the day ---- */
 function runDay() {
   if (state.phase !== "place" && state.phase !== "setup") return;
+  // skipping the countdown also fast-forwards construction and healing by the time skipped
+  const skipped = Math.max(0, state.countdown);
+  if (skipped > 0) { advanceBuilds(skipped); advanceHeals(skipped); }
   state.phase = "run";
   state.countdown = 0;
   state.rt = withWeather(state.wave, () => startRealtime(state.plan, state.wave));
@@ -243,6 +247,7 @@ document.addEventListener("keydown", e => {
   if (state.phase === "home" || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
   if (e.key === "Escape" && paused) setPaused(false);
   else if (e.key.toLowerCase() === "p") setPaused(!paused);
+  else if (e.key.toLowerCase() === "b" && !paused) setShopOpen($("shopDock").classList.contains("closed"));
 });
 $("endMenuBtn").onclick = showHome;
 $("againBtn").onclick = newGame;
