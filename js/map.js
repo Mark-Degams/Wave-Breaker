@@ -1,6 +1,5 @@
 "use strict";
 
-/* ===== Small helpers ===== */
 const tileId = (x, y) => y * GRID + x;
 const tileX = id => id % GRID;
 const tileY = id => Math.floor(id / GRID);
@@ -8,63 +7,58 @@ const inBounds = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID;
 const randInt = n => Math.floor(Math.random() * n);
 const distSq = (x1, y1, x2, y2) => (x1 - x2) ** 2 + (y1 - y2) ** 2;
 
-/* ===== Tower shapes =====
-   A tower is [x, y, type, dir]. FOOT[type][dir] lists the tiles it covers, relative to the tower. */
-const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];         // up, right, down, left
-const FOOT = {};
-for (const [id, def] of Object.entries(TOWER_TYPES)) {
-  FOOT[id] = [];
-  for (let dir = 0; dir < 4; dir++) {
-    const list = [];
-    if (def.shape === "wall") {
-      // walls cover nothing
-    } else if (def.shape === "circle") {
-      for (let dy = -def.range; dy <= def.range; dy++) {
-        for (let dx = -def.range; dx <= def.range; dx++) if (dx * dx + dy * dy <= def.range ** 2) list.push([dx, dy]);
+/* A tower is [x, y, type, dir, hp, paid]. FOOT[type][dir] lists the tiles it covers, relative to the tower. */
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+function buildFoot(scale) {
+  const table = {};
+  for (const [id, def] of Object.entries(TOWER_TYPES)) {
+    table[id] = [];
+    for (let dir = 0; dir < 4; dir++) {
+      const list = [];
+      if (def.shape === "circle") {
+        const r = def.range * scale;
+        const reach = Math.ceil(r);
+        for (let dy = -reach; dy <= reach; dy++) {
+          for (let dx = -reach; dx <= reach; dx++) if (dx * dx + dy * dy <= r * r + 1e-9) list.push([dx, dy]);
+        }
+      } else if (def.shape === "forward") {
+        const [fx, fy] = DIRS[dir], px = -fy, py = fx;
+        for (let f = 1; f <= Math.floor(def.length * scale + 1e-9); f++) {
+          for (let s = -def.half; s <= def.half; s++) list.push([fx * f + px * s, fy * f + py * s]);
+        }
       }
-    } else {
-      const [fx, fy] = DIRS[dir], px = -fy, py = fx;      // forward and sideways unit vectors
-      for (let f = 1; f <= def.length; f++) {
-        for (let s = -def.half; s <= def.half; s++) list.push([fx * f + px * s, fy * f + py * s]);
-      }
+      table[id].push({ list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) });
     }
-    FOOT[id].push({ list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) });
   }
+  return table;
 }
-const inTowerRange = (x, y, t) => FOOT[t[2]][t[3] || 0].set.has((x - t[0]) * 64 + (y - t[1]));
+const FOOT = buildFoot(1);
+const FOG_FOOT = buildFoot(WEATHER.fog.range);
+let FT = FOOT;
+const inTowerRange = (x, y, t) => FT[t[2]][t[3] || 0].set.has((x - t[0]) * 64 + (y - t[1]));
 
-/* spawn of a given wave (clamped, so lookahead past the last wave is safe) */
 const spawnInfo = wave => state.spawns[Math.min(wave, MAX_WAVES - 1)];
 const spawnTile = wave => spawnInfo(wave).tile;
 
-/* no building inside (or just around) the spawn region of the wave being played */
 function inNoBuildZone(x, y, wave = state.wave) {
   const [rx, ry] = spawnInfo(wave).region;
   const m = ZONE_MARGIN, s = REGION_SIZE - 1;
   return x >= rx - m && x <= rx + s + m && y >= ry - m && y <= ry + s + m;
 }
 
-/* mountains and rivers cannot be walked on; a bridge is a gap in a river */
 const isSolid = type => type === MOUNTAIN || type === RIVER;
 
-/* walls may also be built on bridges (to block a crossing); nothing is built on water or food */
 function canBuild(x, y, wave = state.wave, forWall = false) {
-  const type = state.terrain[tileId(x, y)];
-  return !isSolid(type) && (forWall || type !== BRIDGE) && type !== WATER && type !== FOOD && !inNoBuildZone(x, y, wave);
+  const id = tileId(x, y), type = state.terrain[id];
+  return !isSolid(type) && (forWall || type !== BRIDGE) && type !== WATER && type !== FOOD &&
+         !state.protect[id] && !inNoBuildZone(x, y, wave);
 }
 
-/* health of enemy number `index` (0-9) in a given wave */
-function enemyHealth(index, wave) {
-  const growth = DIFFICULTY[state.depth].growth;
-  return Math.round((index + 1) * 3 * (1 + growth * wave));
-}
-
-/* ===== Danger map: how scary each tile is (sum of the threat of every tower covering it) ===== */
 function dangerMap(towers) {
   const danger = new Array(CELLS).fill(0);
   for (const t of towers) {
     const threat = TOWER_TYPES[t[2]].threat;
-    for (const [dx, dy] of FOOT[t[2]][t[3] || 0].list) {
+    for (const [dx, dy] of FT[t[2]][t[3] || 0].list) {
       const x = t[0] + dx, y = t[1] + dy;
       if (inBounds(x, y)) danger[tileId(x, y)] += threat;
     }
@@ -72,9 +66,48 @@ function dangerMap(towers) {
   return danger;
 }
 
-/* ===== Spawn regions =====
-   The first region is random, in a ring 10-14 tiles from the nearest edge (no region ever comes closer than
-   REGION_BORDER_GAP tiles to any edge). Every later region is anywhere within +-SPAWN_RANGE of the first. */
+const WX = { type: "clear", dry: -1, thirst: 1, hunger: 1, speed: 1, key: "clear:-1" };
+let wxCurrent = null, wxSavedWaters = null;
+
+function setWeather(forecast) {
+  if (wxCurrent && wxCurrent.dry >= 0) {
+    state.terrain[wxCurrent.dry] = WATER;
+    state.waters = wxSavedWaters;
+  }
+  wxCurrent = forecast;
+  const f = forecast || { type: "clear", dry: -1 }, info = WEATHER[f.type];
+  Object.assign(WX, { type: f.type, dry: f.dry, thirst: info.thirst || 1, hunger: info.hunger || 1, speed: info.speed || 1, key: f.type + ":" + f.dry });
+  FT = info.range ? FOG_FOOT : FOOT;
+  if (f.dry >= 0) {
+    wxSavedWaters = state.waters;
+    state.waters = state.waters.filter(w => w !== f.dry);
+    state.terrain[f.dry] = OPEN;
+  }
+}
+
+function withWeather(wave, fn) {
+  const prev = wxCurrent;
+  setWeather(state.weather[Math.min(wave, MAX_WAVES - 1)] || null);
+  try { return fn(); } finally { setWeather(prev); }
+}
+
+function rollWeather() {
+  const list = [{ type: "clear", dry: -1 }];
+  for (let w = 1; w < MAX_WAVES; w++) {
+    let type = WEATHER_POOL[randInt(WEATHER_POOL.length)], dry = -1;
+    const src = tileId(...state.spawns[w].tile);
+    if (type === "heat" && !hasSurvivableRoute(src, 1.5, 1)) type = "clear";
+    if (type === "cold" && !hasSurvivableRoute(src, 1, 1.5)) type = "clear";
+    if (type === "drought") {
+      const order = state.waters.slice().sort(() => Math.random() - 0.5);
+      dry = order.find(id => hasSurvivableRoute(src, 1, 1, id));
+      if (dry === undefined) { type = "clear"; dry = -1; }
+    }
+    list.push({ type, dry });
+  }
+  return list;
+}
+
 function regionOk(rx, ry, anchor, prev) {
   const lo = REGION_BORDER_GAP, hi = GRID - REGION_SIZE - REGION_BORDER_GAP;
   if (rx < lo || rx > hi || ry < lo || ry > hi) return false;
@@ -100,16 +133,24 @@ function rollRegion(anchor, prev) {
   }
 }
 
-/* ===== Random map =====
-   mountain ridges (8-15 tiles, with gaps), rivers with bridges, mud, desert, snow, forest,
-   water, food, 10 pre-rolled spawns.
-   Retries until every spawn can reach every resource and many border tiles,
-   and until a route with no death from thirst or hunger exists.                  */
+function protectMap(waters, foods) {
+  const out = new Array(CELLS).fill(0), r = PROTECT_RADIUS;
+  for (const id of [...waters, ...foods]) {
+    const cx = tileX(id), cy = tileY(id);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy <= r * r && inBounds(cx + dx, cy + dy)) out[tileId(cx + dx, cy + dy)] = 1;
+      }
+    }
+  }
+  return out;
+}
+
 function generateTerrain() {
+  setWeather(null);
   for (let attempt = 0; ; attempt++) {
     const t = new Array(CELLS).fill(OPEN);
 
-    // 5-7 mountain ridges; each tile has a 15% chance to be left open (a gap)
     const ridges = Math.round((5 + randInt(3)) * AREA);
     for (let k = 0; k < ridges; k++) {
       const length = 8 + randInt(8), horizontal = Math.random() < 0.5;
@@ -121,7 +162,6 @@ function generateTerrain() {
       }
     }
 
-    // rivers: full lines across the map, crossable only at a few bridges
     const rivers = Math.round((1 + randInt(2)) * SCALE);
     for (let k = 0; k < rivers; k++) {
       const horizontal = Math.random() < 0.5;
@@ -135,7 +175,6 @@ function generateTerrain() {
       }
     }
 
-    // 4 mud patches (3 x 3)
     const mudPatches = Math.round(4 * AREA);
     for (let k = 0; k < mudPatches; k++) {
       const cx = randInt(GRID), cy = randInt(GRID);
@@ -147,7 +186,6 @@ function generateTerrain() {
       }
     }
 
-    // terrain patches on open tiles: desert (2x thirst), snow (2x hunger), forest (towers deal half damage)
     const patch = (type, count, minSize, maxSize) => {
       for (let k = 0; k < count; k++) {
         const w = minSize + randInt(maxSize - minSize + 1), h = minSize + randInt(maxSize - minSize + 1);
@@ -164,7 +202,6 @@ function generateTerrain() {
     patch(SNOW, Math.round(4 * AREA), 5, 8);
     patch(FOREST, Math.round(3 * AREA), 3, 5);
 
-    // water and food: on open tiles, at least 5 tiles apart, away from the border
     const waters = [], foods = [], spots = [];
     const place = (type, list, [min, max]) => {
       const count = Math.round((min + randInt(max - min + 1)) * AREA);
@@ -177,9 +214,7 @@ function generateTerrain() {
     place(WATER, waters, WATER_COUNT);
     place(FOOD, foods, FOOD_COUNT);
 
-    // roll all spawn regions now (4 x 4, ring-shaped, all within 15 x 15 of the first); a region whose spawn tile is stuck or cannot
-    // survive is simply rolled again, so one bad spot never throws away the whole map
-    Object.assign(state, { terrain: t, waters, foods, spawns: [] });
+    Object.assign(state, { terrain: t, waters, foods, spawns: [], weather: [], protect: protectMap(waters, foods) });
     clearRouteCache();
     const spawns = [];
     for (let w = 0; w < MAX_WAVES; w++) {
@@ -199,15 +234,17 @@ function generateTerrain() {
     }
     state.spawns = spawns;
     clearRouteCache();
-    if (spawns.length === MAX_WAVES && waters.length >= WATER_COUNT[0] && foods.length >= FOOD_COUNT[0]) return;
+    if (spawns.length === MAX_WAVES && waters.length >= WATER_COUNT[0] && foods.length >= FOOD_COUNT[0]) {
+      state.weather = rollWeather();
+      return;
+    }
   }
 }
 
-/* a spawn is good if it reaches every resource and 20+ border tiles, and has a route that survives */
 function spawnIsGood(tile) {
   const src = tileId(...tile);
   const map = dijkstra(src, new Array(CELLS).fill(0), 0);
   if ([...state.waters, ...state.foods].some(id => map.dist[id] >= INF)) return false;
   if (SIDE_TILES.flat().filter(id => map.dist[id] < INF).length < 20) return false;
-  return hasSurvivableRoute(src);
+  return feasibleSides(src).size >= 2;
 }

@@ -1,47 +1,56 @@
 # Wave Breaker
 
-A tower defense game where the enemy AI plans its own route for each wave and expects the player to counter it with a tower. You are the rangers; the AI is the poachers.
+A browser tower defense game in vanilla JS, no libraries. You are the reserve rangers; the AI plans the poachers' routes and adapts to how you defend.
 
 CSC171-CS3 project by Rey Mark Degamo.
 
 ## Run
-Open `index.html` in a browser. No install, no server, no libraries.
+Open `index.html`. No install, no server.
 
-## Rules (v2)
-- 45x45 map (set by `GRID` in `config.js`; terrain and resource amounts scale with it). The **whole border is the goal**: a poacher that reaches any edge tile costs 1 life. The AI chooses the exit side as well as the path.
-- Each wave spawns from one tile inside a random **4x4 spawn region**, 10 to 14 tiles from the nearest edge, so spawns form a ring around a large middle. All 10 regions are rolled at game start, but you only see the current one. The AI knows the next one for its lookahead; you do not. The route stays hidden.
-- **Thirst and hunger** drop by 1 per tile walked (thirst max 14, hunger max 16). Walking over a water tile refills thirst, over a food tile refills hunger. If a meter hits 0 the whole wave dies there. A straight dash to the edge is not possible from most spawns, so the AI must detour through water and food. The AI can chain any number of refills, and it only plans routes that survive.
-- **Terrain** shapes the routes so poachers do not run in a straight line:
-  - **Mountains:** long ridges with a few gaps. Nobody can walk or build on them.
-  - **Rivers:** 1-2 lines across the map, crossable only at 2-3 bridges (you cannot build on bridges).
-  - **Desert:** each tile costs 2 thirst. **Snow:** each tile costs 2 hunger.
-  - **Forest:** your towers deal half damage to poachers inside it. **Mud:** double damage.
-  - You cannot build on mountains, rivers, bridges, water or food, or next to the current spawn region.
-- 3 starting towers, then 1 tower per wave. 15 lives. Survive 10 waves.
+## Rules (v3)
+- **Map:** 45x45. The whole border is the goal: every poacher that reaches an edge tile costs wildlife (1 life; porters 2, the kingpin 3). The AI chooses the exit side.
+- **Incursions:** 10, each from a hidden 4x4 drop-off zone 10 or more tiles from every edge. The AI knows the next zone and the whole weather forecast; you see the current ones. The route stays hidden.
+- **Meters:** every poacher has its own thirst (14) and hunger (16). Entering a tile costs that tile's drain (desert 2x water, snow 2x rations); standing blocked at a fence or sabotaging costs per tick. Waterholes and caches refill. A meter at 0 ends that poacher.
+- **Terrain:** mountains and rivers (bridges only) block movement. Forest halves tower damage, mud doubles it. You cannot build on bridges (fence lines excepted), water, caches, near the spawn zone, or within 3 tiles of a waterhole or cache.
+- **Poachers:** poacher (baseline), scout (twice as fast, fragile, half drain per tile), porter (half speed, armored, 2 lives), saboteur (stops within 2 tiles of a patrol and wears it down), kingpin (incursions 5 and 10, armored, 3 lives).
+- **Squads:** from incursion 3 the wave splits into 2 squads (3 from incursion 6, Hard only). Each squad takes its own route: the AI plans the second with A* penalizing the first route's tiles, within 130% of the cheapest cost.
+- **Weather:** heat wave (water 1.5x), cold snap (rations 1.5x), fog (tower reach -30%), storm (poachers slower, your strongest tower offline), drought (a waterhole dries up).
+- **Patrols:** all have hit points. Damage persists between incursions; Repair costs funding, destroyed patrols are gone. Prices rise 8% per patrol of the same type; Sell refunds half.
+- **Funding:** start amount, +income per incursion, +$1 per apprehension (not on Hard). Nothing is on a timer.
+
+## Difficulty
+| Level | Depth | Wildlife | Start | Income | Squads | Armor | Saboteurs |
+|---|---|---|---|---|---|---|---|
+| Easy | 1 | 15 | $160 | $45 | 1 | none | no |
+| Normal | 2 | 12 | $105 | $30 | up to 2 | yes | yes |
+| Hard | 3 | 10 | $105 | $32 | up to 3 | heavier | yes, no bounty |
+
+## Controls
+Drag to pan, pinch or Ctrl + scroll to zoom, WASD or arrows to move the camera, `+`/`-` to zoom. `0` or Esc is the Inspect tool (hover any tile for details, nothing is placed). `1` to `5` select a patrol, `6` is Sell, `R` rotates a net launcher. The `!` on a patrol card shows its stats.
 
 ## Files
 | File | What it holds |
 |---|---|
-| `index.html` | home screen, game screen, vector art |
-| `css/style.css` | styles (light and dark mode) |
-| `js/config.js` | settings, terrain types, difficulty table, shared game state |
-| `js/map.js` | helpers, danger map, map generator (ridges, rivers, desert/snow/forest patches, resources, spawn rolls, reachability check) |
-| `js/astar.js` | binary heap, multi-goal search, meters, candidate routes by exit side and weight |
-| `js/minimax.js` | evaluation, minimax with alpha-beta |
-| `js/pso.js` | PSO that tunes the danger weights |
-| `js/render.js` | canvas drawing and the HUD |
-| `js/game.js` | screens, waves, clicks, buttons |
+| `index.html` | page shell and script order |
+| `js/views/*.js` | markup of the home screen, game screen and animated backdrop |
+| `css/style.css`, `home.css`, `backdrop.css` | game, home and backdrop styling |
+| `js/sprites.js` | 16x16 pixel-art atlas, baked once to offscreen canvases |
+| `js/config.js` | tower, trait, weather and difficulty tables, AI presets, shared state |
+| `js/map.js` | helpers, tower footprints, weather context, map generator, spawn rolls |
+| `js/astar.js` | heap, Dijkstra/A*, meter-aware chained planning, candidate routes, squad routes |
+| `js/battle.js` | the tick-by-tick wave simulation |
+| `js/minimax.js` | minimax with alpha-beta over squad plans, opponent model |
+| `js/engine.js` | game rules without the DOM: build, sell, repair, plan, finish a wave |
+| `js/bots.js` | scripted players (spammer, balanced, wall-heavy, sniper-focused) |
+| `js/pso.js` | PSO that tunes the AI against the bots |
+| `js/render.js` | canvas drawing, camera, tooltip, shop dock and HUD |
+| `js/game.js` | wave flow and input |
+| `tools/` | Node tests, balance validation and the calibration runner |
 
 ## AI
-- **Route search:** A* with a zero heuristic (the goal is any border tile, so there is no single target) on a binary heap. One run gives the cost to every tile, so legs between the spawn, every water and food spot, and the border are planned from stored maps. A small second search over "standing on this resource with these meter levels" chains any number of refills. The AI keeps the cheapest feasible itinerary per exit side and danger weight, plus variants that skip one stop (up to 8 candidates).
-- **Minimax with alpha-beta:** enemy route = MAX, player tower = MIN, depth 1 to 3. A route that dies of thirst or hunger scores 0 survivors. The player cannot see the route, so 35% of a route's score ignores the player's reply tower (survivors against the towers already standing), and each wave further ahead counts half as much. This stops the AI from walking into heavy defenses just because a perfect reply would also kill it. The next wave's spawn is known, so the lookahead uses it. Deeper plies use fewer routes and tower replies.
-- **PSO:** tunes the 3 danger weights on a fresh map, with a small budget.
+- **A\*:** a zero heuristic (the goal is any border tile) on a binary heap. A second search over "standing on this resource with these meter levels" chains any number of refills and picks an exit tile the meters can reach. Per-tile extra costs carry a heat map of where past incursions were stopped and the squad overlap penalty.
+- **Minimax with alpha-beta:** enemy = MAX (one route per squad), player = MIN (a purchase). Depth 1 to 3. Part of the score ignores the reply (the player cannot see the route) and each incursion further ahead counts half. The player's replies follow an opponent model: the AI tracks which patrol types you actually buy and how many per incursion, and only considers those.
+- **PSO:** tunes 10 AI parameters (danger weights, overlap penalty, heat weight, blend, saboteur target priorities, split timing). Fitness is how close the four scripted bots' win rate gets to the target: 85% Easy, 55% Normal, 25% Hard. Normal's preset came from PSO; Easy and Hard kept the base values, which already met their targets.
 
-## Difficulty (sets the minimax depth)
-| Level | Depth | Enemy health growth per wave | Extra rule |
-|---|---|---|---|
-| Easy | 1 | +30% | none |
-| Normal | 2 | +45% | none |
-| Hard | 3 | +60% | 2+ poachers get through: one tower is destroyed |
-
-The player has 15 lives. Survive 10 waves to win.
+## Tools
+`node tools/test-engine.js`, `test-planner.js`, `test-ui.js` check the simulation, planner and UI path. `node tools/validate.js <1|2|3> <games per bot>` measures bot win rates. `node tools/calib.js <depth> <seconds>` runs a resumable PSO chunk.

@@ -1,0 +1,105 @@
+"use strict";
+
+function newMatch(depth) {
+  const d = DIFFICULTY[depth];
+  unitCache.clear();
+  state.depth = depth;
+  state.ai = { ...AI_PRESETS[depth] };
+  generateTerrain();
+  Object.assign(state, {
+    towers: [], wave: 0, lives: d.lives, maxLives: d.lives, gold: d.gold,
+    selected: "post", dir: 0, hover: null, plan: null, lastPlan: null, candidates: [], bought: [],
+    heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), anim: null, phase: "setup"
+  });
+}
+
+function buildTower(x, y, type, dir = 0) {
+  const def = TOWER_TYPES[type], id = tileId(x, y);
+  if (!inBounds(x, y)) return { ok: false, msg: "" };
+  if (inNoBuildZone(x, y)) return { ok: false, msg: "You cannot build next to the spawn region." };
+  if (state.protect[id] && !isSolid(state.terrain[id])) return { ok: false, msg: "Too close to a waterhole or supply cache: keep patrols away from the wildlife." };
+  if (!canBuild(x, y, state.wave, !!def.wall) || state.towers.some(t => t[0] === x && t[1] === y)) return { ok: false, msg: "" };
+  if (def.max && ownedCount(state.towers, type) >= def.max) return { ok: false, msg: `You can only have ${def.max} ${def.name}s.` };
+  const price = towerPrice(type);
+  if (state.gold < price) return { ok: false, msg: `${def.name} costs $${price}, you have $${state.gold}.` };
+  state.gold -= price;
+  state.towers.push(makeTower(x, y, type, def.shape === "forward" ? dir : 0, price));
+  if (state.phase === "place") state.bought.push(type);
+  return { ok: true, msg: `${def.name} built. Funding left: $${state.gold}.` };
+}
+
+function sellTower(x, y) {
+  const i = state.towers.findIndex(t => t[0] === x && t[1] === y);
+  if (i < 0) return { ok: false, msg: "" };
+  const t = state.towers[i], refund = Math.floor(t[5] * SELL_REFUND);
+  state.towers.splice(i, 1);
+  state.gold += refund;
+  return { ok: true, msg: `${TOWER_TYPES[t[2]].name} sold for $${refund}.` };
+}
+
+function repairCost(t) {
+  const def = TOWER_TYPES[t[2]];
+  return Math.ceil(def.cost * REPAIR_RATE * (def.hp - towerHp(t)) / def.hp);
+}
+const totalRepairCost = () => state.towers.reduce((sum, t) => sum + repairCost(t), 0);
+
+function repairAll() {
+  let spent = 0, count = 0;
+  const hurt = state.towers.filter(t => repairCost(t) > 0).sort((a, b) => repairCost(b) - repairCost(a));
+  for (const t of hurt) {
+    const cost = repairCost(t);
+    if (cost > state.gold) continue;
+    state.gold -= cost; spent += cost; count++;
+    t[4] = TOWER_TYPES[t[2]].hp;
+  }
+  return { spent, count };
+}
+
+function planWave(alphaBeta = true) {
+  state.bought = [];
+  const result = decide(state.towers, state.depth, alphaBeta, state.wave);
+  state.plan = result.plan;
+  state.candidates = withWeather(state.wave, () => routes(state.towers, spawnTile(state.wave)).map(r => r.path));
+  return result;
+}
+
+const runSim = (wantTrace = false) =>
+  withWeather(state.wave, () => simulateWave(state.plan, state.towers, state.wave, wantTrace));
+
+/* applies a finished wave. The UI already took lives one by one while animating, so it passes applyLives = false. */
+function finishWave(sim, applyLives = true) {
+  const d = DIFFICULTY[state.depth], units = sim.units;
+  let leaked = 0, lost = 0, stopped = 0, thirsty = 0, starved = 0;
+  units.forEach((u, i) => {
+    if (sim.exit[i] >= 0) { leaked++; lost += u.tr.leak; }
+    if (sim.cause[i] === "tower") stopped++;
+    if (sim.cause[i] === "thirst") thirsty++;
+    if (sim.cause[i] === "hunger") starved++;
+  });
+  if (applyLives) state.lives -= lost;
+  const earned = d.income + stopped * d.kill;
+  state.gold += earned;
+
+  const lostTowers = [];
+  state.towers = state.towers.filter((t, i) => {
+    t[4] = Math.max(0, sim.hp[i]);
+    if (t[4] > 0) return true;
+    lostTowers.push(t);
+    return false;
+  });
+
+  for (let k = 0; k < CELLS; k++) state.heat[k] *= 0.6;
+  units.forEach((u, i) => {
+    if (sim.cause[i] !== "tower") return;
+    const path = state.plan.routes[Math.min(u.sq, state.plan.routes.length - 1)].path;
+    state.heat[path[sim.dead[i]]] += 1;
+  });
+  state.heatVersion++;
+
+  observePlayer(state.bought);
+  state.bought = [];
+  state.lastPlan = state.plan;
+  state.plan = null;
+  state.wave++;
+  return { leaked, lost, stopped, thirsty, starved, earned, lostTowers };
+}

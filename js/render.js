@@ -19,6 +19,15 @@ const UNIT_META = {
   wall:   { label: "Fence Line",   color: "#718096", info: "Blocks & delays poachers until they break through." }
 };
 
+const SQUAD_COLORS = ["#d97706", "#c0392b", "#8e44ad"];
+const WEATHER_TINT = { heat: "rgba(255, 150, 40, 0.08)", cold: "rgba(150, 200, 255, 0.14)", fog: "rgba(235, 240, 245, 0.32)", storm: "rgba(40, 55, 90, 0.2)" };
+const UNIT_SPRITE = { hunter: "poacher", runner: "runner", porter: "porter", saboteur: "saboteur", boss: "boss" };
+const ANIMALS = [
+  '<svg class="w-icon" viewBox="0 0 24 16"><ellipse cx="13" cy="8" rx="8" ry="5"/><circle cx="5" cy="7" r="3.5"/><path d="M2 8q-2 4 0 6" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round"/><rect x="9" y="11" width="2.4" height="4"/><rect x="16" y="11" width="2.4" height="4"/></svg>',
+  '<svg class="w-icon" viewBox="0 0 24 16"><ellipse cx="12" cy="8.5" rx="8" ry="4.5"/><circle cx="19.5" cy="7.5" r="3"/><path d="M21 5.5L25 2.5L22.5 7Z"/><rect x="7" y="11" width="2.4" height="4"/><rect x="15" y="11" width="2.4" height="4"/></svg>'
+];
+const planPath = u => state.plan.routes[Math.min(u.sq, state.plan.routes.length - 1)].path;
+
 const isHandMode = () => !state.selected || state.selected === "hand";
 
 /* ===== Hover Inspector Tooltip ===== */
@@ -81,8 +90,7 @@ function getTileTooltipHTML(tx, ty) {
     const tType = tower[2];
     const def = TOWER_TYPES[tType];
     const meta = UNIT_META[tType] || { label: def.name, color: def.color, info: def.info };
-    let extra = `Cost: $${def.cost}`;
-    if (def.wall) extra += ` · Integrity: ${Math.max(0, Math.round(tower[4]))}/${def.hp}`;
+    let extra = `Paid: $${tower[5] || def.cost} · Health: ${Math.round(towerHp(tower))}/${def.hp}`;
     if (def.shape === "forward") extra += ` · Aim: ${DIR_LABELS[tower[3] || 0]}`;
     sections.push(
       `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
@@ -93,26 +101,19 @@ function getTileTooltipHTML(tx, ty) {
     );
   }
 
-  // 2. Active Poacher on this tile (during run phase)
-  if (state.anim && state.route) {
-    const tick = Math.floor(state.anim.pos || 0);
-    const sim = state.anim.sim;
-    let heavy = 0, regular = 0;
-    for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
-      const trace = sim.trace[i];
-      const k = trace[Math.min(tick, trace.length - 1)];
-      if (k < 0) continue;
-      if (sim.dead[i] >= 0 && k >= sim.dead[i]) continue;
-      if (sim.exit[i] >= 0 && tick > sim.exit[i]) continue;
-      if (state.route[k] === id) {
-        if (i >= 7) heavy++; else regular++;
-      }
-    }
-    if (heavy || regular) {
-      const label = heavy ? `Heavy Poacher${heavy > 1 ? "s" : ""} (${heavy})` : `Poacher${regular > 1 ? "s" : ""} (${regular})`;
+  // 2. Poachers on this tile (during run phase)
+  if (state.anim && state.plan) {
+    const tick = Math.floor(state.anim.pos || 0), sim = state.anim.sim, here = {};
+    sim.units.forEach((u, i) => {
+      const trace = sim.trace[i], k = trace[Math.min(tick, trace.length - 1)];
+      if (k < 0 || (sim.dead[i] >= 0 && k >= sim.dead[i]) || (sim.exit[i] >= 0 && tick > sim.exit[i])) return;
+      if (planPath(u)[k] === id) here[u.tr.name] = (here[u.tr.name] || 0) + 1;
+    });
+    const names = Object.entries(here).map(([name, n]) => name + (n > 1 ? " ×" + n : ""));
+    if (names.length) {
       sections.push(
         `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
-        `<div style="font-weight:700;color:#fca5a5">${label}</div>` +
+        `<div style="font-weight:700;color:#fca5a5">${names.join(", ")}</div>` +
         `<div style="color:#cbd5e1">Trying to reach the exit or raid resources. Apprehend them with patrol coverage before they escape.</div>` +
         `</div>`
       );
@@ -149,12 +150,15 @@ function getTileTooltipHTML(tx, ty) {
   const covText = danger > 0
     ? `<div style="color:#60a5fa;font-size:11px;margin-top:3px">Patrol Coverage: Level ${danger} (poachers take capture pressure here)</div>`
     : "";
+  const zoneText = state.protect[id] && !isSolid(type)
+    ? `<div style="color:#5eead4;font-size:11px;margin-top:3px">No-build zone: keep patrols away from waterholes and caches.</div>`
+    : "";
 
   sections.push(
     `<div>` +
     `<div style="font-weight:700;color:#f8fafc">${terrain.title} <span style="font-weight:400;color:#64748b">(${tx}, ${ty})</span></div>` +
     `<div style="color:#cbd5e1">${terrain.effect}</div>` +
-    covText +
+    covText + zoneText +
     `</div>`
   );
 
@@ -312,8 +316,8 @@ function initCameraControls() {
       return;
     }
 
-    // 1..5 -> Select patrol unit
-    const towerIds = Object.keys(TOWER_TYPES);
+    // 1..5 -> patrol units, 6 -> Sell
+    const towerIds = [...Object.keys(TOWER_TYPES), "sell"];
     const idx = parseInt(e.key, 10) - 1;
     if (idx >= 0 && idx < towerIds.length) {
       state.selected = towerIds[idx];
@@ -448,7 +452,7 @@ function drawSpawnRegions() {
   SPRITES.draw(ctx, "truck", nx + 2, ny + 2, TILE);
 }
 
-function drawTower(t) {
+function drawTower(t, disabled) {
   const type = t[2];
   const def = TOWER_TYPES[type];
   const x = t[0] * TILE, y = t[1] * TILE;
@@ -459,22 +463,40 @@ function drawTower(t) {
     SPRITES.draw(ctx, type, x, y, TILE);
   }
 
-  // Fence structural integrity bar
-  if (def.wall) {
+  if (disabled) {
+    ctx.fillStyle = "rgba(20, 26, 36, 0.55)";
+    ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+  }
+  const hp = towerHp(t);
+  if (def.wall || hp < def.hp) {
     ctx.fillStyle = "#1e242b";
     ctx.fillRect(x + 1, y + TILE - 3, TILE - 2, 2);
-    ctx.fillStyle = "#2ecc71";
-    ctx.fillRect(x + 1, y + TILE - 3, Math.round((TILE - 2) * Math.max(0, t[4]) / def.hp), 2);
+    ctx.fillStyle = hp / def.hp > 0.5 ? "#2ecc71" : "#e67e22";
+    ctx.fillRect(x + 1, y + TILE - 3, Math.round((TILE - 2) * Math.max(0, hp) / def.hp), 2);
   }
+}
+
+let protectLayer = null, protectFor = null;
+function drawProtectedZones() {
+  if (protectFor !== state.protect) {
+    protectFor = state.protect;
+    protectLayer = document.createElement("canvas");
+    protectLayer.width = protectLayer.height = BASE_PX;
+    const g = protectLayer.getContext("2d");
+    g.fillStyle = "rgba(61, 165, 217, 0.11)";
+    for (let id = 0; id < CELLS; id++) {
+      if (state.protect[id] && !isSolid(state.terrain[id])) g.fillRect(tileX(id) * TILE, tileY(id) * TILE, TILE, TILE);
+    }
+  }
+  ctx.drawImage(protectLayer, 0, 0);
 }
 
 function drawPreview() {
   if (!state.hover || (state.phase !== "place" && state.phase !== "setup")) return;
   const [hx, hy] = state.hover;
 
-  // Hand / Inspect mode: clean highlight box without tower placement footprint
-  if (isHandMode()) {
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+  if (isHandMode() || state.selected === "sell") {
+    ctx.strokeStyle = state.selected === "sell" ? "rgba(248, 113, 113, 0.95)" : "rgba(255, 255, 255, 0.85)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(hx * TILE + 0.5, hy * TILE + 0.5, TILE - 1, TILE - 1);
     return;
@@ -485,11 +507,11 @@ function drawPreview() {
   const meta = UNIT_META[type] || { color: def.color };
   const okSpot = canBuild(hx, hy, state.wave, !!def.wall) &&
                  !state.towers.some(t => t[0] === hx && t[1] === hy) &&
-                 state.gold >= def.cost &&
+                 state.gold >= towerPrice(type) &&
                  !(def.max && ownedCount(state.towers, type) >= def.max);
 
   ctx.fillStyle = okSpot ? "rgba(43, 108, 176, 0.26)" : "rgba(192, 57, 43, 0.28)";
-  for (const [dx, dy] of FOOT[type][state.dir].list) {
+  for (const [dx, dy] of FT[type][state.dir].list) {
     const tx = hx + dx, ty = hy + dy;
     if (!inBounds(tx, ty)) continue;
     ctx.fillRect(tx * TILE, ty * TILE, TILE, TILE);
@@ -505,61 +527,43 @@ function drawPreview() {
 }
 
 function drawEnemies(pos) {
-  const route = state.route, sim = state.anim.sim, thirst = state.routeInfo.death;
-  const tick = Math.floor(pos);
-  const activePositions = [];
+  const sim = state.anim.sim, tick = Math.floor(pos), active = [];
 
-  for (let i = 0; i < ENEMIES_PER_WAVE; i++) {
-    const trace = sim.trace[i];
+  sim.units.forEach((u, i) => {
+    const path = planPath(u), trace = sim.trace[i];
     const k = trace[Math.min(tick, trace.length - 1)];
-    if (k < 0) continue;
+    if (k < 0) return;
 
-    // Non-lethal Apprehended pixel badge
+    // apprehended badge for a tower stop, white flag for a poacher that ran dry
     if (sim.dead[i] >= 0 && k >= sim.dead[i]) {
-      const tile = route[sim.dead[i]];
-      SPRITES.draw(ctx, "caught", tileX(tile) * TILE, tileY(tile) * TILE, TILE);
-      continue;
+      const tile = path[sim.dead[i]];
+      SPRITES.draw(ctx, sim.cause[i] === "tower" ? "caught" : "aborted", tileX(tile) * TILE, tileY(tile) * TILE, TILE);
+      return;
     }
+    if (sim.exit[i] >= 0 && tick > sim.exit[i]) return;
 
-    // Mission aborted white flag
-    if (thirst >= 0 && k >= thirst) {
-      if (i === 0) {
-        const tile = route[thirst];
-        SPRITES.draw(ctx, "aborted", tileX(tile) * TILE, tileY(tile) * TILE, TILE);
-      }
-      continue;
-    }
+    const tile = path[k], px = tileX(tile) * TILE, py = tileY(tile) * TILE;
+    active.push({ x: px + TILE / 2, y: py + TILE / 2, tile, health: u.health });
+    SPRITES.draw(ctx, UNIT_SPRITE[u.trait], px, py, TILE);
+  });
 
-    if (sim.exit[i] >= 0 && tick > sim.exit[i]) continue;
-
-    const tile = route[k];
-    const px = tileX(tile) * TILE, py = tileY(tile) * TILE;
-    activePositions.push({ i, x: px + TILE / 2, y: py + TILE / 2, tile });
-
-    SPRITES.draw(ctx, i >= 7 ? "poacherHeavy" : "poacher", px, py, TILE);
-  }
-
-  // Surveillance Drone cyan tracking laser
-  for (const t of state.towers) {
-    if (t[2] !== "sniper") continue;
+  // surveillance drone cyan tracking laser
+  state.towers.forEach((t, ti) => {
+    if (!TOWER_TYPES[t[2]].single || sim.off === ti) return;
     let best = null;
-    for (const p of activePositions) {
-      if (inTowerRange(tileX(p.tile), tileY(p.tile), t)) {
-        if (!best || p.i > best.i) best = p;
-      }
+    for (const p of active) {
+      if (inTowerRange(tileX(p.tile), tileY(p.tile), t) && (!best || p.health > best.health)) best = p;
     }
-    if (best) {
-      const tx = t[0] * TILE + TILE / 2, ty = t[1] * TILE + TILE / 2;
-      ctx.strokeStyle = "rgba(6, 182, 212, 0.85)";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([2, 2]);
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(best.x, best.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-  }
+    if (!best) return;
+    ctx.strokeStyle = "rgba(6, 182, 212, 0.85)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(t[0] * TILE + TILE / 2, t[1] * TILE + TILE / 2);
+    ctx.lineTo(best.x, best.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
 }
 
 /* ===== Patrol Shop & Wildlife HUD ===== */
@@ -581,8 +585,8 @@ function hideTowerInfo() { infoEl.hidden = true; infoFor = null; }
 
 function towerStats(id) {
   const def = TOWER_TYPES[id], owned = ownedCount(state.towers, id);
-  const rows = [["Cost", "$" + def.cost]];
-  if (def.wall) rows.push(["Health", def.hp + " hp"], ["Effect", "Must be broken to pass"]);
+  const rows = [["Cost", "$" + towerPrice(id)], ["Health", def.hp + " hp"]];
+  if (def.wall) rows.push(["Effect", "Must be cut through"]);
   else if (def.single) rows.push(["Damage", def.dmg + " every " + SNIPER_PERIOD + " tiles"], ["Target", "One poacher: the tankiest"], ["Range", def.range + " tiles"]);
   else if (def.shape === "forward") rows.push(["Damage", def.dmg + " per tile"], ["Reach", def.length + " long × " + (def.half * 2 + 1) + " wide"], ["Aim", "Press R to rotate"]);
   else rows.push(["Damage", def.dmg + " per tile"], ["Range", def.range + " tiles"]);
@@ -643,6 +647,26 @@ function buildShop() {
     shop.appendChild(btn);
   });
 
+  const tool = (id, label, price, sprite, title) => {
+    const btn = document.createElement("button");
+    btn.className = "tower-btn";
+    btn.dataset.type = id;
+    btn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas><span class="t-text"><b>${label}</b><em>${price}</em></span>`;
+    btn.title = title;
+    const g = btn.querySelector(".t-icon").getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(SPRITES.cache[sprite], 0, 0);
+    shop.appendChild(btn);
+    return btn;
+  };
+  tool("sell", "[6] Sell", "+50%", "coin", "Click one of your patrols to sell it for half its price.").onclick = () => { state.selected = "sell"; draw(); };
+  tool("repair", "Repair all", "$0", "repair", "Repair every damaged patrol you can afford.").onclick = () => {
+    if (state.phase === "home" || state.phase === "run" || state.phase === "over") return;
+    const r = repairAll();
+    state.message = r.count ? `Repaired ${r.count} patrol${r.count > 1 ? "s" : ""} for $${r.spent}.` : "Nothing to repair, or not enough funding.";
+    draw();
+  };
+
   const dirs = document.createElement("div");
   dirs.id = "dirs";
   dirs.innerHTML = "<span>Aim net:</span>";
@@ -662,10 +686,10 @@ function buildShop() {
 const setText = (el, value) => { value = String(value); if (el && el.textContent !== value) el.textContent = value; };
 
 function towerStatus(type) {
-  const def = TOWER_TYPES[type], owned = ownedCount(state.towers, type);
-  const price = "$" + def.cost + (def.max ? " · " + owned + "/" + def.max : "");
+  const def = TOWER_TYPES[type], owned = ownedCount(state.towers, type), cost = towerPrice(type);
+  const price = "$" + cost + (def.max ? " · " + owned + "/" + def.max : "");
   if (def.max && owned >= def.max) return { cls: "poor", text: "Max reached" };
-  if (def.cost > state.gold) return { cls: "poor", text: "Need $" + (def.cost - state.gold) };
+  if (cost > state.gold) return { cls: "poor", text: "Need $" + (cost - state.gold) };
   return { cls: "", text: price };
 }
 
@@ -678,6 +702,14 @@ function updateShop() {
       return;
     }
     btn.classList.toggle("selected", type === state.selected);
+    if (type === "sell") { btn.classList.remove("poor"); return; }
+    if (type === "repair") {
+      const cost = totalRepairCost();
+      btn.classList.toggle("poor", cost === 0 || cost > state.gold);
+      btn.classList.remove("selected");
+      setText(btn.querySelector("em"), "$" + cost);
+      return;
+    }
     const st = towerStatus(type);
     btn.classList.toggle("poor", st.cls === "poor");
     btn.classList.toggle("blocked", st.cls === "blocked");
@@ -695,17 +727,10 @@ function updateShop() {
 function updateWildlifeIcons(lives) {
   const box = $("wildlifeIcons");
   if (!box) return;
-  if (box.children.length !== MAX_LIVES) {
-    box.innerHTML = "";
-    for (let i = 0; i < MAX_LIVES; i++) {
-      const dot = document.createElement("span");
-      dot.className = "w-icon";
-      box.appendChild(dot);
-    }
+  if (box.children.length !== state.maxLives) {
+    box.innerHTML = Array.from({ length: state.maxLives }, (_, i) => ANIMALS[i % 2]).join("");
   }
-  for (let i = 0; i < MAX_LIVES; i++) {
-    box.children[i].classList.toggle("lost", i >= lives);
-  }
+  for (let i = 0; i < state.maxLives; i++) box.children[i].classList.toggle("lost", i >= lives);
 }
 
 let lastCenteredWave = -1;
@@ -716,11 +741,14 @@ function updateHud(pos) {
   const lost = state.phase === "over";
   const placing = state.phase === "place" || state.phase === "setup";
 
-  $("healthFill").style.width = (lives / MAX_LIVES) * 100 + "%";
-  setText($("healthText"), lives + "/" + MAX_LIVES);
+  $("healthFill").style.width = (lives / state.maxLives) * 100 + "%";
+  setText($("healthText"), lives + "/" + state.maxLives);
   updateWildlifeIcons(lives);
   setText($("waveText"), "Wave " + Math.min(MAX_WAVES, state.wave + (won || lost ? 0 : 1)) + "/" + MAX_WAVES);
   setText($("difficultyText"), DIFFICULTY[state.depth].name + " (d" + state.depth + ")");
+  const forecast = state.weather[Math.min(state.wave, MAX_WAVES - 1)];
+  setText($("weatherText"), forecast ? WEATHER[forecast.type].name : "");
+  $("weatherText").title = forecast ? WEATHER[forecast.type].note : "";
   setText($("log"), state.message);
   setText($("goldText"), state.gold);
   updateShop();
@@ -731,16 +759,22 @@ function updateHud(pos) {
   skip.disabled = !(state.phase === "setup" || state.phase === "place");
 
   let thirst = 1, hunger = 1;
-  if (state.anim && pos !== undefined && state.routeInfo) {
-    const k = Math.max(0, Math.min(state.route.length - 1, Math.floor(pos)));
-    thirst = state.routeInfo.th[k] / THIRST_MAX;
-    hunger = state.routeInfo.hu[k] / HUNGER_MAX;
+  if (state.anim && pos !== undefined) {
+    const sim = state.anim.sim, tick = Math.max(0, Math.floor(pos));
+    sim.units.forEach((u, i) => {
+      const at = Math.min(tick, sim.trace[i].length - 1), k = sim.trace[i][at];
+      if (k < 0 || (sim.dead[i] >= 0 && k >= sim.dead[i]) || (sim.exit[i] >= 0 && tick > sim.exit[i])) return;
+      thirst = Math.min(thirst, sim.th[i][at] / THIRST_MAX);
+      hunger = Math.min(hunger, sim.hu[i][at] / HUNGER_MAX);
+    });
   }
   $("thirstFill").style.width = thirst * 100 + "%";
   $("hungerFill").style.width = hunger * 100 + "%";
 
   $("banner").style.display = placing ? "block" : "none";
-  setText($("banner"), isHandMode()
+  setText($("banner"), state.selected === "sell"
+    ? "Sell mode: click one of your patrols to refund half its price · Press 0/Esc to Inspect"
+    : isHandMode()
     ? "Inspect Mode: Hover any tile for info · Drag to pan · Press 1-5 to select a patrol"
     : state.phase === "setup"
       ? "Drag map to pan · Pinch or Ctrl + scroll to zoom · Click to deploy patrols · Press 0/Esc to Inspect"
@@ -758,25 +792,37 @@ function updateHud(pos) {
   }
 }
 
-function draw(pos) {
+function drawScene(pos) {
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, BASE_PX, BASE_PX);
   const practice = $("showRoute").checked;
 
   drawTerrain(dangerMap(state.towers));
+  if (WX.dry >= 0) SPRITES.draw(ctx, "waterDry", tileX(WX.dry) * TILE, tileY(WX.dry) * TILE, TILE);
+  drawProtectedZones();
   drawBorder();
   drawSpawnRegions();
 
   if (state.phase === "place" && practice) {
     state.candidates.forEach(path => strokePath(path, "rgba(43, 108, 176, 0.55)", 1.5, [4, 3]));
   }
-  if (state.route && (state.phase === "run" || practice)) strokePath(state.route, COLORS.route, 2, [4, 2]);
-  if (state.lastRoute && !state.route) strokePath(state.lastRoute, "rgba(217, 119, 6, 0.35)", 1.5, [2, 2]);
+  if (state.plan && (state.phase === "run" || practice)) state.plan.routes.forEach((r, i) => strokePath(r.path, SQUAD_COLORS[i], 2, [4, 2]));
+  if (state.lastPlan && !state.plan) state.lastPlan.routes.forEach(r => strokePath(r.path, "rgba(217, 119, 6, 0.3)", 1.5, [2, 2]));
 
-  for (const t of state.towers) drawTower(t);
+  const sim = state.anim && state.anim.sim;
+  state.towers.forEach((t, i) => drawTower(t, sim && sim.off === i));
   drawPreview();
 
+  if (WEATHER_TINT[WX.type]) {
+    ctx.fillStyle = WEATHER_TINT[WX.type];
+    ctx.fillRect(0, 0, BASE_PX, BASE_PX);
+  }
   if (state.anim && pos !== undefined) drawEnemies(pos);
+}
+
+function draw(pos) {
+  if (state.phase === "home" || !state.weather.length) drawScene(pos);
+  else withWeather(state.wave, () => drawScene(pos));
   updateHud(pos);
 }
 

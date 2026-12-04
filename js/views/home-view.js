@@ -904,10 +904,11 @@ document.getElementById("home").innerHTML = `
                 </span>
               </div>
 
-              <p class="desc">Sees current wave only.</p>
+              <p class="desc">One squad. Sees the current wave only.</p>
 
               <div class="diff-traits">
                 <span>+30% HP/wave</span>
+                <span>15 wildlife</span>
               </div>
             </div>
 
@@ -939,10 +940,12 @@ document.getElementById("home").innerHTML = `
                 </span>
               </div>
 
-              <p class="desc">Counters your next patrol.</p>
+              <p class="desc">Two squads. Counters your next patrol.</p>
 
               <div class="diff-traits">
                 <span>+45% HP/wave</span>
+                <span>Armor</span>
+                <span>Sabotage</span>
               </div>
             </div>
 
@@ -974,10 +977,11 @@ document.getElementById("home").innerHTML = `
                 </span>
               </div>
 
-              <p class="desc">Plans 2 waves ahead.</p>
+              <p class="desc">Up to 3 squads. Plans 2 waves ahead.</p>
 
               <div class="diff-traits">
                 <span>+60% HP/wave</span>
+                <span>Heavy armor</span>
                 <span>Sabotage</span>
               </div>
             </div>
@@ -1003,7 +1007,12 @@ document.getElementById("home").innerHTML = `
 
         <span class="dock-sep" aria-hidden="true"></span>
 
-        <button id="psoBtn" type="button" title="Run Particle Swarm Optimization to tune AI pathfinding weights">
+        <select id="psoLevel" aria-label="Difficulty to tune">
+          <option value="1">Easy</option>
+          <option value="2" selected>Normal</option>
+          <option value="3">Hard</option>
+        </select>
+        <button id="psoBtn" type="button" title="Run Particle Swarm Optimization to tune the AI against scripted player bots">
           Tune AI (PSO)
         </button>
         <span id="psoText" aria-live="polite"></span>

@@ -196,14 +196,15 @@ button:disabled { opacity: .45; cursor: default; }
 
 #wildlifeIcons { display: inline-flex; gap: 2px; align-items: center; }
 .w-icon {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  background: #2dd4bf;
-  transition: opacity .2s, background .2s;
+  width: 14px;
+  height: 9px;
+  fill: currentColor;
+  color: #2dd4bf;
+  transition: opacity .2s, color .2s;
 }
-.w-icon.lost { background: rgba(255,255,255,0.16); opacity: 0.4; }
+.w-icon.lost { color: rgba(255,255,255,0.2); opacity: 0.45; }
+.hud-chip { color: #7dd3fc; }
+.hud-chip:empty, .hud-chip:empty + .hud-sep { display: none; }
 
 /* CARRIED SUPPLIES PILL (TOP-LEFT BELOW HUD) */
 #meters {

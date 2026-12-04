@@ -27,6 +27,8 @@ document.getElementById("game").innerHTML = `
         <span class="hud-sep"></span>
         <span id="waveText"></span>
         <span class="hud-sep"></span>
+        <span id="weatherText" class="hud-chip" title="Weather this wave"></span>
+        <span class="hud-sep"></span>
         <span id="difficultyText" class="hud-dim"></span>
       </div>
 
@@ -55,6 +57,7 @@ document.getElementById("game").innerHTML = `
       <span><i style="background:#a68a64"></i>Mud: 2&times; detection</span>
       <span><i style="background:#3da5d9"></i>Waterhole (Wildlife)</span>
       <span><i style="background:#556b2f"></i>Supply Cache</span>
+      <span><i style="background:rgba(61,165,217,.45)"></i>No-build zone near water &amp; caches</span>
       <span><i style="background:#2f6fb0"></i>River &amp; Bridges</span>
       <span><i style="background:#4a5160"></i>Mountain</span>
     </div>

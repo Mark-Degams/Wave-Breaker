@@ -1,115 +1,121 @@
 "use strict";
 
-/* ===== Game settings ===== */
-const GRID = 45;                 // the map is GRID x GRID tiles (terrain amounts scale with it)
+const GRID = 45;
 const CELLS = GRID * GRID;
-const SCALE = GRID / 30;         // terrain amounts were tuned on 30x30 and scale with the board
+const SCALE = GRID / 30;
 const AREA = SCALE * SCALE;
-const TILE = 16;                 // pixels per tile (45 x 16 = 720 px canvas)
+const TILE = 16;
 const INF = 1e9;
 const MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-/* ===== Towers: bought with gold ===== 
-   circle  : hits EVERY enemy inside `range` tiles, every tile it walks
-   forward : hits every enemy in a strip in front of it (`length` tiles, 2 x half + 1 wide); the player picks the facing
-   wall    : not a shooter. Enemies on its tile must break it first (wall hp, damage = the health they have left)
-   single  : (sniper) every SNIPER_PERIOD tiles of walking it shoots ONE enemy: the tankiest one in range
-   dmg     : damage per hit. threat: how scary the AI finds a tile covered by it (route planning). */
+/* circle: hits every enemy in range each tick. forward: strip in front (length x 2*half+1). single: one shot per
+   SNIPER_PERIOD ticks at the tankiest enemy. wall: blocks the path until broken. threat: how scary the AI finds a covered tile. */
 const TOWER_TYPES = {
-  post:   { name: "Ranger post", cost: 20, dmg: 7,  shape: "circle",  range: 4, threat: 1,   color: "#2f6fbf",
+  post:   { name: "Patrol post",        cost: 20, dmg: 7,  shape: "circle",  range: 4, threat: 1,   hp: 60,  color: "#2f6fbf",
             info: "Balanced. Circle of 4 tiles." },
-  watch:  { name: "Watchtower",  cost: 30, dmg: 2,  shape: "circle",  range: 6, threat: 0.5, color: "#2a9d8f", max: 3,
+  watch:  { name: "Lookout",            cost: 30, dmg: 2,  shape: "circle",  range: 6, threat: 0.5, hp: 80,  color: "#2a9d8f", max: 3,
             info: "Weak but wide. Max 3." },
-  cannon: { name: "Dart cannon", cost: 35, dmg: 16, shape: "forward", length: 6, half: 1, threat: 1.6, color: "#d35400",
-            info: "High damage, only a strip in front. Pick its facing." },
-  sniper: { name: "Sniper",      cost: 35, dmg: 45, shape: "circle",  range: 6, single: true, threat: 1, color: "#1f2937",
-            info: "One target at a time: the tankiest." },
-  wall:   { name: "Wall",        cost: 10, dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
-            info: "Poachers must break it; stronger ones break it faster." }
+  cannon: { name: "Net launcher",       cost: 35, dmg: 16, shape: "forward", length: 6, half: 1, threat: 1.6, hp: 70, color: "#d35400",
+            info: "Heavy hit on a strip in front. R rotates." },
+  sniper: { name: "Surveillance drone", cost: 35, dmg: 45, shape: "circle",  range: 6, single: true, threat: 1, hp: 50, color: "#1f2937",
+            info: "Locks the toughest target." },
+  wall:   { name: "Fence line",         cost: 10, dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
+            info: "Must be cut through. Can go on bridges." }
 };
-const WALL_HIT = 0.3;            // each enemy stopped at a wall hits it for this share of the health it has left, every tick
-const WALL_COST = 8;             // extra route cost of a wall tile (the AI avoids walls when a cheap way around exists)
-const WALL_STALL = 4;            // ticks the AI ASSUMES it loses at a wall when planning routes. The real wait comes from the battle sim
-                                 // (first poacher at a fresh wall: about 11 ticks in wave 1, about 6 in wave 10), so this is a tuning lever
-const SNIPER_PERIOD = 2;         // a sniper shoots once every 2 tiles of walking
+const WALL_HIT = 0.3;
+const WALL_COST = 8;
+const WALL_STALL = 8;
+const SNIPER_PERIOD = 2;
+const SAB_DMG = 10;
+const SAB_REACH = 2;
 
-/* gold */
-const START_GOLD = 120;
-const WAVE_INCOME = 25;          // gold at the end of every wave
-const KILL_GOLD = 1;             // plus this per poacher stopped by your towers
-const PER_TYPE_TOP = 2;          // tower spots per type the AI assumes you might pick (top of the search)
-const PER_TYPE_DEEP = 1;         // ...and at deeper plies
+const PRICE_STEP = 0.08;
+const SELL_REFUND = 0.5;
+const REPAIR_RATE = 0.5;
+const PROTECT_RADIUS = 3;
 
-/* spawn regions */
-const REGION_SIZE = 4;           // each wave spawns inside a 4 x 4 region
-const REGION_BORDER_GAP = 10;    // region is at least this many tiles from every border
-const REGION_MAX_GAP = 14;       // the FIRST region's nearest border is at most this far (spawns form a ring on big boards)
-const SPAWN_RANGE = 5;           // later regions stay within +-5 tiles of the first one (about a 15 x 15 area)
-const ZONE_MARGIN = 3;           // no-build margin around the current spawn region
+const REGION_SIZE = 4;
+const REGION_BORDER_GAP = 10;
+const REGION_MAX_GAP = 14;
+const SPAWN_RANGE = 5;
+const ZONE_MARGIN = 3;
 
-/* resources: every poacher has its own meters. They drop every TICK it stands on a tile (so waiting at a wall costs too);
-   at 0 that poacher is out. Walking over water or food refills it. */
 const THIRST_MAX = 14;
 const HUNGER_MAX = 16;
-const WATER_COUNT = [8, 8];      // min, max water spots on a 30x30 board (multiplied by AREA: 18 on 45x45)
-const FOOD_COUNT = [8, 8];       // min, max food spots on a 30x30 board (multiplied by AREA: 18 on 45x45)
+const WATER_COUNT = [8, 8];
+const FOOD_COUNT = [8, 8];
 
-/* terrain effects */
-const DESERT_DRAIN = 2;          // a desert tile costs 2 thirst
-const SNOW_DRAIN = 2;            // a snow tile costs 2 hunger
-const FOREST_DAMAGE = 0.5;       // towers deal half damage to enemies standing in forest
-const MUD_DAMAGE = 2;            // towers deal double damage in mud (enemies are slowed)
+const DESERT_DRAIN = 2;
+const SNOW_DRAIN = 2;
+const FOREST_DAMAGE = 0.5;
+const MUD_DAMAGE = 2;
 
-/* route candidates */
-const MAX_ROUTES = 8;            // routes the AI considers at the top of the search
-const DEEP_ROUTES = 3;           // routes at deeper plies (keeps depth 3 fast)
+const MAX_ROUTES = 8;
+const DEEP_ROUTES = 3;
+const PER_TYPE_TOP = 2;
+const PER_TYPE_DEEP = 1;
+const SQUAD_BEAM_TOP = 4;
+const SQUAD_BEAM_DEEP = 2;
+const SPLIT_COST_LIMIT = 1.3;
+const SHARED_START = 3;
+const FUTURE_DISCOUNT = 0.5;
 
-/* how the AI scores a route (the player cannot see the route, so a perfect reply is not guaranteed) */
-const GUESS_BLEND = 0.35;        // share of the score that ignores the player's reply tower
-const FUTURE_DISCOUNT = 0.5;     // a wave one step further ahead counts half as much
-
-const MAX_LIVES = 15;
 const MAX_WAVES = 10;
 const ENEMIES_PER_WAVE = 10;
+const BOSS_WAVES = [4, 9];
+const BOSS_HEALTH = 70;
+const MS_PER_TILE = 60;
+const ENEMY_GAP = 1.5;
+const SPEED_UNIT = 24;
 
-const MS_PER_TILE = 60;          // enemy walking speed
-const ENEMY_GAP = 1.5;           // tiles between enemies in a wave
-
-/* terrain types */
-const OPEN = 0, MOUNTAIN = 1, MUD = 2, WATER = 3, FOOD = 4, DESERT = 5, SNOW = 6, FOREST = 7, RIVER = 8, BRIDGE = 9;
-
-/* difficulty = minimax depth; growth = enemy health growth per wave */
-const DIFFICULTY = {
-  1: { name: "Easy",   growth: 0.3 },
-  2: { name: "Normal", growth: 0.45 },
-  3: { name: "Hard",   growth: 0.6 }
+/* speed is in 1/24 tile per tick. tileDrain: meter cost per tile walked. idleDrain: cost per tick spent blocked. */
+const TRAITS = {
+  hunter:   { name: "Poacher",  speed: 24, tileDrain: 1,   idleDrain: 1,   health: 1,   armor: 0,    leak: 1 },
+  runner:   { name: "Scout",    speed: 48, tileDrain: 0.5, idleDrain: 1,   health: 0.5, armor: 0,    leak: 1 },
+  porter:   { name: "Porter",   speed: 12, tileDrain: 1,   idleDrain: 0.5, health: 2.5, armor: 0.25, leak: 2 },
+  saboteur: { name: "Saboteur", speed: 24, tileDrain: 1,   idleDrain: 1,   health: 0.8, armor: 0,    leak: 1, sabotage: true },
+  boss:     { name: "Kingpin",  speed: 12, tileDrain: 1,   idleDrain: 0.5, health: 0,   armor: 0.4,  leak: 3 }
 };
 
-const DEFAULT_WEIGHTS = [1, 3, 8];   // danger weights used by the route search (PSO can change them)
+const WEATHER = {
+  clear:   { name: "Clear",     note: "No effect." },
+  heat:    { name: "Heat wave", note: "Water drains 1.5x faster.", thirst: 1.5 },
+  cold:    { name: "Cold snap", note: "Rations drain 1.5x faster.", hunger: 1.5 },
+  fog:     { name: "Fog",       note: "Tower reach is 30% shorter.", range: 0.7 },
+  storm:   { name: "Storm",     note: "Poachers move slower; your strongest tower is offline.", speed: 0.75, disable: true },
+  drought: { name: "Drought",   note: "One waterhole has dried up." }
+};
+const WEATHER_POOL = ["clear", "clear", "clear", "heat", "heat", "cold", "cold", "fog", "storm", "drought"];
 
-/* ===== Shared game state ===== */
+const OPEN = 0, MOUNTAIN = 1, MUD = 2, WATER = 3, FOOD = 4, DESERT = 5, SNOW = 6, FOREST = 7, RIVER = 8, BRIDGE = 9;
+
+/* one rule bundle per difficulty; depth is the minimax depth */
+const DIFFICULTY = {
+  1: { name: "Easy",   growth: 0.3,  lives: 15, gold: 160, income: 45, kill: 1, maxSquads: 1, armor: 0,   sabotage: false },
+  2: { name: "Normal", growth: 0.45, lives: 12, gold: 105, income: 30, kill: 1, maxSquads: 2, armor: 1,   sabotage: true },
+  3: { name: "Hard",   growth: 0.6,  lives: 10, gold: 105, income: 32, kill: 0, maxSquads: 3, armor: 1.3, sabotage: true }
+};
+
+const AI_BASE = { w1: 1, w2: 3, w3: 8, overlap: 6, heat: 2, guess: 0.35, pSniper: 3, pCannon: 2, pPost: 1, splitFrom: 2 };
+/* Normal was tuned by PSO against the scripted bots (see pso.js); Easy and Hard keep the base values, which already met their targets */
+const AI_PRESETS = {
+  1: { ...AI_BASE },
+  2: { w1: 4.12, w2: 9.78, w3: 11.79, overlap: 9.22, heat: 0.79, guess: 0.42, pSniper: 2, pCannon: 4.51, pPost: 3.75, splitFrom: 2 },
+  3: { ...AI_BASE }
+};
+const WIN_TARGET = { 1: 0.85, 2: 0.55, 3: 0.25 };
+
 const state = {
-  terrain: [],
-  waters: [],              // tile ids of water spots
-  foods: [],               // tile ids of food spots
-  spawns: [],              // pre-rolled: one { region: [rx, ry], tile: [x, y] } per wave
-  towers: [],
-  weights: DEFAULT_WEIGHTS.slice(),
-  depth: 2,
-  lives: MAX_LIVES,
-  wave: 0,
-  gold: START_GOLD,
-  selected: "post",       // tower type the player is about to place
-  dir: 0,                  // facing of the next directional tower: 0 up, 1 right, 2 down, 3 left
-  hover: null,
-  phase: "home",           // home | setup | idle | place | run | over
-  route: null,             // the path locked by the AI for this wave
-  routeInfo: null,         // the full route object (meters, death point, exit side)
-  lastRoute: null,         // the previous wave's path (drawn faintly)
-  candidates: [],          // all paths the AI considered
-  anim: null,
-  message: "",
-  timer: null
+  terrain: [], waters: [], foods: [], spawns: [], weather: [], protect: [],
+  towers: [], heat: [], heatVersion: 0,
+  ai: { ...AI_BASE },
+  model: null,
+  depth: 2, maxLives: 12, lives: 12, wave: 0, gold: 90,
+  selected: "post", dir: 0, hover: null,
+  phase: "home",
+  plan: null, lastPlan: null, candidates: [],
+  bought: [],
+  anim: null, message: "", timer: null
 };
 
 const $ = id => document.getElementById(id);

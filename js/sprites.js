@@ -40,7 +40,12 @@ const PIXEL_PALETTE = {
   "a": "#d97706",  // net launcher safety amber
   "A": "#f59e0b",  // net launcher highlight
   "y": "#facc15",  // gold badge / road stripe / radar beacon
-  "C": "#06b6d4"   // surveillance drone cyan optics
+  "C": "#06b6d4",  // surveillance drone cyan optics
+  "e": "#8c2f2f",  // saboteur cloak
+  "E": "#ef4444",  // saboteur highlight
+  "x": "#2b2b2b",  // kingpin coat
+  "n": "#22c55e",  // repair green
+  "N": "#15803d"   // repair green shadow
 };
 
 const PIXEL_GRIDS = {
@@ -583,6 +588,114 @@ const PIXEL_GRIDS = {
     "................",
     "................",
     "................"
+  ],
+  "runner": [
+    "................",
+    "................",
+    "......KKKK......",
+    ".....KBBBBK.....",
+    ".....KBBBBK.....",
+    "....yKBBBBKy....",
+    "...yyKKBBKKyy...",
+    "....KBBBBBBK....",
+    "....KBBBBBBK....",
+    ".....KBBBBK.....",
+    "......KBBK......",
+    ".....KK..KK.....",
+    "................",
+    "................",
+    "................",
+    "................"
+  ],
+  "porter": [
+    "................",
+    "....KKKKKKKK....",
+    "...KccccccccK...",
+    "..KccddddddccK..",
+    "..KcdBBBBBBdcK..",
+    ".KKcdBBBBBBdcKK.",
+    ".KccBBBddBBBccK.",
+    ".KccBBBBBBBBccK.",
+    ".KcccccccccccKK.",
+    ".KcBBBBBBBBBBcK.",
+    "..KcBBBBBBBBcK..",
+    "...KKKKKKKKKK...",
+    "....dddddddd....",
+    "................",
+    "................",
+    "................"
+  ],
+  "saboteur": [
+    "................",
+    "......KKKK......",
+    ".....KeeeeK.....",
+    "....KeEeeEeK....",
+    "....KeeKKeeK....",
+    "...KKeeeeeeKK...",
+    "..KeeeBBBBeeeK..",
+    "..KeEeBBBBeEeK..",
+    "..KeeeBBBBeeeK..",
+    "...KeeKKKKeeK...",
+    "....KeeeeeeK....",
+    ".....KKKKKK.....",
+    "....dddddddd....",
+    "................",
+    "................",
+    "................"
+  ],
+  "boss": [
+    "................",
+    "....KKKKKKKK....",
+    "..KKxxxxxxxxKK..",
+    ".KxxyyyyyyyyxxK.",
+    ".KxyyxxxxxxyyxK.",
+    "KxxyxxEyyExxyxxK",
+    "KxyyxxyyyyxxyyxK",
+    "KxyxxyyEEyyxxyxK",
+    "KxyyxxyyyyxxyyxK",
+    "KxxyxxxxxxxxyxxK",
+    ".KxyyxxxxxxyyxK.",
+    ".KxxyyyyyyyyxxK.",
+    "..KKxxxxxxxxKK..",
+    "....KKKKKKKK....",
+    "................",
+    "................"
+  ],
+  "repair": [
+    "................",
+    "................",
+    ".....KKKKKK.....",
+    ".....KnnnnK.....",
+    ".....KnNNnK.....",
+    "..KKKKnNNnKKKK..",
+    "..KnnnnNNnnnnK..",
+    "..KnNNNNNNNNnK..",
+    "..KnNNNNNNNNnK..",
+    "..KnnnnNNnnnnK..",
+    "..KKKKnNNnKKKK..",
+    ".....KnNNnK.....",
+    ".....KnnnnK.....",
+    ".....KKKKKK.....",
+    "................",
+    "................"
+  ],
+  "waterDry": [
+    "gggggssssssggggg",
+    "gggssKKKKssggggg",
+    "ggssKSSSSKsggggg",
+    "ggsKSSsssSKssggg",
+    "gsKSssssssSKssgg",
+    "gsKssLLLLssSKsgg",
+    "gsKsLLSSLLssKsgg",
+    "gsKssssssssLKsgg",
+    "gsKsssssssssKsgg",
+    "ggsKsssssssKssgg",
+    "ggssKsssssKsKKgg",
+    "gggssKKKKKsKMMKg",
+    "gggggssssssKMMKg",
+    "gggggggggggKIKKg",
+    "gggggggggggggggg",
+    "gggggggggggggggg"
   ]
 };
 
