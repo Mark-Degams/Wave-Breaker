@@ -3,12 +3,47 @@
 let lastFrame = 0, simSpeed = 1;
 const SPEEDS = [1, 2, 4];
 
+/* the loading screen reuses the home scene: a copy of its SVG with every id renamed so nothing clashes */
+(function () {
+  const src = document.querySelector("#home .scene-bg");
+  if (!src) return;
+  const html = src.outerHTML
+    .replace(/id="([^"]+)"/g, 'id="ld-$1"')
+    .replace(/url\(#([^)]+)\)/g, 'url(#ld-$1)')
+    .replace(/href="#([^"]+)"/g, 'href="#ld-$1"');
+  $("loading").insertAdjacentHTML("afterbegin", html + '<div class="ld-shade"></div>');
+})();
+
 function showHome() {
   state.phase = "home";
   state.rt = null;
   document.querySelector(".wrap").classList.remove("big");
   $("game").hidden = true;
   $("home").hidden = false;
+}
+
+let loadingBusy = false;
+function runLoading(stages) {
+  loadingBusy = true;
+  $("loading").hidden = false;
+  $("loadingFill").style.transform = "scaleX(0)";
+  let i = 0;
+  const finish = () => { $("loading").hidden = true; loadingBusy = false; };
+  const next = () => {
+    if (i >= stages.length) {
+      $("loadingFill").style.transform = "scaleX(1)";
+      setTimeout(finish, 250);
+      return;
+    }
+    const [text, frac, fn] = stages[i++];
+    $("loadingText").textContent = text;
+    $("loadingFill").style.transform = `scaleX(${frac})`;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      try { fn(); } catch (e) { finish(); throw e; }
+      next();
+    }));
+  };
+  next();
 }
 
 function startGame(depth) {
@@ -40,9 +75,15 @@ function lockPlan() {
 }
 
 function newGame() {
-  newMatch(state.depth);
-  // Day 1: the AI plans against the empty map and locks at once, so it cannot read your build
-  const lock = lockPlan();
+  let lock = "";
+  runLoading([
+    ["Generating the reserve...", 0.3, () => newMatch(state.depth)],
+    ["The poachers are plotting...", 0.75, () => { lock = lockPlan(); }],
+    ["Deploying rangers...", 1, () => finishNewGame(lock)]
+  ]);
+}
+
+function finishNewGame(lock) {
   state.countdown = SETUP_SECONDS;
   state.message = `You have $${state.gold}. Day 1 starts in ${SETUP_SECONDS} s, or press Start. ` +
                   "The green box is where poachers are dropped off. They must reach any edge and need waterholes and caches on the way. " +
@@ -135,6 +176,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
+  if (loadingBusy) return;
   if (state.phase === "run") { advanceBuilds(dt * simSpeed); runFrame(dt); }
   else if (state.phase === "place" || state.phase === "setup") {
     advanceBuilds(dt);

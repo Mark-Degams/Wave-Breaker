@@ -29,7 +29,7 @@ function startRealtime(plan, wave) {
     let best = 0;
     for (const t of towers) {
       const def = TOWER_TYPES[t[2]];
-      if (!def.wall && def.dmg > best) { best = def.dmg; rt.off = t; }
+      if (!def.wall && isBuilt(t) && def.dmg > best) { best = def.dmg; rt.off = t; }
     }
   }
 
@@ -44,7 +44,7 @@ function startRealtime(plan, wave) {
     if (u.tr.sabotage) {
       let bestPrio = -1;
       for (const t of towers) {
-        if (isWallTower(t) || towerHp(t) <= 0) continue;
+        if (isWallTower(t) || towerHp(t) <= 0 || !isBuilt(t)) continue;
         const prio = killPriority(t[2]);
         for (let k = 0; k < path.length; k++) {
           if (distSq(tileX(path[k]), tileY(path[k]), t[0], t[1]) > SAB_REACH * SAB_REACH) continue;
@@ -111,7 +111,7 @@ function rtRefreshWalls(rt) {
 }
 const rtWallAt = (rt, tile) => {
   const t = rt.walls.get(tile);
-  return t && towerHp(t) > 0 ? t : null;
+  return t && towerHp(t) > 0 && isBuilt(t) ? t : null;
 };
 const rtSabotaging = r => r.target && towerHp(r.target) > 0 && r.pos >= r.stop;
 
@@ -169,7 +169,7 @@ function rtPick(rt, t, cfg) {
 function rtTowers(rt, dt) {
   for (const t of state.towers) {
     const cfg = RT_TOWER[t[2]];
-    if (!cfg || towerHp(t) <= 0 || t === rt.off) continue;
+    if (!cfg || towerHp(t) <= 0 || !isBuilt(t) || t === rt.off) continue;
     let cd = (rt.cool.has(t) ? rt.cool.get(t) : 0) - dt;
     if (cd <= 0) {
       const target = rtPick(rt, t, cfg);

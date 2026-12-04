@@ -79,6 +79,19 @@ document.getElementById("game").innerHTML = `
       </div>
     </div>
 
+    <!-- LOADING OVERLAY -->
+    <div id="loading" hidden>
+      <div class="ld-title">WAVE BREAKER</div>
+      <div class="ld-step" id="loadingText"></div>
+      <div class="ld-bar"><i id="loadingFill"></i></div>
+      <div class="ld-tips">
+        <span>Tip: forest halves tower damage, mud doubles it.</span>
+        <span>Tip: poachers die when thirst or rations hit zero.</span>
+        <span>Tip: fences stall poachers, but they will cut through.</span>
+        <span>Tip: the AI never sees what you build after it locks its route.</span>
+      </div>
+    </div>
+
     <!-- END SCREEN OVERLAY -->
     <div id="endScreen">
       <div class="end-card">
