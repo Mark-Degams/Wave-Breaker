@@ -112,7 +112,7 @@ function handleCanvasClick(event) {
   if (!canBuildPhase()) return;
   const [x, y] = tileFromEvent(event);
   if (!inBounds(x, y)) return;
-  if (state.aiming) {                                   // second click: choose where the net lands
+  if (state.aiming) {
     const res = setAim(state.aiming, x, y);
     state.message = res.msg;
     if (res.ok) state.aiming = null;
@@ -120,7 +120,7 @@ function handleCanvasClick(event) {
   }
   if (!state.selected || state.selected === "hand") return;
   const here = state.towers.find(t => t[0] === x && t[1] === y && TOWER_TYPES[t[2]].aim);
-  if (here && state.selected === here[2]) {             // click an existing launcher with its card selected = re-aim
+  if (here && state.selected === here[2]) {
     state.aiming = here; state.message = "Click a tile in range to aim the net launcher."; draw(); return;
   }
   const result = buildTower(x, y, state.selected, state.dir);
@@ -208,7 +208,7 @@ function loop(now) {
     const sdt = dt * simSpeed;
     advanceBuilds(sdt);
     const healed = advanceHeals(sdt);
-    if ((healed || state.towers.some(t => t[6] > 0)) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }   // keeps construction and healing visible
+    if ((healed || state.towers.some(t => t[6] > 0)) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }
     state.countdown -= sdt;
     if (state.countdown <= 0) runDay();
     else updateCountdownUI();
@@ -267,15 +267,3 @@ document.addEventListener("keydown", e => {
 $("endMenuBtn").onclick = showHome;
 $("againBtn").onclick = newGame;
 $("showRoute").onchange = () => draw();
-
-$("psoBtn").onclick = async () => {
-  const depth = $("psoLevel") ? +$("psoLevel").value : 2;
-  $("psoBtn").disabled = true;
-  $("psoText").textContent = "PSO is running…";
-  const result = await runPSO({
-    depth, particles: 4, rounds: 2, games: 1,
-    onProgress: (done, total) => { $("psoText").textContent = `PSO ${done}/${total}…`; }
-  });
-  $("psoText").textContent = `${DIFFICULTY[depth].name}: bots win ${(result.rate * 100).toFixed(0)}% (target ${WIN_TARGET[depth] * 100}%)`;
-  $("psoBtn").disabled = false;
-};

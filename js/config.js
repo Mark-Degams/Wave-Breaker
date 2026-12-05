@@ -32,12 +32,12 @@ const WALL_STALL = 8;
 const SNIPER_PERIOD = 5;
 const SAB_DMG = 10;
 const SAB_REACH = 2;
-const AIM_R = 2;                       /* net launcher target zone radius, in tiles */
+const AIM_R = 2;
 
 const PRICE_STEP = 0.08;
 const SELL_REFUND = 0.5;
 const REPAIR_RATE = 0.5;
-const PROTECT_RADIUS = 1;              /* 3x3 around each waterhole or cache */
+const PROTECT_RADIUS = 1;
 
 const REGION_SIZE = 4;
 const REGION_BORDER_GAP = 10;
@@ -66,12 +66,11 @@ const SHARED_START = 3;
 const FUTURE_DISCOUNT = 0.5;
 
 const MAX_WAVES = 10;
-const SETUP_SECONDS = 60;             /* Day 1 build time */
-const BUILD_SECONDS = 30;             /* build time after each day, starts when the last poacher is gone */
+const SETUP_SECONDS = 60;
+const BUILD_SECONDS = 30;
 const ENEMIES_PER_WAVE = 10;
 const BOSS_WAVES = [4, 9];
 const BOSS_HEALTH = 70;
-const MS_PER_TILE = 60;
 const ENEMY_GAP = 1.5;
 const SPEED_UNIT = 24;
 
@@ -104,13 +103,12 @@ const DIFFICULTY = {
 };
 
 const AI_BASE = { w1: 1, w2: 3, w3: 8, overlap: 6, heat: 2, guess: 0.35, pSniper: 3, pCannon: 2, pPost: 1, splitFrom: 2 };
-/* Normal was tuned by PSO against the scripted bots (see pso.js); Easy and Hard keep the base values, which already met their targets */
+/* Normal uses tuned values; Easy and Hard use the base values */
 const AI_PRESETS = {
   1: { ...AI_BASE },
   2: { w1: 4.12, w2: 9.78, w3: 11.79, overlap: 9.22, heat: 0.79, guess: 0.42, pSniper: 2, pCannon: 4.51, pPost: 3.75, splitFrom: 2 },
   3: { ...AI_BASE }
 };
-const WIN_TARGET = { 1: 0.85, 2: 0.55, 3: 0.25 };
 
 const state = {
   terrain: [], waters: [], foods: [], spawns: [], weather: [], protect: [],

@@ -178,8 +178,8 @@ function makeNoise(cell) {
   };
 }
 const percentile = (values, p) => values.slice().sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))];
-const OPEN_LEFT = 0.12;        // share of the normal land that stays normal (0.10 to 0.20 = 80-90% covered)
-const MOUNTAIN_CUT = 0.93;     // higher = fewer mountains
+const OPEN_LEFT = 0.12;
+const MOUNTAIN_CUT = 0.93;
 
 function generateTerrain() {
   setWeather(null);
@@ -252,7 +252,7 @@ function generateTerrain() {
       const count = Math.round((min + randInt(max - min + 1)) * AREA);
       for (let misses = 0; list.length < count && misses < 60; ) {
         let best = null, bestD = -1;
-        for (let tries = 0; tries < 30; tries++) {          // best of 30 candidates = the one farthest from the rest
+        for (let tries = 0; tries < 30; tries++) {
           const x = 3 + randInt(GRID - 6), y = 3 + randInt(GRID - 6);
           if (t[tileId(x, y)] !== OPEN) continue;
           const d = spots.reduce((m, [sx, sy]) => Math.min(m, distSq(x, y, sx, sy)), INF);

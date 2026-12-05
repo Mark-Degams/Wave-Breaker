@@ -991,7 +991,7 @@ document.getElementById("home").innerHTML = `
         </div>
       </section>
 
-      <!-- FLOATING AI & PSO CONTROLS -->
+      <!-- FLOATING AI CONTROLS -->
       <div class="options-dock">
         <label class="toggle-chip" title="Prunes suboptimal minimax branches without changing the AI's final choice">
           <input type="checkbox" id="alphaBeta" checked>
@@ -1005,17 +1005,6 @@ document.getElementById("home").innerHTML = `
           <span class="toggle-text">Show AI route</span>
         </label>
 
-        <span class="dock-sep" aria-hidden="true"></span>
-
-        <select id="psoLevel" aria-label="Difficulty to tune">
-          <option value="1">Easy</option>
-          <option value="2" selected>Normal</option>
-          <option value="3">Hard</option>
-        </select>
-        <button id="psoBtn" type="button" title="Run Particle Swarm Optimization to tune the AI against scripted player bots">
-          Tune AI (PSO)
-        </button>
-        <span id="psoText" aria-live="polite"></span>
       </div>
     </main>
 

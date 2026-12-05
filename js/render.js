@@ -2,7 +2,7 @@
 
 const canvas = $("canvas");
 const BASE_PX = GRID * TILE;
-canvas.width = canvas.height = BASE_PX; // Native 1:1 pixel art resolution (scaled crisply via CSS image-rendering: pixelated)
+canvas.width = canvas.height = BASE_PX;
 const ctx = canvas.getContext("2d");
 
 const COLORS = {
@@ -22,13 +22,12 @@ const UNIT_META = {
 
 const SQUAD_COLORS = ["#d97706", "#c0392b", "#8e44ad"];
 const WEATHER_TINT = { heat: "rgba(255, 150, 40, 0.08)", cold: "rgba(150, 200, 255, 0.14)", fog: "rgba(235, 240, 245, 0.32)", storm: "rgba(40, 55, 90, 0.2)" };
-const TOWER_SPRITE = { cannon: "cannon_0", sniper: "drone_base" };   // placed-tower sprite when it differs from the type name
+const TOWER_SPRITE = { cannon: "cannon_0", sniper: "drone_base" };
 const UNIT_SPRITE = { hunter: "e_hunter", runner: "e_runner", porter: "e_porter", saboteur: "e_saboteur", boss: "e_boss" };
 const ANIMALS = [
   '<svg class="w-icon" viewBox="0 0 24 16"><ellipse cx="13" cy="8" rx="8" ry="5"/><circle cx="5" cy="7" r="3.5"/><path d="M2 8q-2 4 0 6" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round"/><rect x="9" y="11" width="2.4" height="4"/><rect x="16" y="11" width="2.4" height="4"/></svg>',
   '<svg class="w-icon" viewBox="0 0 24 16"><ellipse cx="12" cy="8.5" rx="8" ry="4.5"/><circle cx="19.5" cy="7.5" r="3"/><path d="M21 5.5L25 2.5L22.5 7Z"/><rect x="7" y="11" width="2.4" height="4"/><rect x="15" y="11" width="2.4" height="4"/></svg>'
 ];
-const planPath = u => state.plan.routes[Math.min(u.sq, state.plan.routes.length - 1)].path;
 
 const isHandMode = () => !state.selected || state.selected === "hand";
 
@@ -169,7 +168,7 @@ function getTileTooltipHTML(tx, ty) {
 }
 
 function updateTooltip(e) {
-  if (state.phase === "home" || cam.dragging || !isHandMode()) {   // "what is this" info only with the Hand tool
+  if (state.phase === "home" || cam.dragging || !isHandMode()) {
     tooltipEl.style.display = "none";
     return;
   }
@@ -215,7 +214,7 @@ function applyZoom(newZoom, pivotClientX, pivotClientY) {
     vp.scrollLeft = px * ratio - (pivotClientX !== undefined ? pivotClientX - rect.left : rect.width / 2);
     vp.scrollTop  = py * ratio - (pivotClientY !== undefined ? pivotClientY - rect.top : rect.height / 2);
   }
-  requestAnimationFrame(() => positionInspect());   // deferred: the inspect block is defined later in this file
+  requestAnimationFrame(() => positionInspect());
 }
 
 function centerOnTile(tx, ty) {
@@ -302,7 +301,7 @@ function initCameraControls() {
     }
 
     // Everything else pans (shift + wheel pans sideways)
-    const unit = e.deltaMode === 1 ? 32 : 1;          // some mice report lines instead of pixels
+    const unit = e.deltaMode === 1 ? 32 : 1;
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
     if (e.shiftKey && !dx) vp.scrollLeft += dy;
     else { vp.scrollLeft += dx; vp.scrollTop += dy; }
@@ -521,7 +520,7 @@ function drawTower(t, disabled) {
   SPRITES.draw(ctx, TOWER_SPRITE[type] || type, x, y, TILE);
   ctx.globalAlpha = 1;
   if (building) { drawConstruction(t, x, y, f, stage); return; }
-  if (type === "sniper") {                                   // the drone rests on its pad while docked
+  if (type === "sniper") {
     const d = state.rt && state.rt.drones.get(t);
     if (!d || d.state === "dock") SPRITES.draw(ctx, "drone_small", x, y - 1, TILE);
   }
@@ -590,7 +589,7 @@ function drawAimGuide() {
 function drawAimZones() {
   for (const t of state.towers) {
     if (!TOWER_TYPES[t[2]].aim || towerHp(t) <= 0) continue;
-    if (t !== inspectTower && t !== state.aiming) continue;   // the pattern is only visible in inspect or while aiming
+    if (t !== inspectTower && t !== state.aiming) continue;
     const [ax, ay] = aimOf(t), cx = (ax + 0.5) * TILE, cy = (ay + 0.5) * TILE;
     drawAimShape(ax, ay, "rgba(251, 191, 36, 0.16)", state.aiming === t ? "#fde68a" : "rgba(251, 191, 36, 0.8)");
     ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
@@ -604,7 +603,7 @@ function drawRanger(g) {
   const img = SPRITES.cache[name];
   if (!img) return;
   const cx = Math.round(g.x * TILE), py = Math.round(g.y * TILE - TILE / 2) - 1;
-  if ((g.face || 1) < 0) {                                   // sprites face right; flip for left
+  if ((g.face || 1) < 0) {
     ctx.save();
     ctx.translate(cx, 0);
     ctx.scale(-1, 1);
@@ -613,7 +612,7 @@ function drawRanger(g) {
   } else {
     ctx.drawImage(img, cx - TILE / 2, py, TILE, TILE);
   }
-  if (g.fight && g.cool > RT_TOWER.post.cd - 0.08) {         // strike flash at the baton tip
+  if (g.fight && g.cool > RT_TOWER.post.cd - 0.08) {
     ctx.fillStyle = "#fef08a";
     ctx.fillRect(g.face < 0 ? cx - TILE / 2 : cx + TILE / 2 - 2, py + 8, 2, 3);
   }
@@ -622,12 +621,12 @@ function drawRanger(g) {
 function drawDrones(rt) {
   const T = TILE, lock = RT_TOWER.sniper.lock;
   for (const [t, d] of rt.drones) {
-    if (!state.towers.includes(t) || towerHp(t) <= 0 || d.state === "dock") continue;   // docked drones are drawn on the pad
+    if (!state.towers.includes(t) || towerHp(t) <= 0 || d.state === "dock") continue;
     const hover = d.state === "lock" ? 5 + Math.sin(rt.t * 10) : 6;
     const x = Math.round(d.x * T - T / 2), y = Math.round(d.y * T - T / 2);
-    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";                   // ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
     ctx.fillRect(x + 4, y + 11, 8, 3);
-    if (d.state === "lock" && d.tgt) {                       // lock-on brackets close in on the target
+    if (d.state === "lock" && d.tgt) {
       const p = 1 - d.timer / lock, s = Math.round(9 - 4 * p);
       const bx = Math.round(d.tgt.x * T), by = Math.round(d.tgt.y * T);
       ctx.fillStyle = p > 0.75 ? "#fef08a" : "#f87171";
@@ -698,7 +697,7 @@ function drawEnemies(rt) {
   for (const r of rt.units) {
     if (r.state !== "walk") continue;
     const px = (r.x - 0.5) * T, py = (r.y - 0.5) * T;
-    const bob = r.blocked ? 0 : (Math.floor(rt.t * 6 + r.i) % 2 ? -1 : 0);   // small walking bob, still when blocked
+    const bob = r.blocked ? 0 : (Math.floor(rt.t * 6 + r.i) % 2 ? -1 : 0);
     SPRITES.draw(ctx, UNIT_SPRITE[r.u.trait], px, py + bob, T);
     if (r.flash > 0) { ctx.fillStyle = "rgba(255, 90, 90, 0.4)"; ctx.fillRect(px + 3, py + 3, T - 6, T - 6); }
     // bars wider than the sprite and outlined: health on top, water (left half) and rations (right half) below
@@ -865,7 +864,7 @@ function openInspect(x, y) {
   $("imAim").style.display = def.aim ? "" : "none";
   tooltipEl.style.display = "none";
   updateInspect();
-  draw();   // shows the range tiles
+  draw();
 }
 
 function closeInspect() { const had = inspectTower; inspectTower = null; inspectEl.hidden = true; if (had) draw(); }
@@ -958,7 +957,7 @@ $("imSell").onclick = () => {
 $("imAim").onclick = () => {
   const t = inspectTower;
   if (!t || !TOWER_TYPES[t[2]].aim || !isBuilt(t)) return;
-  state.aiming = t;          // works any time, including while a day is running
+  state.aiming = t;
   closeInspect();
   draw();
 };
@@ -999,7 +998,7 @@ function buildShop() {
       g.drawImage(sprite, 0, 0);
     }
     const dot = btn.querySelector(".info-dot");
-    dot.onclick = e => { e.stopPropagation(); showTowerInfo(id, dot); };   // opens the card without selecting the tower
+    dot.onclick = e => { e.stopPropagation(); showTowerInfo(id, dot); };
     btn.onclick = () => { state.selected = id; draw(); };
     shop.appendChild(btn);
   });
@@ -1189,8 +1188,8 @@ function placeTip(el) {
   const r = el.getBoundingClientRect(), w = uiTip.offsetWidth, h = uiTip.offsetHeight;
   const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
   let top = r.bottom + 10;
-  if (top + h > window.innerHeight - 8) top = r.top - h - 10;   // no room below: show above
-  if (el.closest("#shopDock")) {                       // shop cards: show the hint to the right
+  if (top + h > window.innerHeight - 8) top = r.top - h - 10;
+  if (el.closest("#shopDock")) {
     uiTip.style.left = Math.min(window.innerWidth - w - 8, r.right + 10) + "px";
     uiTip.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2)) + "px";
     return;
@@ -1202,7 +1201,7 @@ function placeTip(el) {
 document.addEventListener("mouseover", e => {
   const el = e.target.closest ? e.target.closest("[title], [data-tip]") : null;
   if (!el || !el.closest("#game")) { hideTip(); return; }
-  if (el.hasAttribute("title")) {            // take the text over so the native box never shows
+  if (el.hasAttribute("title")) {
     el.dataset.tip = el.getAttribute("title");
     el.removeAttribute("title");
   }

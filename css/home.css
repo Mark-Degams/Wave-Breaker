@@ -1,5 +1,5 @@
 /* Home screen (from home-preview.html). Every rule is scoped under #home so it cannot touch the game HUD. */
-#home[hidden] { display: none !important; }   /* showHome() / startGame() toggle the hidden attribute */
+#home[hidden] { display: none !important; }
 #home, #home * { box-sizing: border-box; }
 #home {
   font-family: "Chakra Petch", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -402,7 +402,7 @@
     }
 #home .difficulty:hover .diff-cta .arrow { transform: translateX(4px); }
 
-/* AI & PSO OPTIONS DOCK */
+/* AI OPTIONS DOCK */
 #home .options-dock {
       display: flex;
       flex-wrap: wrap;
@@ -484,49 +484,6 @@
       outline: 2px solid #fef08a;
       outline-offset: 2px;
     }
-#home .dock-sep {
-      width: 3px;
-      height: 22px;
-      background: #0b1210;
-    }
-#home #psoBtn {
-      font-family: var(--font-pixel);
-      font-size: 10px;
-      letter-spacing: 0.03em;
-      text-transform: uppercase;
-      padding: 9px 13px;
-      border-radius: 0;
-      border: 2px solid #0b1210;
-      background: #24521f;
-      color: #ffffff;
-      cursor: pointer;
-      box-shadow:
-        inset 0 2px 0 #6dbb52,
-        inset 0 -3px 0 #153412,
-        0 4px 0 #09100e;
-      transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.1s ease;
-    }
-#home #psoBtn:hover:not(:disabled) {
-      background: #3a7a2d;
-      transform: translateY(-2px);
-      box-shadow:
-        inset 0 2px 0 #6dbb52,
-        inset 0 -3px 0 #153412,
-        0 6px 0 #09100e;
-    }
-#home #psoBtn:active:not(:disabled) {
-      transform: translateY(2px);
-      box-shadow:
-        inset 0 2px 0 rgba(0, 0, 0, 0.25),
-        0 2px 0 #09100e;
-    }
-#home #psoBtn:disabled { opacity: 0.55; cursor: default; }
-#home #psoText {
-      font-size: 12.5px;
-      color: #6dbb52;
-      font-weight: 600;
-    }
-#home #psoText:empty { display: none; }
 #home .home-footer {
       display: flex;
       justify-content: center;
@@ -680,7 +637,6 @@
         flex-wrap: wrap;
         justify-content: center;
       }
-#home .dock-sep { display: none; }
 }
 /* Before-play intro state & bottom-left Play button */
 #home .scene-vignette,
@@ -757,16 +713,4 @@
         animation-iteration-count: 1 !important;
         transition-duration: 0.001ms !important;
       }
-}
-#home #psoLevel {
-  font-family: var(--font-pixel);
-  font-size: 10px;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  padding: 8px 8px;
-  border-radius: 0;
-  border: 2px solid #0b1210;
-  background: #13302c;
-  color: #e6fffb;
-  cursor: pointer;
 }

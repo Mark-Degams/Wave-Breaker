@@ -727,8 +727,8 @@ const BACKDROP_SVG = `
      - cloud layers  : each cloud is its own GPU layer moved by a compositor transform
      - vignette      : plain CSS gradient
    =========================================================================== */
-const SWAY_TREES   = false;  // true = trees sway again (a little more GPU work)
-const FIREFLY_COUNT = 8;     // original scene had 16
+const SWAY_TREES   = false;
+const FIREFLY_COUNT = 8;
 const LOW_FX = /[?&]lowfx\b/.test(location.search) ||
                (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -737,7 +737,7 @@ const host = document.getElementById("gameBackdrop");
 
 const tpl = document.createElement("template");
 tpl.innerHTML = BACKDROP_SVG.trim();
-const src = tpl.content.firstElementChild;          // becomes the static layer
+const src = tpl.content.firstElementChild;
 const srcDefs = src.querySelector("defs");
 
 function newLayer(cls) {
@@ -765,7 +765,7 @@ let flies = null;
 
 dyn.appendChild(takeDefs(["bdHeadlight", "bdRadarSweep", "bdRoad0", "bdRoad1"]));
 sky.appendChild(takeDefs(["bdBirdPath0", "bdBirdPath1"]));
-const details = document.createElementNS(NS, "g");   // ripples / radar / beacon go here
+const details = document.createElementNS(NS, "g");
 dyn.appendChild(details);
 
 /* 1) sort the top-level scene pieces into layers */
@@ -774,7 +774,7 @@ Array.from(src.children).forEach(el => {
   const cls = el.getAttribute("class") || "";
   const mp = el.querySelector(":scope > animateMotion > mpath");
 
-  if (mp) {                                           // jeeps (roads) and egrets (bird paths)
+  if (mp) {
     (/bdRoad/.test(mp.getAttribute("href")) ? dyn : sky).appendChild(el);
   } else if (/\bbd-tree\b/.test(cls)) {
     if (SWAY_TREES && /\bbd-sway\b/.test(cls)) treesS.appendChild(el);
@@ -784,7 +784,7 @@ Array.from(src.children).forEach(el => {
   } else if (el.querySelector(".bd-fly")) {
     flies = el;
   } else if (el.getAttribute("fill") === "url(#bdVig)") {
-    el.remove();                                      // replaced by a CSS gradient
+    el.remove();
   }
 });
 

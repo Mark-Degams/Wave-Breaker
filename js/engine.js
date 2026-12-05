@@ -66,7 +66,7 @@ function buildTower(x, y, type, dir = 0) {
 function sellTower(x, y) {
   const i = state.towers.findIndex(t => t[0] === x && t[1] === y);
   if (i < 0) return { ok: false, msg: "" };
-  const t = state.towers[i], refund = isBuilt(t) ? Math.floor(t[5] * SELL_REFUND) : t[5];   // cancelling a build refunds everything
+  const t = state.towers[i], refund = isBuilt(t) ? Math.floor(t[5] * SELL_REFUND) : t[5];
   state.towers.splice(i, 1);
   state.gold += refund;
   return { ok: true, msg: `${TOWER_TYPES[t[2]].name} sold for $${refund}.` };
@@ -84,18 +84,6 @@ function repairCost(t) {
 }
 const totalRepairCost = () => state.towers.reduce((sum, t) => sum + repairCost(t), 0);
 
-function repairAll() {
-  let spent = 0, count = 0;
-  const hurt = state.towers.filter(t => repairCost(t) > 0).sort((a, b) => repairCost(b) - repairCost(a));
-  for (const t of hurt) {
-    const cost = repairCost(t);
-    if (cost > state.gold) continue;
-    state.gold -= cost; spent += cost; count++;
-    t[4] = TOWER_TYPES[t[2]].hp;
-  }
-  return { spent, count };
-}
-
 function planWave(alphaBeta = true) {
   state.bought = [];
   const result = decide(state.towers, state.depth, alphaBeta, state.wave);
@@ -103,9 +91,6 @@ function planWave(alphaBeta = true) {
   state.candidates = withWeather(state.wave, () => routes(state.towers, spawnTile(state.wave)).map(r => r.path));
   return result;
 }
-
-const runSim = (wantTrace = false) =>
-  withWeather(state.wave, () => simulateWave(state.plan, state.towers, state.wave, wantTrace));
 
 /* applies a finished wave. The UI already took lives one by one while animating, so it passes applyLives = false. */
 function finishWave(sim, applyLives = true) {

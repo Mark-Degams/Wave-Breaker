@@ -1,3 +1,7 @@
+/* ============================================================
+   GAME SCREEN
+   ============================================================ */
+
 :root {
   --bg: #0d130c;
   --ink: #1e242b;
@@ -116,7 +120,7 @@ button:disabled { opacity: .45; cursor: default; }
   justify-content: center;
   min-width: 100%;
   min-height: 100%;
-  padding: 96px 120px 150px 120px; /* breathing room so edges clear floating HUD */
+  padding: 96px 120px 150px 120px;
 }
 
 #canvas {
@@ -362,13 +366,13 @@ button:disabled { opacity: .45; cursor: default; }
 .tower-btn.poor { opacity: .42; }
 
 #dirs {
-  position: absolute;               /* floats above the dock, takes no space in it */
+  position: absolute;
   bottom: calc(100% + 8px);
   left: 50%;
   transform: translateX(-50%);
   width: auto;
   white-space: nowrap;
-  display: none;                    /* render.js still switches this to flex for the net launcher */
+  display: none;
   gap: 6px;
   align-items: center;
   font-size: 11.5px;
@@ -517,7 +521,7 @@ button:disabled { opacity: .45; cursor: default; }
   transition: transform .5s steps(8);
   background: repeating-linear-gradient(90deg, #5fa844 0 10px, #4a8c36 10px 12px);
 }
-.ld-bar i::after {                      /* moving shine, so it never looks frozen */
+.ld-bar i::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -548,7 +552,7 @@ button:disabled { opacity: .45; cursor: default; }
   position: fixed;
   inset: 0;
   z-index: 55;
-  pointer-events: none;      /* the map stays pannable and clickable around the card */
+  pointer-events: none;
 }
 #inspectModal[hidden] { display: none; }
 .im-card {
@@ -912,7 +916,7 @@ button:disabled { opacity: .45; cursor: default; }
   position: fixed;
   left: 12px;
   bottom: 12px;
-  top: 120px;                       /* kept just under the health card by JS */
+  top: 120px;
   width: 224px;
   z-index: 21;
   display: flex;
@@ -943,7 +947,7 @@ button:disabled { opacity: .45; cursor: default; }
 #shop::-webkit-scrollbar-track { background: #0b1210; }
 #shop::-webkit-scrollbar-thumb { background: #3a7a2d; border: 2px solid #0b1210; }
 #shop .tower-btn { flex: 0 0 52px; width: 100%; }
-#shop #dirs {                       /* aim buttons float at the bottom center of the screen */
+#shop #dirs {
   position: fixed;
   left: 50%;
   bottom: 12px;
@@ -1000,3 +1004,92 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* aim net: top center, under the day bar */
 #shop #dirs { top: 78px; bottom: auto; }
+
+/* ============================================================
+   BACKDROP BEHIND THE MAP
+   ============================================================ */
+
+/* Lively surroundings behind the in-game map (see #gameBackdrop in index.html).
+   Performance notes: the scene is split into stacked SVG layers by js/views/backdrop-view.js.
+   Static layers are painted once and cached on the GPU; only small layers animate. */
+#gameBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #121d10;
+  contain: strict;
+}
+#gameBackdrop .bd-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#gameBackdrop .bd-static,
+#gameBackdrop .bd-dyn { will-change: transform; }
+
+/* cloud shadows: moved by the compositor (no repaint). 1600 units ~ 100% of width */
+#gameBackdrop .bd-cloudlayer {
+  overflow: visible;
+  will-change: transform;
+  animation: bdDrift 110s linear infinite;
+}
+@keyframes bdDrift {
+  from { transform: translate3d(-50%, 0, 0); }
+  to   { transform: translate3d(170%, 0, 0); }
+}
+
+/* vignette as a CSS gradient instead of a full-screen SVG rect */
+#gameBackdrop .bd-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 72% 72% at 50% 50%, rgba(8, 16, 12, 0) 55%, rgba(8, 16, 12, 0.65) 100%);
+}
+
+/* the pannable layer is see-through, so the scene shows around the map */
+#viewport { background: none; overscroll-behavior: none; }
+
+/* flat ring only: a blurred 60px shadow is repainted on every pan/zoom */
+#canvas {
+  box-shadow: 0 0 0 6px rgba(15, 24, 19, 0.55), 0 10px 0 6px rgba(0, 0, 0, 0.25);
+  will-change: transform;
+}
+
+/* animations that live in small dynamic layers */
+#gameBackdrop .bd-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bdRipple 4.6s ease-out infinite;
+}
+#gameBackdrop .bd-ripple.d2 { animation-delay: -1.5s; }
+#gameBackdrop .bd-ripple.d3 { animation-delay: -2.8s; }
+#gameBackdrop .bd-fly { animation: bdFloat 7s ease-in-out infinite; }
+#gameBackdrop .bd-fly.f2 { animation-duration: 9s;   animation-delay: -2s; }
+#gameBackdrop .bd-fly.f3 { animation-duration: 6s;   animation-delay: -3.5s; }
+#gameBackdrop .bd-fly.f4 { animation-duration: 10.5s; animation-delay: -1.2s; }
+
+/* only used when SWAY_TREES = true in backdrop-view.js */
+#gameBackdrop .bd-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
+  animation: bdSway 7s ease-in-out infinite alternate;
+}
+#gameBackdrop .bd-sway.s1 { animation-duration: 8.5s; animation-delay: -2s; }
+#gameBackdrop .bd-sway.s2 { animation-duration: 6s;   animation-delay: -4s; }
+
+@keyframes bdSway   { from { transform: scale(1) rotate(-0.6deg); } to { transform: scale(1.035) rotate(0.8deg); } }
+@keyframes bdRipple { 0% { transform: scale(0.6); opacity: .8; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes bdFloat  {
+  0%, 100% { transform: translate(0, 0); opacity: .25; }
+  50%      { transform: translate(18px, -22px); opacity: 1; }
+}
+
+/* hidden tab / ?lowfx / reduced motion (JS also pauses the SVG animations) */
+#gameBackdrop.paused *,
+#gameBackdrop.paused { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  #gameBackdrop * { animation: none !important; }
+}

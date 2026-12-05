@@ -8,45 +8,45 @@
    ============================================================================ */
 
 const PIXEL_PALETTE = {
-  ".": null,       // transparent
-  "K": "#1e242b",  // dark ink outline
-  "d": "#374151",  // charcoal / road / shadow
-  "h": "#94a3b8",  // light slate / metal
-  "M": "#4a5160",  // mountain rock
-  "m": "#353b47",  // mountain shadow
-  "D": "#2d333d",  // deep cliff shadow
-  "g": "#c8d6b9",  // savanna grass A
-  "G": "#bfd0ae",  // savanna grass B
-  "L": "#d6e2c7",  // sunlit grass / sand highlight
-  "s": "#e8c97a",  // desert sand / bank
-  "S": "#c9a652",  // desert dune shadow
-  "i": "#f1f5f9",  // snow / white highlight / tusks
-  "I": "#cbd5e1",  // snow shadow / wire
-  "u": "#a68a64",  // wetland mud
-  "U": "#826949",  // mud puddle
-  "f": "#6b9e78",  // forest floor
-  "T": "#3b6e4c",  // forest tree canopy / teal dark
-  "t": "#2a9d8f",  // lookout teal / bright leaf
-  "r": "#2f6fb0",  // river deep blue
-  "R": "#5ea0db",  // river mid ripple
-  "w": "#3da5d9",  // waterhole turquoise
-  "W": "#7fc8eb",  // waterhole shimmer
-  "H": "#475569",  // wildlife silhouette (rhino/elephant)
-  "b": "#9c6b3e",  // timber bridge / wood
-  "B": "#6d4827",  // dark wood / leather / poacher khaki
-  "c": "#4d6332",  // camo olive (supply crate & high-evasion cloak)
-  "p": "#2b6cb0",  // patrol post blue
-  "P": "#3b82f6",  // patrol bright blue
-  "a": "#d97706",  // net launcher safety amber
-  "A": "#f59e0b",  // net launcher highlight
-  "y": "#facc15",  // gold badge / road stripe / radar beacon
-  "C": "#06b6d4",  // surveillance drone cyan optics
-  "e": "#8c2f2f",  // saboteur cloak
-  "E": "#ef4444",  // saboteur highlight
-  "x": "#2b2b2b",  // kingpin coat
-  "n": "#22c55e",  // repair green
-  "N": "#15803d",  // repair green shadow
-  "k": "#f2c9a0"   // ranger skin
+  ".": null,
+  "K": "#1e242b",
+  "d": "#374151",
+  "h": "#94a3b8",
+  "M": "#4a5160",
+  "m": "#353b47",
+  "D": "#2d333d",
+  "g": "#c8d6b9",
+  "G": "#bfd0ae",
+  "L": "#d6e2c7",
+  "s": "#e8c97a",
+  "S": "#c9a652",
+  "i": "#f1f5f9",
+  "I": "#cbd5e1",
+  "u": "#a68a64",
+  "U": "#826949",
+  "f": "#6b9e78",
+  "T": "#3b6e4c",
+  "t": "#2a9d8f",
+  "r": "#2f6fb0",
+  "R": "#5ea0db",
+  "w": "#3da5d9",
+  "W": "#7fc8eb",
+  "H": "#475569",
+  "b": "#9c6b3e",
+  "B": "#6d4827",
+  "c": "#4d6332",
+  "p": "#2b6cb0",
+  "P": "#3b82f6",
+  "a": "#d97706",
+  "A": "#f59e0b",
+  "y": "#facc15",
+  "C": "#06b6d4",
+  "e": "#8c2f2f",
+  "E": "#ef4444",
+  "x": "#2b2b2b",
+  "n": "#22c55e",
+  "N": "#15803d",
+  "k": "#f2c9a0"
 };
 
 const PIXEL_GRIDS = {

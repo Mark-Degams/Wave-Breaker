@@ -7,7 +7,7 @@
 
    Units: positions are path indexes (floats), tile coordinates are floats with the tile centre at +0.5.
    One old "tick" = RT.TICK seconds, so per-tick rules (idle drain, sabotage damage, fence damage) keep their scale. */
-const RT = { DT: 1 / 30, TPS: 1.25, TICK: 0.8, MAX_TIME: 600 };   /* TICK = 1 / TPS: the time a baseline poacher needs for one tile */
+const RT = { DT: 1 / 30, TPS: 1.25, TICK: 0.8, MAX_TIME: 600 };
 
 /* cd: seconds between shots. speed: projectile tiles/second. pick: "front" = closest to the exit, "tank" = most health left.
    splash: radius in tiles that a landing shot hurts. Tuning knobs, expect to change them after playtesting. */
@@ -15,7 +15,7 @@ const RT_TOWER = {
   post:   { cd: 1.0, dmg: 6,  speed: 14, roam: true },
   watch:  { cd: 0.5, dmg: 4,  speed: 26, pick: "front" },
   cannon: { cd: 2.4, dmg: 36, speed: 5,  pick: "front", splash: 1.3, fixed: true, zone: true },
-  sniper: { cd: 0.8, dmg: 100, speed: 9, pick: "tank", drone: true, lock: 2 }   // cd = rearm time at the base, speed = flight speed, lock = seconds hovering before the strike
+  sniper: { cd: 0.8, dmg: 100, speed: 9, pick: "tank", drone: true, lock: 2 }
 };
 /* two rangers per post. reach: fight distance in tiles. slow: how much an engaged poacher is slowed. */
 const RANGER = { count: 2, roamSpeed: 1.2, speed: 2.6, reach: 2, slow: 0.35, wait: 0.6 };
@@ -137,7 +137,7 @@ function rtMove(rt, r, dt) {
     while (move > 1e-9 && r.state === "walk") {
       const next = Math.floor(r.pos + 1e-9) + 1;
       const wall = rtWallAt(rt, path[next]);
-      const limit = wall ? next - 0.4 : next;       // a fence stops a poacher just before its tile
+      const limit = wall ? next - 0.4 : next;
       const room = limit - r.pos;
       if (room <= 1e-9) { r.blocked = true; r.wall = wall; break; }
       const step = Math.min(move, room);
@@ -163,7 +163,7 @@ function rtPick(rt, t, cfg, skip) {
     if (!rtActive(r) || (skip && skip(r))) continue;
     const tile = rtTile(r);
     if (!inTowerRange(tileX(tile), tileY(tile), t)) continue;
-    const s = cfg.pick === "tank" ? r.hp : r.pos;      // "front" = furthest along its route
+    const s = cfg.pick === "tank" ? r.hp : r.pos;
     if (!best || s > score) { best = r; score = s; }
   }
   return best;
@@ -207,7 +207,7 @@ function rtStepTo(g, tx, ty, step, cx, cy, leash) {
     if (Math.abs(dx) > 0.02) g.face = dx > 0 ? 1 : -1;
   }
   const ox = g.x - cx, oy = g.y - cy, od = Math.hypot(ox, oy);
-  if (od > leash) { g.x = cx + ox / od * leash; g.y = cy + oy / od * leash; }   // rangers never leave the post's area
+  if (od > leash) { g.x = cx + ox / od * leash; g.y = cy + oy / od * leash; }
 }
 
 function rtRangers(rt, dt) {
@@ -234,8 +234,8 @@ function rtRangers(rt, dt) {
       if (g.tgt) {
         const r = g.tgt;
         if (Math.hypot(r.x - g.x, r.y - g.y) > RANGER.reach) {
-          rtStepTo(g, r.x, r.y, RANGER.speed * dt, cx, cy, leash);       // close in
-        } else {                                                        // fighting: stand still and hit
+          rtStepTo(g, r.x, r.y, RANGER.speed * dt, cx, cy, leash);
+        } else {
           r.engaged = 0.2;
           g.fight = true; g.face = r.x >= g.x ? 1 : -1;
           if (g.cool <= 0) {
@@ -243,7 +243,7 @@ function rtRangers(rt, dt) {
             g.cool = cfg.cd;
           }
         }
-      } else if (g.wp) {                                                // roam
+      } else if (g.wp) {
         rtStepTo(g, g.wp[0], g.wp[1], RANGER.roamSpeed * dt, cx, cy, leash);
         if (Math.hypot(g.wp[0] - g.x, g.wp[1] - g.y) < 0.05) { g.wp = null; g.idle = RANGER.wait * (0.5 + rtRand(rt)); }
       } else if ((g.idle -= dt) <= 0) {
@@ -263,7 +263,7 @@ function rtDrones(rt, dt) {
     let d = rt.drones.get(t);
     if (!d) { d = { x: cx, y: cy, state: "dock", tgt: null, timer: 0, cool: 0 }; rt.drones.set(t, d); }
     if (towerHp(t) <= 0) continue;
-    const grounded = t === rt.off;                                  // storm: no launches, an airborne drone heads home
+    const grounded = t === rt.off;
     if (grounded && d.state !== "dock") { d.state = "back"; d.tgt = null; }
     const fly = (tx, ty) => {
       const dx = tx - d.x, dy = ty - d.y, dist = Math.hypot(dx, dy), step = cfg.speed * dt;
@@ -271,9 +271,9 @@ function rtDrones(rt, dt) {
       d.x += dx / dist * step; d.y += dy / dist * step;
       return false;
     };
-    const valid = r => r && rtActive(r) && Math.hypot(r.x - cx, r.y - cy) <= range + 2;   // tether to the base
+    const valid = r => r && rtActive(r) && Math.hypot(r.x - cx, r.y - cy) <= range + 2;
     const claimed = r => { for (const o of rt.drones.values()) if (o !== d && o.tgt === r) return true; return false; };
-    const pick = () => rtPick(rt, t, cfg, claimed);                  // never a poacher another drone already has
+    const pick = () => rtPick(rt, t, cfg, claimed);
 
     if (d.state === "dock") {
       d.cool -= dt;
@@ -287,17 +287,17 @@ function rtDrones(rt, dt) {
     } else if (d.state === "lock") {
       if (!valid(d.tgt)) { d.tgt = pick(); d.state = d.tgt ? "out" : "back"; }
       else {
-        d.x = d.tgt.x; d.y = d.tgt.y;                               // hovers right above it
+        d.x = d.tgt.x; d.y = d.tgt.y;
         d.timer -= dt;
         if (d.timer <= 0) {
           rt.fx.push({ k: "ring", x: d.tgt.x, y: d.tgt.y, r: 0.9, age: 0 });
           rtHurt(rt, d.tgt, cfg.dmg);
-          d.tgt = pick();                                           // another poacher already in range: no trip home
+          d.tgt = pick();
           d.state = d.tgt ? "out" : "back";
         }
       }
     } else if (d.state === "back") {
-      const next = grounded ? null : pick();                       // an enemy is already in range: go straight there
+      const next = grounded ? null : pick();
       if (next) { d.tgt = next; d.state = "out"; }
       else if (fly(cx, cy)) { d.state = "dock"; d.cool = cfg.cd; }
     }
@@ -311,7 +311,7 @@ function rtPickZone(rt, t) {
   for (const r of rt.units) {
     if (!rtActive(r)) continue;
     const tile = rtTile(r);
-    if (!AIM_SET.has((tileX(tile) - ax) * 64 + (tileY(tile) - ay))) continue;   // the same pixel circle the player sees
+    if (!AIM_SET.has((tileX(tile) - ax) * 64 + (tileY(tile) - ay))) continue;
     if (!best || r.pos > best.pos) best = r;
   }
   return best;
@@ -322,7 +322,7 @@ function rtShots(rt, dt) {
   for (const s of rt.shots) {
     if (!s.fixed) {
       if (rtActive(s.tgt)) { s.tx = s.tgt.x; s.ty = s.tgt.y; }
-      else if (!s.splash) continue;                     // the target is gone, a single shot fizzles
+      else if (!s.splash) continue;
     }
     const dx = s.tx - s.x, dy = s.ty - s.y, dist = Math.hypot(dx, dy), step = s.speed * dt;
     s.ox = s.x; s.oy = s.y;
