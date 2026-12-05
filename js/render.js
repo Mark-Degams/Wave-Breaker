@@ -1156,6 +1156,7 @@ function drawScene(pos) {
       if (inBounds(rx, ry) && !isSolid(state.terrain[tileId(rx, ry)])) ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE);
     }
   }
+  if (typeof FX !== "undefined") FX.drawGround(ctx);
   state.towers.forEach(t => { if (towerHp(t) > 0) drawTower(t, rt && rt.off === t); });
   drawAimZones();
   drawAimGuide();
@@ -1166,6 +1167,7 @@ function drawScene(pos) {
     ctx.fillRect(0, 0, BASE_PX, BASE_PX);
   }
   if (state.rt) drawEnemies(state.rt);
+  if (typeof FX !== "undefined") FX.drawAir(ctx);
 }
 
 function draw(pos) {

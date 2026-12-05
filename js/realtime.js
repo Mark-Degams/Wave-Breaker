@@ -24,7 +24,8 @@ function startRealtime(plan, wave) {
   const units = waveUnits(wave), towers = state.towers;
   const rt = {
     t: 0, wave, plan, done: false, shots: [], fx: [], units: [], cool: new Map(),
-    off: null, walls: new Map(), wallCount: -1, rangers: new Map(), drones: new Map(), rng: 12345
+    off: null, walls: new Map(), wallCount: -1, rangers: new Map(), drones: new Map(), rng: 12345,
+    bounty: 0, kills: new Map(), credit: new Map()
   };
 
   if (WEATHER[WX.type].disable) {
@@ -74,6 +75,15 @@ function rtKill(r, cause) {
   r.state = "dead";
   r.cause = cause;
   r.deadIdx = Math.max(0, Math.min(r.path.length - 1, Math.round(r.pos)));
+  if (typeof FX !== "undefined") FX.died(r, cause);
+}
+
+/* gold for every poacher a patrol stops, paid the moment it falls; also tallies kills per patrol for the day summary */
+function rtBounty(rt, r) {
+  const gain = DIFFICULTY[state.depth].kill;
+  state.gold += gain;
+  rt.bounty += gain;
+  if (r.killer) rt.kills.set(r.killer, (rt.kills.get(r.killer) || 0) + 1);
 }
 
 /* returns true if this drain ended the poacher */
@@ -91,18 +101,20 @@ function rtEnter(r, k) {
   if (k === r.path.length - 1) {
     r.state = "exit";
     state.lives -= r.u.tr.leak;
+    if (typeof FX !== "undefined") FX.escaped(r);
     return true;
   }
   return false;
 }
 
-function rtHurt(rt, r, dmg) {
+function rtHurt(rt, r, dmg, src) {
   const type = state.terrain[rtTile(r)];
   const d = dmg * (type === MUD ? MUD_DAMAGE : type === FOREST ? FOREST_DAMAGE : 1) * (1 - r.u.armor);
   r.hp -= d;
+  if (src) rt.credit.set(src, (rt.credit.get(src) || 0) + d);
   r.flash = 0.14;
   rt.fx.push({ k: "txt", x: r.x, y: r.y - 0.6, text: String(Math.max(1, Math.round(d))), age: 0 });
-  if (r.hp <= 0) rtKill(r, "tower");
+  if (r.hp <= 0) { r.killer = src; rtKill(r, "tower"); rtBounty(rt, r); }
 }
 
 function rtRefreshWalls(rt) {
@@ -181,7 +193,8 @@ function rtTowers(rt, dt) {
         if (!target) break;
         picked.push(target);
         const sx = t[0] + 0.5, sy = t[1] + 0.5;
-        rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: cfg.splash || 0, fixed: !!cfg.fixed });
+        rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: cfg.splash || 0, fixed: !!cfg.fixed, src: t });
+        if (typeof FX !== "undefined") FX.shot(t[2]);
       }
       cd = picked.length ? cfg.cd / rateMult(t) : 0;
     }
@@ -239,7 +252,8 @@ function rtRangers(rt, dt) {
           r.engaged = 0.2;
           g.fight = true; g.face = r.x >= g.x ? 1 : -1;
           if (g.cool <= 0) {
-            rt.shots.push({ x: g.x, y: g.y, ox: g.x, oy: g.y, tgt: r, tx: r.x, ty: r.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: "post", splash: 0 });
+            rt.shots.push({ x: g.x, y: g.y, ox: g.x, oy: g.y, tgt: r, tx: r.x, ty: r.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: "post", splash: 0, src: t });
+            if (typeof FX !== "undefined") FX.shot("post");
             g.cool = cfg.cd / rateMult(t);
           }
         }
@@ -293,7 +307,8 @@ function rtDrones(rt, dt) {
           d.timer -= dt;
           if (d.timer <= 0) {
             rt.fx.push({ k: "ring", x: d.tgt.x, y: d.tgt.y, r: 0.9, age: 0 });
-            rtHurt(rt, d.tgt, cfg.dmg * dmgMult(t));
+            if (typeof FX !== "undefined") FX.shot("sniper");
+            rtHurt(rt, d.tgt, cfg.dmg * dmgMult(t), t);
             d.tgt = pick();
             d.state = d.tgt ? "out" : "back";
           }
@@ -332,10 +347,10 @@ function rtShots(rt, dt) {
     if (dist > step) { s.x += dx / dist * step; s.y += dy / dist * step; live.push(s); continue; }
     if (s.splash) {
       rt.fx.push({ k: "ring", x: s.tx, y: s.ty, r: s.splash, age: 0 });
-      for (const r of rt.units) if (rtActive(r) && Math.hypot(r.x - s.tx, r.y - s.ty) <= s.splash) rtHurt(rt, r, s.dmg);
+      for (const r of rt.units) if (rtActive(r) && Math.hypot(r.x - s.tx, r.y - s.ty) <= s.splash) rtHurt(rt, r, s.dmg, s.src);
     } else {
       rt.fx.push({ k: "ring", x: s.tx, y: s.ty, r: 0.4, age: 0 });
-      rtHurt(rt, s.tgt, s.dmg);
+      rtHurt(rt, s.tgt, s.dmg, s.src);
     }
   }
   rt.shots = live;

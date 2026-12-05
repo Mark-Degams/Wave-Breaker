@@ -25,6 +25,7 @@ function showHome() {
   setPaused(false);
   closeInspect();
   state.phase = "home";
+  FX.reset();
   state.rt = null;
   document.querySelector(".wrap").classList.remove("big");
   $("game").hidden = true;
@@ -86,7 +87,7 @@ function lockPlan() {
 function newGame() {
   let lock = "";
   runLoading([
-    ["Generating the reserve...", 0.3, () => newMatch(state.depth)],
+    ["Generating the reserve...", 0.3, () => { newMatch(state.depth); FX.reset(); }],
     ["The poachers are plotting...", 0.75, () => { lock = lockPlan(); }],
     ["Deploying rangers...", 1, () => finishNewGame(lock)]
   ]);
@@ -141,6 +142,7 @@ function runDay() {
   state.phase = "run";
   state.countdown = 0;
   state.rt = withWeather(state.wave, () => startRealtime(state.plan, state.wave));
+  FX.dayStart(state.wave);
   state.message = `Day ${state.wave + 1} is under way. You can keep building while it runs.`;
   draw();
 }
@@ -189,7 +191,8 @@ function finishDay(rt) {
   if (sabotaged) note += ` Saboteurs destroyed ${sabotaged} patrol${sabotaged > 1 ? "s" : ""}.`;
   if (totalRepairCost()) note += ` Repairs would cost $${totalRepairCost()}.`;
   const summary = `Day ${state.wave}: ${fin.leaked}/${fin.total} poachers escaped` +
-                  (fin.lost ? ` (${fin.lost} wildlife lost)` : "") + `. +$${fin.earned}.${note}`;
+                  (fin.lost ? ` (${fin.lost} wildlife lost)` : "") + `. +$${fin.earned + (rt.bounty || 0)}.${note}`;
+  FX.summary(fin, rt);
 
   // the 30 s build window starts once the AI has locked the next day's route (a frame later, so the summary shows first)
   state.phase = "planning";

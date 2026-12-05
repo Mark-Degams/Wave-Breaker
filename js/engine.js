@@ -17,7 +17,11 @@ function newMatch(depth) {
 const isBuilt = t => !(t[6] > 0);
 const buildFrac = t => isBuilt(t) ? 1 : 1 - t[6] / BUILD_TIME[t[2]];
 function advanceBuilds(dt) {
-  for (const t of state.towers) if (t[6] > 0) t[6] = Math.max(0, t[6] - dt);
+  for (const t of state.towers) {
+    if (!(t[6] > 0)) continue;
+    t[6] = Math.max(0, t[6] - dt);
+    if (t[6] === 0) if (typeof FX !== "undefined") FX.built(t);
+  }
 }
 
 /* support towers heal every other built patrol in their range; returns true if anything changed */
@@ -60,6 +64,7 @@ function buildTower(x, y, type, dir = 0) {
   tower[6] = BUILD_TIME[type];
   state.towers.push(tower);
   if (state.phase === "place" || state.phase === "run") state.bought.push(type);
+  if (typeof FX !== "undefined") FX.placed(x, y);
   return { ok: true, msg: `${def.name} started: ${BUILD_TIME[type]} s to build. Funding left: $${state.gold}.` };
 }
 
@@ -117,7 +122,7 @@ function finishWave(sim, applyLives = true) {
     if (sim.cause[i] === "hunger") starved++;
   });
   if (applyLives) state.lives -= lost;
-  const earned = d.income + state.wave * INCOME_PER_DAY + stopped * d.kill;
+  const earned = d.income + state.wave * INCOME_PER_DAY; // kill bounty is paid per kill in realtime.js
   state.gold += earned;
 
   const lostTowers = [];
