@@ -23,7 +23,8 @@ const UNIT_META = {
 const SQUAD_COLORS = ["#d97706", "#c0392b", "#8e44ad"];
 const WEATHER_TINT = { heat: "rgba(255, 150, 40, 0.08)", cold: "rgba(150, 200, 255, 0.14)", fog: "rgba(235, 240, 245, 0.32)", storm: "rgba(40, 55, 90, 0.2)" };
 const TOWER_SPRITE = { cannon: "cannon_0", sniper: "drone_base" };
-const UNIT_SPRITE = { hunter: "e_hunter", runner: "e_runner", porter: "e_porter", saboteur: "e_saboteur", boss: "e_boss" };
+const UNIT_SPRITE = { hunter: "e_hunter", runner: "e_runner", porter: "e_porter", saboteur: "e_saboteur", boss: "e_boss", rover: "e_runner", medic: "e_hunter", tunneler: "e_porter", warlord: "e_boss" };
+const UNIT_PIP = { rover: "#f59e0b", medic: "#22c55e", tunneler: "#a16207", warlord: "#a855f7" };
 const ANIMALS = [
   '<svg class="w-icon" viewBox="0 0 24 16"><ellipse cx="13" cy="8" rx="8" ry="5"/><circle cx="5" cy="7" r="3.5"/><path d="M2 8q-2 4 0 6" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round"/><rect x="9" y="11" width="2.4" height="4"/><rect x="16" y="11" width="2.4" height="4"/></svg>',
   '<svg class="w-icon" viewBox="0 0 24 16"><ellipse cx="12" cy="8.5" rx="8" ry="4.5"/><circle cx="19.5" cy="7.5" r="3"/><path d="M21 5.5L25 2.5L22.5 7Z"/><rect x="7" y="11" width="2.4" height="4"/><rect x="15" y="11" width="2.4" height="4"/></svg>'
@@ -124,7 +125,7 @@ function getTileTooltipHTML(tx, ty) {
 
   // 3. Spawn Region check
   if (state.spawns && state.spawns.length && state.phase !== "home") {
-    const wave = Math.min(state.wave, MAX_WAVES - 1);
+    const wave = state.wave;
     const [rx, ry] = spawnInfo(wave).region;
     const inCore = tx >= rx && tx < rx + REGION_SIZE && ty >= ry && ty < ry + REGION_SIZE;
     const inMargin = tx >= rx - ZONE_MARGIN && tx < rx + REGION_SIZE + ZONE_MARGIN &&
@@ -348,7 +349,7 @@ function initCameraControls() {
   if (reset) reset.onclick = fitMapToScreen;
   if (cspawn) cspawn.onclick = () => {
     if (state.spawns && state.spawns.length) {
-      const [rx, ry] = spawnInfo(Math.min(state.wave, MAX_WAVES - 1)).region;
+      const [rx, ry] = spawnInfo(state.wave).region;
       centerOnTile(rx + REGION_SIZE / 2, ry + REGION_SIZE / 2);
     }
   };
@@ -431,7 +432,7 @@ function drawSpawnRegions() {
     (region[0] - margin) * TILE, (region[1] - margin) * TILE,
     (REGION_SIZE + 2 * margin) * TILE, (REGION_SIZE + 2 * margin) * TILE
   ];
-  const wave = Math.min(state.wave, MAX_WAVES - 1);
+  const wave = state.wave;
 
   const zone = box(spawnInfo(wave).region, ZONE_MARGIN);
   ctx.fillStyle = "rgba(30, 36, 43, 0.06)";
@@ -521,13 +522,20 @@ function drawTower(t, disabled) {
   ctx.globalAlpha = 1;
   if (building) { drawConstruction(t, x, y, f, stage); return; }
   if (type === "sniper") {
-    const d = state.rt && state.rt.drones.get(t);
-    if (!d || d.state === "dock") SPRITES.draw(ctx, "drone_small", x, y - 1, TILE);
+    const list = state.rt && state.rt.drones.get(t);
+    if (!list || list.some(d => d.state === "dock")) SPRITES.draw(ctx, "drone_small", x, y - 1, TILE);
   }
 
   if (disabled) {
     ctx.fillStyle = "rgba(20, 26, 36, 0.55)";
     ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+  }
+  const ups = lvDmg(t) + lvSpd(t) - 2;
+  if (ups > 0) {
+    const label = String(ups), w = label.length * 4 + 1;
+    ctx.fillStyle = attackers(t) > 1 ? "rgba(126, 34, 206, 0.85)" : "rgba(0, 0, 0, 0.6)";
+    ctx.fillRect(x + TILE - w - 1, y + 1, w + 1, 7);
+    drawPixelText(label, x + TILE - w, y + 2, "#fde68a");
   }
   const hp = towerHp(t);
   if (def.wall || hp < def.hp) {
@@ -620,7 +628,7 @@ function drawRanger(g) {
 
 function drawDrones(rt) {
   const T = TILE, lock = RT_TOWER.sniper.lock;
-  for (const [t, d] of rt.drones) {
+  for (const [t, list] of rt.drones) for (const d of list) {
     if (!state.towers.includes(t) || towerHp(t) <= 0 || d.state === "dock") continue;
     const hover = d.state === "lock" ? 5 + Math.sin(rt.t * 10) : 6;
     const x = Math.round(d.x * T - T / 2), y = Math.round(d.y * T - T / 2);
@@ -699,6 +707,7 @@ function drawEnemies(rt) {
     const px = (r.x - 0.5) * T, py = (r.y - 0.5) * T;
     const bob = r.blocked ? 0 : (Math.floor(rt.t * 6 + r.i) % 2 ? -1 : 0);
     SPRITES.draw(ctx, UNIT_SPRITE[r.u.trait], px, py + bob, T);
+    if (UNIT_PIP[r.u.trait]) { ctx.fillStyle = "#06090a"; ctx.fillRect(px + 1, py + 2, 5, 5); ctx.fillStyle = UNIT_PIP[r.u.trait]; ctx.fillRect(px + 2, py + 3, 3, 3); }
     if (r.flash > 0) { ctx.fillStyle = "rgba(255, 90, 90, 0.4)"; ctx.fillRect(px + 3, py + 3, T - 6, T - 6); }
     // bars wider than the sprite and outlined: health on top, water (left half) and rations (right half) below
     const bw = T + 4, bx = px - 2, by = py - 9, frac = Math.max(0, r.hp / r.u.health);
@@ -822,6 +831,10 @@ const inspectEl = (() => {
       <div class="bar im-bar"><i id="imHpFill"></i></div>
       <div id="imRows"></div>
       <div id="imNote"></div>
+      <div class="im-actions" id="imUpgrades">
+        <button id="imUpDmg"></button>
+        <button id="imUpSpd"></button>
+      </div>
       <div class="im-actions">
         <button id="imAim">Aim</button>
         <button id="imRepair"></button>
@@ -834,16 +847,21 @@ const inspectEl = (() => {
 let inspectTower = null;
 
 function towerRows(t) {
-  const id = t[2], def = TOWER_TYPES[id], rows = [["Paid", "$" + (t[5] || def.cost)]];
+  const id = t[2], def = TOWER_TYPES[id], rt = RT_TOWER[id] || {};
+  const dmg = +((rt.dmg || 0) * dmgMult(t)).toFixed(1), cd = +((rt.cd || 0) / rateMult(t)).toFixed(2), n = attackers(t);
+  const rows = [["Paid", "$" + (t[5] || def.cost)]];
+  if (isUpgradable(t)) rows.push(["Levels", `damage ${lvDmg(t)} · speed ${lvSpd(t)}`]);
   if (def.wall) rows.push(["Effect", "Must be cut through"]);
   else if (def.heal) rows.push(["Heals", def.heal + " hp/s per patrol"], ["Range", def.range + " tiles"]);
-  else if (def.single) rows.push(["Strike", RT_TOWER[id].dmg + " damage after a " + RT_TOWER[id].lock + " s lock-on"], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"]);
-  else if (def.aim) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Launch range", def.range + " tiles"], ["Aim", aimOf(t).join(", ")]);
-  else if ((RT_TOWER[id] || {}).roam) rows.push(["Damage", RANGER.count + " rangers × " + RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
-  else if (def.hole) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"], ["Blind zone", def.hole + " tiles"]);
-  else rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"]);
+  else if (def.single) rows.push(["Strike", dmg + " damage after a " + rt.lock + " s lock-on"], ["Drones", String(n)], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"]);
+  else if (def.aim) rows.push(["Damage", dmg + " every " + cd + " s (splash)" + (n > 1 ? " × " + n : "")], ["Launch range", def.range + " tiles"], ["Aim", aimOf(t).join(", ")]);
+  else if (rt.roam) rows.push(["Damage", (RANGER.count + n - 1) + " rangers × " + dmg + " every " + cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
+  else if (def.hole) rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"], ["Blind zone", def.hole + " tiles"]);
+  else rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"]);
   return rows;
 }
+
+const renderInspectRows = t => { $("imRows").innerHTML = towerRows(t).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join(""); };
 
 function openInspect(x, y) {
   const t = state.towers.find(t => t[0] === x && t[1] === y);
@@ -858,10 +876,11 @@ function openInspect(x, y) {
   g.imageSmoothingEnabled = false;
   const sprite = SPRITES.cache[TOWER_SPRITE[id] || id];
   if (sprite) g.drawImage(sprite, 0, 0);
-  $("imRows").innerHTML = towerRows(t).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
+  renderInspectRows(t);
   inspectDragged = false;
   inspectEl.hidden = false;
   $("imAim").style.display = def.aim ? "" : "none";
+  $("imUpgrades").style.display = isUpgradable(t) ? "" : "none";
   tooltipEl.style.display = "none";
   updateInspect();
   draw();
@@ -928,10 +947,17 @@ function updateInspect() {
   repairBtn.disabled = running || repairCostNow <= 0 || repairCostNow > state.gold;
   sellBtn.disabled = running;
   $("imAim").disabled = !built;
+  if (isUpgradable(t)) {
+    for (const [btnId, track, label] of [["imUpDmg", "dmg", "Damage"], ["imUpSpd", "spd", "Speed"]]) {
+      const cost = upgradeCost(t, track), lv = track === "dmg" ? lvDmg(t) : lvSpd(t), btn = $(btnId);
+      setText(btn, cost === null ? `${label} MAX` : `${label} Lv${lv} → ${lv + 1}  $${cost}`);
+      btn.disabled = running || !built || cost === null || cost > state.gold;
+    }
+  }
 
   let note = "";
   if (!built) note = `Under construction: ${Math.ceil(t[6])} s left`;
-  else if (running) note = "Selling and repairing are locked while a day is running.";
+  else if (running) note = "Selling, repairing and upgrading are locked while a day is running.";
   else if (repairCostNow > state.gold) note = `Not enough funding to repair (need $${repairCostNow}).`;
   setText($("imNote"), note);
   positionInspect();
@@ -946,6 +972,15 @@ $("imRepair").onclick = () => {
   if (r.msg) state.message = r.msg;
   draw();
 };
+for (const [btnId, track] of [["imUpDmg", "dmg"], ["imUpSpd", "spd"]]) {
+  $(btnId).onclick = () => {
+    if (!inspectTower || state.phase === "run") return;
+    const r = upgradeTower(inspectTower, track);
+    if (r.msg) state.message = r.msg;
+    renderInspectRows(inspectTower);
+    draw();
+  };
+}
 $("imSell").onclick = () => {
   if (!inspectTower || state.phase === "run") return;
   const r = sellTower(inspectTower[0], inspectTower[1]);
@@ -1068,8 +1103,9 @@ function updateCountdownUI() {
   if (!skip) return;
   const building = state.phase === "setup" || state.phase === "place";
   setText($("cdLabel"), state.phase === "run" ? "Day " + (state.wave + 1) + " in progress"
+    : state.phase === "planning" ? "The poachers are plotting..."
     : building ? "Day " + (state.wave + 1) + " starts in"
-    : state.wave >= MAX_WAVES ? "Complete" : "...");
+    : "...");
   setText($("cdTime"), building ? Math.max(0, Math.ceil(state.countdown)) + "s" : "");
   setText(skip, building ? "Start Day " + (state.wave + 1) : "Running");
   skip.disabled = !building;
@@ -1077,16 +1113,15 @@ function updateCountdownUI() {
 
 function updateHud(pos) {
   const lives = Math.max(0, state.lives);
-  const won = state.phase === "idle" && state.wave >= MAX_WAVES;
   const lost = state.phase === "over";
   const placing = state.phase === "place" || state.phase === "setup" || state.phase === "run";
 
   $("healthFill").style.width = (lives / state.maxLives) * 100 + "%";
   setText($("healthText"), lives + "/" + state.maxLives);
   updateWildlifeIcons(lives);
-  setText($("waveText"), "Day " + Math.min(MAX_WAVES, state.wave + (won || lost ? 0 : 1)) + "/" + MAX_WAVES);
+  setText($("waveText"), "Day " + (state.wave + (lost ? 0 : 1)));
   setText($("difficultyText"), DIFFICULTY[state.depth].name + " (d" + state.depth + ")");
-  const forecast = state.weather[Math.min(state.wave, MAX_WAVES - 1)];
+  const forecast = state.weather[state.wave];
   setText($("weatherText"), forecast ? WEATHER[forecast.type].name : "");
   $("weatherText").dataset.tip = forecast ? WEATHER[forecast.type].name + ": " + WEATHER[forecast.type].note : "";
   setText($("goldText"), state.gold);
@@ -1100,13 +1135,14 @@ function updateHud(pos) {
   setText($("banner"), state.aiming
     ? "Aiming the net launcher: click a tile inside the yellow range to move its target zone · Esc to cancel"
     : isHandMode()
-    ? "Inspect Mode: Click a patrol to repair or sell it · Drag to pan · Press 1-6 to select a patrol"
+    ? "Inspect Mode: Click a patrol to upgrade, repair or sell it · Drag to pan · Press 1-6 to select a patrol"
     : state.phase === "setup"
       ? "Drag map to pan · Pinch or Ctrl + scroll to zoom · Click to deploy patrols · Press 0/Esc to Inspect"
       : "Deploy patrols ($" + state.gold + " left). The day starts when the timer ends · Press 0/Esc to Inspect");
 
-  $("endScreen").style.display = won || lost ? "flex" : "none";
-  $("endTitle").textContent = won ? "Reserve Protected!" : "Wildlife Population Depleted";
+  $("endScreen").style.display = lost ? "flex" : "none";
+  $("endTitle").textContent = "Wildlife Population Depleted";
+  if ($("endStats")) $("endStats").textContent = state.endStats || "";
 
   if (state.phase === "setup" && state.spawns.length && lastCenteredWave !== 0) {
     lastCenteredWave = 0;

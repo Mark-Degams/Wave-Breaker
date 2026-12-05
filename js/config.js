@@ -1,6 +1,6 @@
 "use strict";
 
-const GRID = 45;
+const GRID = 51;
 const CELLS = GRID * GRID;
 const SCALE = GRID / 30;
 const AREA = SCALE * SCALE;
@@ -40,13 +40,16 @@ const REPAIR_RATE = 0.5;
 const PROTECT_RADIUS = 1;
 
 const REGION_SIZE = 4;
-const REGION_BORDER_GAP = 10;
-const REGION_MAX_GAP = 14;
-const SPAWN_RANGE = 5;
+const REGION_BORDER_GAP = 8;
+const CENTER_SIZE = 10;
+const SPAWN_TRAIL = 5;
+const SPAWN_SEP = REGION_SIZE;
+const SPAWN_STEP = [2, REGION_SIZE];
+const SPAWN_LOOKAHEAD = 5;
 const ZONE_MARGIN = 3;
 
-const THIRST_MAX = 14;
-const HUNGER_MAX = 16;
+const THIRST_MAX = 20;
+const HUNGER_MAX = 22;
 const WATER_COUNT = [8, 8];
 const FOOD_COUNT = [8, 8];
 
@@ -65,12 +68,14 @@ const SPLIT_COST_LIMIT = 1.3;
 const SHARED_START = 3;
 const FUTURE_DISCOUNT = 0.5;
 
-const MAX_WAVES = 10;
 const SETUP_SECONDS = 60;
 const BUILD_SECONDS = 30;
-const ENEMIES_PER_WAVE = 10;
-const BOSS_WAVES = [4, 9];
+const WAVE_SIZE_BASE = 10;
+const WAVE_SIZE_CAP = 30;
+const BOSS_EVERY = 5;
 const BOSS_HEALTH = 70;
+const LATE_GROWTH = 1.06;
+const INCOME_PER_DAY = 2;
 const ENEMY_GAP = 1.5;
 const SPEED_UNIT = 24;
 
@@ -80,8 +85,17 @@ const TRAITS = {
   runner:   { name: "Scout",    speed: 48, tileDrain: 0.5, idleDrain: 1,   health: 0.5, armor: 0,    leak: 1 },
   porter:   { name: "Porter",   speed: 12, tileDrain: 1,   idleDrain: 0.5, health: 2.5, armor: 0.25, leak: 2 },
   saboteur: { name: "Saboteur", speed: 24, tileDrain: 1,   idleDrain: 1,   health: 0.8, armor: 0,    leak: 1, sabotage: true },
-  boss:     { name: "Kingpin",  speed: 12, tileDrain: 1,   idleDrain: 0.5, health: 0,   armor: 0.4,  leak: 3 }
+  rover:    { name: "Rover",    speed: 36, tileDrain: 0.75, idleDrain: 1,  health: 0.9, armor: 0,    leak: 1 },
+  medic:    { name: "Field medic", speed: 24, tileDrain: 1, idleDrain: 1,   health: 1.2, armor: 0,    leak: 1, heal: 0.04, healRange: 3 },
+  tunneler: { name: "Digger",   speed: 18, tileDrain: 1,   idleDrain: 0.5, health: 1.6, armor: 0.15, leak: 1, ignoreWalls: true },
+  boss:     { name: "Kingpin",  speed: 12, tileDrain: 1,   idleDrain: 0.5, health: 0,   armor: 0.4,  leak: 3 },
+  warlord:  { name: "Warlord",  speed: 18, tileDrain: 1,   idleDrain: 0.5, health: 0,   armor: 0.5,  leak: 4 }
 };
+/* first day (0-based) each enemy can appear in the late-wave slots */
+const UNLOCK = { runner: 1, porter: 3, rover: 5, medic: 7, tunneler: 9 };
+
+/* upgrades: two tracks per patrol (damage, speed), each up to maxLevel. Extra attackers unlock when the two levels add up to attackerAt[n]. */
+const UPGRADE = { maxLevel: 8, dmg: 0.18, spd: 0.12, cost: 0.6, grow: 0.5, attackerAt: [6, 12], types: ["post", "watch", "cannon", "sniper"] };
 
 const WEATHER = {
   clear:   { name: "Clear",     note: "No effect." },

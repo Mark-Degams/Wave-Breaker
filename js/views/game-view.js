@@ -112,6 +112,7 @@ document.getElementById("game").innerHTML = `
     <div id="endScreen">
       <div class="end-card">
         <h2 id="endTitle"></h2>
+        <p id="endStats"></p>
         <div class="row">
           <button class="primary" id="againBtn">Play again</button>
           <button id="endMenuBtn">Menu</button>

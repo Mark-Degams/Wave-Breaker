@@ -56,31 +56,33 @@ const drainT = type => type === DESERT ? DESERT_DRAIN : 1;
 const drainH = type => type === SNOW ? SNOW_DRAIN : 1;
 const stepCost = type => 1 + (type === MUD || type === DESERT || type === SNOW ? 1 : 0);
 
+const TYPE_STEP = [], TYPE_DT = [], TYPE_DH = [];
+for (let ty = 0; ty <= BRIDGE; ty++) { TYPE_STEP[ty] = stepCost(ty); TYPE_DT[ty] = drainT(ty); TYPE_DH[ty] = drainH(ty); }
+const MX = MOVES.map(m => m[0]), MY = MOVES.map(m => m[1]);
+
 /* goal is any border tile, so this is A* with a zero heuristic. extra is an additive per-tile cost (heat map, squad overlap). */
 function dijkstra(src, danger, weight, walls, extra) {
-  const dist = new Array(CELLS).fill(INF);
-  const tdr = new Array(CELLS).fill(0);
-  const hdr = new Array(CELLS).fill(0);
-  const prev = new Array(CELLS).fill(-1);
-  const heap = new MinHeap();
+  const dist = new Float64Array(CELLS).fill(INF);
+  const tdr = new Int32Array(CELLS), hdr = new Int32Array(CELLS), prev = new Int32Array(CELLS).fill(-1);
+  const terrain = state.terrain, heap = new MinHeap(), hasWalls = !!walls && walls.size > 0;
   dist[src] = 0;
   heap.push(0, src);
 
   while (heap.size) {
     const current = heap.pop(), d = heap.topKey;
     if (d > dist[current]) continue;
-    if (current !== src && onBorder(current)) continue;
-    const cx = tileX(current), cy = tileY(current);
-    for (const [dx, dy] of MOVES) {
-      const x = cx + dx, y = cy + dy;
-      if (!inBounds(x, y)) continue;
-      const next = tileId(x, y), type = state.terrain[next];
-      if (isSolid(type)) continue;
-      const wall = walls && walls.has(next);
-      const nd = d + stepCost(type) + (wall ? WALL_COST : 0) + weight * danger[next] * (type === FOREST ? FOREST_DAMAGE : 1) + (extra ? extra[next] : 0);
+    const cx = current % GRID, cy = (current / GRID) | 0;
+    if (current !== src && (cx === 0 || cy === 0 || cx === GRID - 1 || cy === GRID - 1)) continue;
+    for (let m = 0; m < 4; m++) {
+      const x = cx + MX[m], y = cy + MY[m];
+      if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+      const next = y * GRID + x, type = terrain[next];
+      if (type === MOUNTAIN || type === RIVER) continue;
+      const wall = hasWalls && walls.has(next);
+      const nd = d + TYPE_STEP[type] + (wall ? WALL_COST : 0) + weight * danger[next] * (type === FOREST ? FOREST_DAMAGE : 1) + (extra ? extra[next] : 0);
       if (nd < dist[next]) {
-        dist[next] = nd; tdr[next] = tdr[current] + drainT(type) + (wall ? WALL_STALL : 0);
-        hdr[next] = hdr[current] + drainH(type) + (wall ? WALL_STALL : 0); prev[next] = current;
+        dist[next] = nd; tdr[next] = tdr[current] + TYPE_DT[type] + (wall ? WALL_STALL : 0);
+        hdr[next] = hdr[current] + TYPE_DH[type] + (wall ? WALL_STALL : 0); prev[next] = current;
         heap.push(nd, next);
       }
     }
@@ -135,7 +137,8 @@ let routeCache = new Map();
 let zeroMaps = new Map();
 let planCache = new Map();
 let routeSeq = 0;
-function clearRouteCache() { routeCache = new Map(); zeroMaps = new Map(); planCache = new Map(); }
+let flatMaps = new Map();
+function clearRouteCache() { routeCache = new Map(); zeroMaps = new Map(); planCache = new Map(); flatMaps = new Map(); usefulCache.clear(); }
 
 let heatMemo = { version: -1, weight: -1, array: null };
 function heatExtra() {
@@ -166,6 +169,24 @@ function feasibleSides(src, sT = 1, sH = 1, skip = -1) {
 }
 const hasSurvivableRoute = (src, sT = 1, sH = 1, skip = -1) => feasibleSides(src, sT, sH, skip).size > 0;
 
+/* waterholes and caches the meters can ever reach from src (best case, no towers): the others can never be part of a route, so no search is spent on them */
+const usefulCache = new Map();
+function usefulResources(src) {
+  const key = src + ":" + WX.key;
+  if (usefulCache.has(key)) return usefulCache.get(key);
+  const zero = new Array(CELLS).fill(0), all = [...state.waters, ...state.foods];
+  const maps = new Map();
+  for (const n of [src, ...all]) {
+    if (!zeroMaps.has(n)) zeroMaps.set(n, dijkstra(n, zero, 0));
+    maps.set(n, zeroMaps.get(n));
+  }
+  const keep = new Set();
+  for (const st of planChains(maps, src, all, WX.thirst, WX.hunger).values()) keep.add(st.node);
+  const list = all.filter(r => keep.has(r));
+  usefulCache.set(key, list);
+  return list;
+}
+
 /* Candidate routes: for each danger weight and exit side the cheapest FEASIBLE itinerary (spawn, any chain of
    water/food stops, exit). Capped; the best route of every side is kept first. */
 function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, state.ai.w1, state.ai.w2, state.ai.w3], extra, extraKey) {
@@ -184,14 +205,22 @@ function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, state.ai.w1, stat
     found.push({ id: ++routeSeq, path, side, risk: path.reduce((sum, tile) => sum + danger[tile], 0) });
   };
 
-  const resources = [...state.waters, ...state.foods];
+  const resources = usefulResources(src);
   const nodes = [src, ...resources];
   const alternatives = cap > DEEP_ROUTES;
   const sT = WX.thirst, sH = WX.hunger;
   let fallbackMap = null;
 
   for (const weight of weights) {
-    const maps = new Map(nodes.map(n => [n, dijkstra(n, danger, weight, walls, extra)]));
+    // with weight 0 and no fences the towers don't matter, so those searches are shared between calls
+    const shared = weight === 0 && walls.size === 0;
+    const maps = new Map(nodes.map(n => {
+      const id = n + ":" + extraKey + ":" + WX.key;
+      if (shared && flatMaps.has(id)) return [n, flatMaps.get(id)];
+      const m = dijkstra(n, danger, weight, walls, extra);
+      if (shared) flatMaps.set(id, m);
+      return [n, m];
+    }));
     if (!fallbackMap) fallbackMap = maps.get(src);
     const exitCache = new Map();
     // exit tiles of a side, cheapest first, keeping only those that need less thirst or hunger than every cheaper one
@@ -316,27 +345,36 @@ function squadCount(wave) {
   return Math.min(n, DIFFICULTY[state.depth].maxSquads);
 }
 
+const waveSize = wave => Math.min(WAVE_SIZE_CAP, WAVE_SIZE_BASE + Math.max(0, Math.floor((wave - 4) / 2)));
+const LATE_CYCLE = ["runner", "hunter", "rover", "porter", "medic", "tunneler", "hunter", "saboteur"];
+
 function composition(wave, d) {
-  const t = new Array(ENEMIES_PER_WAVE).fill("hunter");
+  const n = waveSize(wave), t = new Array(n).fill("hunter");
   if (wave >= 1) { t[1] = "runner"; t[4] = "runner"; }
   if (wave >= 4) t[7] = "runner";
   if (wave >= 3) t[6] = "porter";
   if (wave >= 7) t[3] = "porter";
+  if (wave >= UNLOCK.rover) t[2] = "rover";
   if (d.sabotage && wave >= 2) t[5] = "saboteur";
   if (d.sabotage && wave >= 6) t[8] = "saboteur";
-  if (BOSS_WAVES.includes(wave)) t[9] = "boss";
+  for (let i = 10; i < n; i++) {
+    const type = LATE_CYCLE[(i - 10 + wave) % LATE_CYCLE.length];
+    const open = type === "saboteur" ? d.sabotage && wave >= 2 : wave >= (UNLOCK[type] || 0);
+    t[i] = open ? type : "hunter";
+  }
+  if (wave % BOSS_EVERY === BOSS_EVERY - 1) t[n - 1] = wave >= 9 && wave % (BOSS_EVERY * 2) === BOSS_EVERY * 2 - 1 ? "warlord" : "boss";
   return t;
 }
 
 const unitCache = new Map();
 function waveUnits(wave) {
-  const squads = squadCount(wave), key = state.depth * 1000 + wave * 10 + squads;
+  const squads = squadCount(wave), key = state.depth + ":" + wave + ":" + squads;
   if (unitCache.has(key)) return unitCache.get(key);
   const d = DIFFICULTY[state.depth];
   const units = composition(wave, d).map((trait, i) => {
     const tr = TRAITS[trait];
-    const base = trait === "boss" ? BOSS_HEALTH : 3 * (i + 1) * tr.health;
-    return { i, trait, tr, health: Math.round(base * (1 + d.growth * wave)), sq: i % squads,
+    const base = trait === "boss" ? BOSS_HEALTH : trait === "warlord" ? BOSS_HEALTH * 1.3 : 3 * (Math.min(i, 9) + 1) * tr.health;
+    return { i, trait, tr, health: Math.round(base * (1 + d.growth * wave) * LATE_GROWTH ** Math.max(0, wave - 9)), sq: i % squads,
              start: Math.ceil(ENEMY_GAP * Math.floor(i / squads)), armor: tr.armor * d.armor };
   });
   unitCache.set(key, units);
@@ -356,7 +394,7 @@ function damageTable(path, towers, up, armor) {
     const x = tileX(tile), y = tileY(tile), type = state.terrain[tile];
     const factor = (type === MUD ? MUD_DAMAGE : type === FOREST ? FOREST_DAMAGE : 1) * (1 - armor);
     let sum = 0;
-    for (const tower of area) if (inTowerRange(x, y, tower)) sum += factor * TOWER_TYPES[tower[2]].dmg * (TOWER_TYPES[tower[2]].planFactor || 1);
+    for (const tower of area) if (inTowerRange(x, y, tower)) sum += factor * TOWER_TYPES[tower[2]].dmg * (TOWER_TYPES[tower[2]].planFactor || 1) * powerMult(tower);
     return sum;
   });
 }
@@ -458,7 +496,7 @@ function simulateWave(plan, towers, wave) {
       let steps = Math.floor(acc[i] / SPEED_UNIT);
       acc[i] -= steps * SPEED_UNIT;
       for (; steps > 0; steps--) {
-        if (sabotaging(i) || solid(path[pos[i] + 1])) { blocked = true; break; }
+        if (sabotaging(i) || (!tr.ignoreWalls && solid(path[pos[i] + 1]))) { blocked = true; break; }
         pos[i]++; entered = true;
         if (drain(i, state.terrain[path[pos[i]]], tr.tileDrain)) return;
         if (hurt(i, tab[pos[i]])) return;
@@ -485,7 +523,7 @@ function simulateWave(plan, towers, wave) {
       running = true;
       wallHit[i] = -1;
       unitTick(i, t);
-      if (!done(i) && pos[i] >= 0 && pos[i] < upath[i].length - 1 && solid(upath[i][pos[i] + 1])) wallHit[i] = upath[i][pos[i] + 1];
+      if (!done(i) && pos[i] >= 0 && pos[i] < upath[i].length - 1 && !units[i].tr.ignoreWalls && solid(upath[i][pos[i] + 1])) wallHit[i] = upath[i][pos[i] + 1];
     }
     if (t % SNIPER_PERIOD === 0) {
       for (const si of snipers) {
@@ -496,7 +534,7 @@ function simulateWave(plan, towers, wave) {
           if (!inTowerRange(tileX(upath[i][pos[i]]), tileY(upath[i][pos[i]]), towers[si])) continue;
           if (units[i].health > most) { most = units[i].health; pick = i; }
         }
-        if (pick >= 0) hurt(pick, TOWER_TYPES[towers[si][2]].dmg * (1 - units[pick].armor));
+        if (pick >= 0) hurt(pick, TOWER_TYPES[towers[si][2]].dmg * powerMult(towers[si]) * (1 - units[pick].armor));
       }
     }
     for (let i = 0; i < N; i++) {
@@ -664,7 +702,7 @@ function playerNode(towers, plan, depth, alpha, beta, wave, top, gold) {
     const next = option.add.length ? towers.concat(option.add) : towers;
     const gain = (1 - g) * survivors(plan, next, wave) + g * before;
     let value = gain;
-    if (depth > 1 && wave + 1 < MAX_WAVES) {
+    if (depth > 1) {
       const d = FUTURE_DISCOUNT, nextGold = gold - option.cost + DIFFICULTY[state.depth].income;
       value = gain + d * enemyNode(next, depth - 1, (alpha - gain) / d, (beta - gain) / d, wave + 1, false, nextGold).value;
     }

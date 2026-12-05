@@ -64,7 +64,7 @@ function startGame(depth) {
 }
 
 function weatherNote(wave) {
-  const f = state.weather[Math.min(wave, MAX_WAVES - 1)];
+  const f = state.weather[wave];
   return f.type === "clear" ? "" : ` Weather: ${WEATHER[f.type].name}. ${WEATHER[f.type].note}`;
 }
 
@@ -73,7 +73,7 @@ function lockPlan() {
   const alphaBeta = $("alphaBeta").checked;
   const result = planWave(alphaBeta);
   let comparison = "";
-  if (state.depth <= 2) {
+  if (state.depth <= 2 && state.wave === 0) {
     const other = decide(state.towers, state.depth, !alphaBeta, state.wave);
     comparison = ` (${alphaBeta ? "without" : "with"} alpha-beta: ${other.nodes})`;
   }
@@ -145,6 +145,13 @@ function runDay() {
   draw();
 }
 
+function saveBestDay() {
+  const key = "wavebreaker-best-" + state.depth;
+  let best = 0;
+  try { best = Math.max(+localStorage.getItem(key) || 0, state.wave); localStorage.setItem(key, best); } catch (e) { best = state.wave; }
+  state.endStats = `You survived ${state.wave} day${state.wave === 1 ? "" : "s"}. Best on ${DIFFICULTY[state.depth].name}: ${best}.`;
+}
+
 function runFrame(dt) {
   const rt = state.rt;
   if (!rt) return;
@@ -164,6 +171,7 @@ function runFrame(dt) {
     state.lastPlan = state.plan;
     state.plan = null;
     state.message = "Too many poachers escaped with trophies.";
+    saveBestDay();
     draw();
   } else if (rt.done) finishDay(rt);
 }
@@ -180,21 +188,20 @@ function finishDay(rt) {
   if (broken) note += ` ${broken} fence${broken > 1 ? "s were" : " was"} cut through.`;
   if (sabotaged) note += ` Saboteurs destroyed ${sabotaged} patrol${sabotaged > 1 ? "s" : ""}.`;
   if (totalRepairCost()) note += ` Repairs would cost $${totalRepairCost()}.`;
-  const summary = `Day ${state.wave}: ${fin.leaked}/${ENEMIES_PER_WAVE} poachers escaped` +
+  const summary = `Day ${state.wave}: ${fin.leaked}/${fin.total} poachers escaped` +
                   (fin.lost ? ` (${fin.lost} wildlife lost)` : "") + `. +$${fin.earned}.${note}`;
 
-  if (state.wave >= MAX_WAVES) {
-    state.phase = "idle";
-    state.message = summary;
-    draw();
-    return;
-  }
-  // the 30 s build window starts now, with the next day's route already locked
-  const lock = lockPlan();
-  state.phase = "place";
-  state.countdown = BUILD_SECONDS;
-  state.message = `${summary} ${lock}`;
+  // the 30 s build window starts once the AI has locked the next day's route (a frame later, so the summary shows first)
+  state.phase = "planning";
+  state.message = summary;
   draw();
+  setTimeout(() => {
+    const lock = lockPlan();
+    state.phase = "place";
+    state.countdown = BUILD_SECONDS;
+    state.message = `${summary} ${lock}`;
+    draw();
+  }, 30);
 }
 
 let buildDraw = 0;

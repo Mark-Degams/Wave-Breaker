@@ -72,6 +72,19 @@ function sellTower(x, y) {
   return { ok: true, msg: `${TOWER_TYPES[t[2]].name} sold for $${refund}.` };
 }
 
+function upgradeTower(t, track) {
+  if (!isUpgradable(t) || !isBuilt(t)) return { ok: false, msg: "" };
+  const cost = upgradeCost(t, track);
+  if (cost === null) return { ok: false, msg: "Already at max level." };
+  if (state.gold < cost) return { ok: false, msg: `Upgrade costs $${cost}, you have $${state.gold}.` };
+  const before = attackers(t);
+  state.gold -= cost;
+  t[5] = (t[5] || TOWER_TYPES[t[2]].cost) + cost;
+  if (track === "dmg") t[9] = lvDmg(t) + 1; else t[10] = lvSpd(t) + 1;
+  const level = track === "dmg" ? lvDmg(t) : lvSpd(t);
+  return { ok: true, msg: `${TOWER_TYPES[t[2]].name} ${track === "dmg" ? "damage" : "speed"} upgraded to level ${level} for $${cost}.` + (attackers(t) > before ? " Extra attacker unlocked!" : "") };
+}
+
 function setAim(t, ax, ay) {
   if (!inBounds(ax, ay) || !aimInRange(t, ax, ay)) return { ok: false, msg: `Out of range: it reaches ${TOWER_TYPES[t[2]].range} tiles.` };
   t[7] = ax; t[8] = ay;
@@ -86,6 +99,7 @@ const totalRepairCost = () => state.towers.reduce((sum, t) => sum + repairCost(t
 
 function planWave(alphaBeta = true) {
   state.bought = [];
+  extendTimeline(state.wave + SPAWN_LOOKAHEAD);
   const result = decide(state.towers, state.depth, alphaBeta, state.wave);
   state.plan = result.plan;
   state.candidates = withWeather(state.wave, () => routes(state.towers, spawnTile(state.wave)).map(r => r.path));
@@ -103,7 +117,7 @@ function finishWave(sim, applyLives = true) {
     if (sim.cause[i] === "hunger") starved++;
   });
   if (applyLives) state.lives -= lost;
-  const earned = d.income + stopped * d.kill;
+  const earned = d.income + state.wave * INCOME_PER_DAY + stopped * d.kill;
   state.gold += earned;
 
   const lostTowers = [];
@@ -127,5 +141,5 @@ function finishWave(sim, applyLives = true) {
   state.lastPlan = state.plan;
   state.plan = null;
   state.wave++;
-  return { leaked, lost, stopped, thirsty, starved, earned, lostTowers };
+  return { leaked, lost, stopped, thirsty, starved, earned, lostTowers, total: units.length };
 }

@@ -859,10 +859,10 @@ document.getElementById("home").innerHTML = `
     <header class="home-topbar">
       <div class="status-pill">
         <span class="status-dot" aria-hidden="true"></span>
-        Sector 45×45
+        Sector 51×51
       </div>
       <div class="status-pill">
-        10 Days
+        Endless
       </div>
     </header>
 

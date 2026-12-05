@@ -56,13 +56,26 @@ function aimOf(t) {
   return [t[0] + fx * 4, t[1] + fy * 4];
 }
 
-const spawnInfo = wave => state.spawns[Math.min(wave, MAX_WAVES - 1)];
+const spawnInfo = wave => state.spawns[wave];
 const spawnTile = wave => spawnInfo(wave).tile;
 
 function inNoBuildZone(x, y, wave = state.wave) {
   const [rx, ry] = spawnInfo(wave).region;
   const m = ZONE_MARGIN, s = REGION_SIZE - 1;
   return x >= rx - m && x <= rx + s + m && y >= ry - m && y <= ry + s + m;
+}
+
+/* upgrades live in t[9] (damage level) and t[10] (speed level); a missing value is level 1 */
+const lvDmg = t => t[9] || 1;
+const lvSpd = t => t[10] || 1;
+const dmgMult = t => 1 + UPGRADE.dmg * (lvDmg(t) - 1);
+const rateMult = t => 1 + UPGRADE.spd * (lvSpd(t) - 1);
+const attackers = t => 1 + UPGRADE.attackerAt.filter(n => lvDmg(t) + lvSpd(t) - 2 >= n).length;
+const powerMult = t => dmgMult(t) * rateMult(t) * attackers(t);
+const isUpgradable = t => UPGRADE.types.includes(t[2]);
+function upgradeCost(t, track) {
+  const lv = track === "dmg" ? lvDmg(t) : lvSpd(t);
+  return lv >= UPGRADE.maxLevel ? null : Math.round(TOWER_TYPES[t[2]].cost * UPGRADE.cost * (1 + UPGRADE.grow * (lv - 1)));
 }
 
 const isSolid = type => type === MOUNTAIN || type === RIVER;
@@ -76,7 +89,7 @@ function canBuild(x, y, wave = state.wave, forWall = false) {
 function dangerMap(towers) {
   const danger = new Array(CELLS).fill(0);
   for (const t of towers) {
-    const threat = TOWER_TYPES[t[2]].threat * (TOWER_TYPES[t[2]].planFactor || 1);
+    const threat = TOWER_TYPES[t[2]].threat * (TOWER_TYPES[t[2]].planFactor || 1) * Math.sqrt(powerMult(t));
     for (const [dx, dy] of FT[t[2]][t[3] || 0].list) {
       const x = t[0] + dx, y = t[1] + dy;
       if (inBounds(x, y)) danger[tileId(x, y)] += threat;
@@ -106,49 +119,86 @@ function setWeather(forecast) {
 
 function withWeather(wave, fn) {
   const prev = wxCurrent;
-  setWeather(state.weather[Math.min(wave, MAX_WAVES - 1)] || null);
+  setWeather(state.weather[wave] || null);
   try { return fn(); } finally { setWeather(prev); }
 }
 
-function rollWeather() {
-  const list = [{ type: "clear", dry: -1 }];
-  for (let w = 1; w < MAX_WAVES; w++) {
-    let type = WEATHER_POOL[randInt(WEATHER_POOL.length)], dry = -1;
-    const src = tileId(...state.spawns[w].tile);
-    if (type === "heat" && !hasSurvivableRoute(src, 1.5, 1)) type = "clear";
-    if (type === "cold" && !hasSurvivableRoute(src, 1, 1.5)) type = "clear";
-    if (type === "drought") {
-      const order = state.waters.slice().sort(() => Math.random() - 0.5);
-      dry = order.find(id => hasSurvivableRoute(src, 1, 1, id));
-      if (dry === undefined) { type = "clear"; dry = -1; }
-    }
-    list.push({ type, dry });
+function rollWeatherFor(w) {
+  let type = WEATHER_POOL[randInt(WEATHER_POOL.length)], dry = -1;
+  const src = tileId(...state.spawns[w].tile);
+  if (type === "heat" && !hasSurvivableRoute(src, 1.5, 1)) type = "clear";
+  if (type === "cold" && !hasSurvivableRoute(src, 1, 1.5)) type = "clear";
+  if (type === "drought") {
+    const order = state.waters.slice().sort(() => Math.random() - 0.5);
+    dry = order.find(id => hasSurvivableRoute(src, 1, 1, id));
+    if (dry === undefined) { type = "clear"; dry = -1; }
   }
-  return list;
+  return { type, dry };
 }
 
-function regionOk(rx, ry, anchor, prev) {
-  const lo = REGION_BORDER_GAP, hi = GRID - REGION_SIZE - REGION_BORDER_GAP;
-  if (rx < lo || rx > hi || ry < lo || ry > hi) return false;
-  if (anchor) {
-    if (Math.abs(rx - anchor.region[0]) > SPAWN_RANGE || Math.abs(ry - anchor.region[1]) > SPAWN_RANGE) return false;
-  } else if (Math.min(rx, ry, GRID - REGION_SIZE - rx, GRID - REGION_SIZE - ry) > REGION_MAX_GAP) return false;
-  return !(prev && rx === prev.region[0] && ry === prev.region[1]);
+const REGION_LO = REGION_BORDER_GAP, REGION_HI = GRID - REGION_SIZE - REGION_BORDER_GAP;
+const regionDist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+
+/* Day 1: a random zone inside the centre CENTER_SIZE x CENTER_SIZE square. After that the zone creeps: each day it moves at most one box
+   (SPAWN_STEP tiles, so the new box touches or overlaps the old one), never onto the boxes of its previous days, never straight back
+   on its last direction, and prefers ground it has visited least. If it gets boxed in, it may overlap older boxes a little, but it never jumps more than one box. */
+function rollRegion(history) {
+  if (!history.length) {
+    const start = Math.floor((GRID - CENTER_SIZE) / 2), room = CENTER_SIZE - REGION_SIZE + 1;
+    return [start + randInt(room), start + randInt(room)];
+  }
+  const last = history[history.length - 1], older = history.slice(-SPAWN_TRAIL, -1), prev = history.length > 1 ? history[history.length - 2] : null;
+  const heading = prev ? [last[0] - prev[0], last[1] - prev[1]] : null, hl = heading ? Math.hypot(heading[0], heading[1]) : 0;
+  const tiers = [
+    { step: SPAWN_STEP, sep: SPAWN_SEP, turn: true },
+    { step: SPAWN_STEP, sep: SPAWN_SEP, turn: false },
+    { step: SPAWN_STEP, sep: 2, turn: false },
+    { step: [1, SPAWN_STEP[1]], sep: 0, turn: false }
+  ];
+  for (const tier of tiers) {
+    const pool = [];
+    for (let ry = REGION_LO; ry <= REGION_HI; ry++) {
+      for (let rx = REGION_LO; rx <= REGION_HI; rx++) {
+        const c = [rx, ry], step = regionDist(c, last);
+        if (step < tier.step[0] || step > tier.step[1]) continue;
+        if (older.some(p => regionDist(c, p) < tier.sep)) continue;
+        if (tier.turn && hl > 0) {
+          const dx = rx - last[0], dy = ry - last[1], dl = Math.hypot(dx, dy) || 1;
+          if ((dx * heading[0] + dy * heading[1]) / (dl * hl) < -0.3) continue;
+        }
+        const seen = history.slice(-14).reduce((m, p) => Math.min(m, regionDist(c, p)), 99);
+        pool.push({ c, w: 1 + seen });
+      }
+    }
+    if (!pool.length) continue;
+    let r = Math.random() * pool.reduce((sum, p) => sum + p.w, 0);
+    for (const p of pool) { r -= p.w; if (r <= 0) return p.c; }
+    return pool[pool.length - 1].c;
+  }
+  return last.slice();
 }
 
-function rollRegion(anchor, prev) {
-  const span = GRID - 2 * REGION_BORDER_GAP - REGION_SIZE + 1;
-  if (anchor) {
-    for (let i = 0; i < 300; i++) {
-      const rx = anchor.region[0] + randInt(2 * SPAWN_RANGE + 1) - SPAWN_RANGE;
-      const ry = anchor.region[1] + randInt(2 * SPAWN_RANGE + 1) - SPAWN_RANGE;
-      if (regionOk(rx, ry, anchor, prev)) return [rx, ry];
+function rollSpawn(history, force) {
+  for (let tries = 0; tries < 60; tries++) {
+    const [rx, ry] = rollRegion(history);
+    const free = [];
+    for (let y = ry; y < ry + REGION_SIZE; y++) {
+      for (let x = rx; x < rx + REGION_SIZE; x++) if (!isSolid(state.terrain[tileId(x, y)])) free.push([x, y]);
     }
-    return anchor.region.slice();
+    if (!free.length) continue;
+    const tile = free[randInt(free.length)];
+    if (force || spawnIsGood(tile)) return { region: [rx, ry], tile };
   }
-  for (;;) {
-    const rx = REGION_BORDER_GAP + randInt(span), ry = REGION_BORDER_GAP + randInt(span);
-    if (regionOk(rx, ry, null, null)) return [rx, ry];
+  return null;
+}
+
+/* spawns and weather are rolled one day at a time, a few days ahead of the AI. Call outside withWeather(). */
+function extendTimeline(upto, force = false) {
+  while (state.spawns.length <= upto) {
+    const w = state.spawns.length;
+    const spawn = rollSpawn(state.spawns.map(s => s.region), force) || rollSpawn(state.spawns.map(s => s.region), true);
+    state.spawns.push(spawn);
+    state.weather.push(w === 0 ? { type: "clear", dry: -1 } : rollWeatherFor(w));
   }
 }
 
@@ -178,7 +228,7 @@ function makeNoise(cell) {
   };
 }
 const percentile = (values, p) => values.slice().sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))];
-const OPEN_LEFT = 0.12;
+const FOREST_FROM = 0.7;
 const MOUNTAIN_CUT = 0.93;
 
 function generateTerrain() {
@@ -267,45 +317,30 @@ function generateTerrain() {
     place(FOOD, foods, FOOD_COUNT);
 
     // biomes cover almost all the normal land that is left: coldest quarter snow, hottest quarter desert,
-    // the middle by moisture (wettest mud, then forest). Only the driest middle stays normal, as small patches.
+    // the middle by moisture (wettest mud, then forest). The driest middle stays normal.
     const free = [];
     for (let id = 0; id < CELLS; id++) if (t[id] === OPEN) free.push(id);
     const cold = percentile(free.map(id => temp[id]), 0.24), hot = percentile(free.map(id => temp[id]), 0.76);
     const mid = free.filter(id => temp[id] > cold && temp[id] < hot);
     const midWet = mid.map(id => wet[id]);
-    const keepBelow = percentile(midWet, Math.min(0.9, OPEN_LEFT * free.length / Math.max(1, mid.length)));
+    const forestFrom = percentile(midWet, FOREST_FROM);
     const mudFrom = percentile(midWet, 0.88);
     for (const id of free) {
       if (temp[id] <= cold) t[id] = SNOW;
       else if (temp[id] >= hot) t[id] = DESERT;
       else if (wet[id] >= mudFrom) t[id] = MUD;
-      else if (wet[id] >= keepBelow) t[id] = FOREST;
+      else if (wet[id] >= forestFrom) t[id] = FOREST;
     }
 
     Object.assign(state, { terrain: t, waters, foods, spawns: [], weather: [], protect: protectMap(waters, foods) });
     clearRouteCache();
-    const spawns = [];
-    for (let w = 0; w < MAX_WAVES; w++) {
-      let spawn = null;
-      for (let tries = 0; tries < 80 && !spawn; tries++) {
-        const [rx, ry] = rollRegion(spawns[0], spawns[w - 1]);
-        const free = [];
-        for (let y = ry; y < ry + REGION_SIZE; y++) {
-          for (let x = rx; x < rx + REGION_SIZE; x++) if (!isSolid(t[tileId(x, y)])) free.push([x, y]);
-        }
-        if (!free.length) continue;
-        const tile = free[randInt(free.length)];
-        if (attempt > 300 || spawnIsGood(tile)) spawn = { region: [rx, ry], tile };
-      }
-      if (!spawn) break;
-      spawns.push(spawn);
-    }
-    state.spawns = spawns;
-    clearRouteCache();
-    if (spawns.length === MAX_WAVES && waters.length >= WATER_COUNT[0] && foods.length >= FOOD_COUNT[0]) {
-      state.weather = rollWeather();
-      return;
-    }
+    if (waters.length < WATER_COUNT[0] || foods.length < FOOD_COUNT[0]) continue;
+    const first = rollSpawn([], attempt > 300);
+    if (!first) continue;
+    state.spawns = [first];
+    state.weather = [{ type: "clear", dry: -1 }];
+    extendTimeline(SPAWN_LOOKAHEAD, attempt > 300);
+    return;
   }
 }
 
@@ -314,5 +349,5 @@ function spawnIsGood(tile) {
   const map = dijkstra(src, new Array(CELLS).fill(0), 0);
   if ([...state.waters, ...state.foods].some(id => map.dist[id] >= INF)) return false;
   if (SIDE_TILES.flat().filter(id => map.dist[id] < INF).length < 20) return false;
-  return feasibleSides(src).size >= 2;
+  return feasibleSides(src).size >= 3;
 }

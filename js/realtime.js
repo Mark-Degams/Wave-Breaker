@@ -31,7 +31,7 @@ function startRealtime(plan, wave) {
     let best = 0;
     for (const t of towers) {
       const def = TOWER_TYPES[t[2]];
-      if (!def.wall && isBuilt(t) && def.dmg > best) { best = def.dmg; rt.off = t; }
+      if (!def.wall && isBuilt(t) && def.dmg * powerMult(t) > best) { best = def.dmg * powerMult(t); rt.off = t; }
     }
   }
 
@@ -136,7 +136,7 @@ function rtMove(rt, r, dt) {
     let move = tr.speed / SPEED_UNIT * RT.TPS * WX.speed * (r.engaged > 0 ? 1 - RANGER.slow : 1) * dt;
     while (move > 1e-9 && r.state === "walk") {
       const next = Math.floor(r.pos + 1e-9) + 1;
-      const wall = rtWallAt(rt, path[next]);
+      const wall = tr.ignoreWalls ? null : rtWallAt(rt, path[next]);
       const limit = wall ? next - 0.4 : next;
       const room = limit - r.pos;
       if (room <= 1e-9) { r.blocked = true; r.wall = wall; break; }
@@ -175,12 +175,15 @@ function rtTowers(rt, dt) {
     if (!cfg || cfg.roam || cfg.drone || towerHp(t) <= 0 || !isBuilt(t) || t === rt.off) continue;
     let cd = (rt.cool.has(t) ? rt.cool.get(t) : 0) - dt;
     if (cd <= 0) {
-      const target = cfg.zone ? rtPickZone(rt, t) : rtPick(rt, t, cfg);
-      if (target) {
+      const picked = [];
+      for (let k = 0; k < attackers(t); k++) {
+        const target = cfg.zone ? rtPickZone(rt, t) : rtPick(rt, t, cfg, r => picked.includes(r)) || picked[0];
+        if (!target) break;
+        picked.push(target);
         const sx = t[0] + 0.5, sy = t[1] + 0.5;
-        rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg, speed: cfg.speed, type: t[2], splash: cfg.splash || 0, fixed: !!cfg.fixed });
-        cd = cfg.cd;
-      } else cd = 0;
+        rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: cfg.splash || 0, fixed: !!cfg.fixed });
+      }
+      cd = picked.length ? cfg.cd / rateMult(t) : 0;
     }
     rt.cool.set(t, cd);
   }
@@ -190,11 +193,8 @@ function rtRand(rt) { rt.rng = (Math.imul(rt.rng, 1664525) + 1013904223) >>> 0; 
 
 function rtRangersOf(rt, t) {
   let list = rt.rangers.get(t);
-  if (!list) {
-    list = [];
-    for (let k = 0; k < RANGER.count; k++) list.push({ x: t[0] + 0.5, y: t[1] + 0.5, tgt: null, cool: 0.3 * k, wp: null, idle: 0.2 * k, face: 1, moving: false, fight: false, anim: 0 });
-    rt.rangers.set(t, list);
-  }
+  if (!list) { list = []; rt.rangers.set(t, list); }
+  for (let k = list.length; k < RANGER.count + attackers(t) - 1; k++) list.push({ x: t[0] + 0.5, y: t[1] + 0.5, tgt: null, cool: 0.3 * k, wp: null, idle: 0.2 * k, face: 1, moving: false, fight: false, anim: 0 });
   return list;
 }
 
@@ -239,8 +239,8 @@ function rtRangers(rt, dt) {
           r.engaged = 0.2;
           g.fight = true; g.face = r.x >= g.x ? 1 : -1;
           if (g.cool <= 0) {
-            rt.shots.push({ x: g.x, y: g.y, ox: g.x, oy: g.y, tgt: r, tx: r.x, ty: r.y, dmg: cfg.dmg, speed: cfg.speed, type: "post", splash: 0 });
-            g.cool = cfg.cd;
+            rt.shots.push({ x: g.x, y: g.y, ox: g.x, oy: g.y, tgt: r, tx: r.x, ty: r.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: "post", splash: 0 });
+            g.cool = cfg.cd / rateMult(t);
           }
         }
       } else if (g.wp) {
@@ -254,52 +254,55 @@ function rtRangers(rt, dt) {
   }
 }
 
-/* drone: dock -> out (fly to the target) -> lock (hover 2 s above it) -> strike -> back (fly home) -> dock */
+/* drone: dock -> out (fly to the target) -> lock (hover 2 s above it) -> strike -> back (fly home) -> dock. Extra attackers add drones. */
 function rtDrones(rt, dt) {
   const cfg = RT_TOWER.sniper, range = TOWER_TYPES.sniper.range;
   for (const t of state.towers) {
     if (t[2] !== "sniper" || !isBuilt(t)) continue;
     const cx = t[0] + 0.5, cy = t[1] + 0.5;
-    let d = rt.drones.get(t);
-    if (!d) { d = { x: cx, y: cy, state: "dock", tgt: null, timer: 0, cool: 0 }; rt.drones.set(t, d); }
+    let list = rt.drones.get(t);
+    if (!list) { list = []; rt.drones.set(t, list); }
+    while (list.length < attackers(t)) list.push({ x: cx, y: cy, state: "dock", tgt: null, timer: 0, cool: 0 });
     if (towerHp(t) <= 0) continue;
     const grounded = t === rt.off;
-    if (grounded && d.state !== "dock") { d.state = "back"; d.tgt = null; }
-    const fly = (tx, ty) => {
-      const dx = tx - d.x, dy = ty - d.y, dist = Math.hypot(dx, dy), step = cfg.speed * dt;
-      if (dist <= step) { d.x = tx; d.y = ty; return true; }
-      d.x += dx / dist * step; d.y += dy / dist * step;
-      return false;
-    };
-    const valid = r => r && rtActive(r) && Math.hypot(r.x - cx, r.y - cy) <= range + 2;
-    const claimed = r => { for (const o of rt.drones.values()) if (o !== d && o.tgt === r) return true; return false; };
-    const pick = () => rtPick(rt, t, cfg, claimed);
+    for (const d of list) {
+      if (grounded && d.state !== "dock") { d.state = "back"; d.tgt = null; }
+      const fly = (tx, ty) => {
+        const dx = tx - d.x, dy = ty - d.y, dist = Math.hypot(dx, dy), step = cfg.speed * dt;
+        if (dist <= step) { d.x = tx; d.y = ty; return true; }
+        d.x += dx / dist * step; d.y += dy / dist * step;
+        return false;
+      };
+      const valid = r => r && rtActive(r) && Math.hypot(r.x - cx, r.y - cy) <= range + 2;
+      const claimed = r => { for (const l of rt.drones.values()) for (const o of l) if (o !== d && o.tgt === r) return true; return false; };
+      const pick = () => rtPick(rt, t, cfg, claimed);
 
-    if (d.state === "dock") {
-      d.cool -= dt;
-      if (!grounded && d.cool <= 0) {
-        const target = pick();
-        if (target) { d.tgt = target; d.state = "out"; } else d.cool = 0;
-      }
-    } else if (d.state === "out") {
-      if (!valid(d.tgt)) { d.tgt = pick(); if (!d.tgt) d.state = "back"; }
-      else if (fly(d.tgt.x, d.tgt.y)) { d.state = "lock"; d.timer = cfg.lock; }
-    } else if (d.state === "lock") {
-      if (!valid(d.tgt)) { d.tgt = pick(); d.state = d.tgt ? "out" : "back"; }
-      else {
-        d.x = d.tgt.x; d.y = d.tgt.y;
-        d.timer -= dt;
-        if (d.timer <= 0) {
-          rt.fx.push({ k: "ring", x: d.tgt.x, y: d.tgt.y, r: 0.9, age: 0 });
-          rtHurt(rt, d.tgt, cfg.dmg);
-          d.tgt = pick();
-          d.state = d.tgt ? "out" : "back";
+      if (d.state === "dock") {
+        d.cool -= dt;
+        if (!grounded && d.cool <= 0) {
+          const target = pick();
+          if (target) { d.tgt = target; d.state = "out"; } else d.cool = 0;
         }
+      } else if (d.state === "out") {
+        if (!valid(d.tgt)) { d.tgt = pick(); if (!d.tgt) d.state = "back"; }
+        else if (fly(d.tgt.x, d.tgt.y)) { d.state = "lock"; d.timer = cfg.lock; }
+      } else if (d.state === "lock") {
+        if (!valid(d.tgt)) { d.tgt = pick(); d.state = d.tgt ? "out" : "back"; }
+        else {
+          d.x = d.tgt.x; d.y = d.tgt.y;
+          d.timer -= dt;
+          if (d.timer <= 0) {
+            rt.fx.push({ k: "ring", x: d.tgt.x, y: d.tgt.y, r: 0.9, age: 0 });
+            rtHurt(rt, d.tgt, cfg.dmg * dmgMult(t));
+            d.tgt = pick();
+            d.state = d.tgt ? "out" : "back";
+          }
+        }
+      } else if (d.state === "back") {
+        const next = grounded ? null : pick();
+        if (next) { d.tgt = next; d.state = "out"; }
+        else if (fly(cx, cy)) { d.state = "dock"; d.cool = cfg.cd / rateMult(t); }
       }
-    } else if (d.state === "back") {
-      const next = grounded ? null : pick();
-      if (next) { d.tgt = next; d.state = "out"; }
-      else if (fly(cx, cy)) { d.state = "dock"; d.cool = cfg.cd; }
     }
   }
 }
@@ -338,10 +341,23 @@ function rtShots(rt, dt) {
   rt.shots = live;
 }
 
+/* field medics heal every poacher near them by a share of its max health per second */
+function rtHeal(rt, dt) {
+  for (const m of rt.units) {
+    const tr = m.u.tr;
+    if (!tr.heal || !rtActive(m)) continue;
+    for (const r of rt.units) {
+      if (r === m || !rtActive(r) || r.hp >= r.u.health || Math.hypot(r.x - m.x, r.y - m.y) > tr.healRange) continue;
+      r.hp = Math.min(r.u.health, r.hp + r.u.health * tr.heal * dt);
+    }
+  }
+}
+
 function stepRealtime(rt, dt) {
   rt.t += dt;
   rtRefreshWalls(rt);
   for (const r of rt.units) rtMove(rt, r, dt);
+  rtHeal(rt, dt);
   rtTowers(rt, dt);
   rtRangers(rt, dt);
   rtDrones(rt, dt);
