@@ -19,7 +19,10 @@ function buildFoot(scale) {
         const r = def.range * scale;
         const reach = Math.ceil(r);
         for (let dy = -reach; dy <= reach; dy++) {
-          for (let dx = -reach; dx <= reach; dx++) if (dx * dx + dy * dy <= r * r + 1e-9) list.push([dx, dy]);
+          for (let dx = -reach; dx <= reach; dx++) {
+            if (def.hole && dx * dx + dy * dy < def.hole * def.hole - 1e-9) continue;
+            if (dx * dx + dy * dy <= r * r + 1e-9) list.push([dx, dy]);
+          }
         }
       } else if (def.shape === "forward") {
         const [fx, fy] = DIRS[dir], px = -fy, py = fx;
@@ -36,6 +39,22 @@ const FOOT = buildFoot(1);
 const FOG_FOOT = buildFoot(WEATHER.fog.range);
 let FT = FOOT;
 const inTowerRange = (x, y, t) => FT[t[2]][t[3] || 0].set.has((x - t[0]) * 64 + (y - t[1]));
+
+/* the net launcher's aim zone: a pixel circle of whole tiles (tile centres within AIM_R + 0.5 of the aim tile) */
+const AIM_TILES = (() => {
+  const out = [], r = AIM_R + 0.5, reach = Math.ceil(r);
+  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) if (dx * dx + dy * dy <= r * r) out.push([dx, dy]);
+  return out;
+})();
+const AIM_SET = new Set(AIM_TILES.map(([dx, dy]) => dx * 64 + dy));
+
+const aimInRange = (t, ax, ay) => distSq(t[0], t[1], ax, ay) <= TOWER_TYPES[t[2]].range ** 2;
+/* net launcher aim lives in t[7], t[8]; until the player aims it points 4 tiles along t[3] */
+function aimOf(t) {
+  if (t[7] !== undefined) return [t[7], t[8]];
+  const [fx, fy] = DIRS[t[3] || 0];
+  return [t[0] + fx * 4, t[1] + fy * 4];
+}
 
 const spawnInfo = wave => state.spawns[Math.min(wave, MAX_WAVES - 1)];
 const spawnTile = wave => spawnInfo(wave).tile;
@@ -57,7 +76,7 @@ function canBuild(x, y, wave = state.wave, forWall = false) {
 function dangerMap(towers) {
   const danger = new Array(CELLS).fill(0);
   for (const t of towers) {
-    const threat = TOWER_TYPES[t[2]].threat;
+    const threat = TOWER_TYPES[t[2]].threat * (TOWER_TYPES[t[2]].planFactor || 1);
     for (const [dx, dy] of FT[t[2]][t[3] || 0].list) {
       const x = t[0] + dx, y = t[1] + dy;
       if (inBounds(x, y)) danger[tileId(x, y)] += threat;

@@ -12,14 +12,14 @@ const MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
    SNIPER_PERIOD ticks at the tankiest enemy. wall: blocks the path until broken. threat: how scary the AI finds a covered tile. */
 const TOWER_TYPES = {
   post:   { name: "Patrol post",        cost: 20, dmg: 7,  shape: "circle",  range: 4, threat: 1,   hp: 60,  color: "#2f6fbf",
-            info: "Balanced. Circle of 4 tiles." },
-  watch:  { name: "Lookout",            cost: 30, dmg: 2,  shape: "circle",  range: 6, threat: 0.5, hp: 80,  color: "#2a9d8f", max: 3,
-            info: "Weak but wide. Max 3." },
-  cannon: { name: "Net launcher",       cost: 35, dmg: 16, shape: "forward", length: 6, half: 1, threat: 1.6, hp: 70, color: "#d35400",
-            info: "Heavy hit on a strip in front. R rotates." },
-  sniper: { name: "Surveillance drone", cost: 35, dmg: 45, shape: "circle",  range: 6, single: true, threat: 1, hp: 50, color: "#1f2937",
-            info: "Locks the toughest target." },
-  wall:   { name: "Fence line",         cost: 10, dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
+            info: "Two rangers roam a 4-tile area and fight poachers one on one." },
+  watch:  { name: "Lookout",            cost: 35, dmg: 6,  shape: "circle",  range: 8, hole: 2, threat: 0.6, hp: 80,  color: "#2a9d8f", max: 3,
+            info: "Fast shots from far away, but it can't hit anything within 2 tiles. Max 3." },
+  cannon: { name: "Net launcher",       cost: 35, dmg: 10, shape: "circle", range: 7, aim: true, planFactor: 0.35, threat: 1.6, hp: 70, color: "#d35400",
+            info: "Aim a 2-tile zone within 7 tiles. Far shots can miss." },
+  sniper: { name: "Surveillance drone", cost: 35, dmg: 100, shape: "circle", range: 6, single: true, threat: 1, hp: 50, color: "#1f2937",
+            info: "Drone base. The drone flies out, locks on for 2 s, then strikes hard." },
+  wall:   { name: "Fence line",         cost: 3,  dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
             info: "Must be cut through. Can go on bridges." },
   medic:  { name: "Ranger station",     cost: 40, dmg: 0,  shape: "circle",  range: 3, support: true, heal: 2, threat: 0, hp: 60, color: "#22c55e",
             info: "Slowly repairs patrols around it." }
@@ -29,9 +29,10 @@ const BUILD_TIME = { wall: 8, post: 12, watch: 18, cannon: 24, sniper: 30, medic
 const WALL_HIT = 0.3;
 const WALL_COST = 8;
 const WALL_STALL = 8;
-const SNIPER_PERIOD = 2;
+const SNIPER_PERIOD = 5;
 const SAB_DMG = 10;
 const SAB_REACH = 2;
+const AIM_R = 2;                       /* net launcher target zone radius, in tiles */
 
 const PRICE_STEP = 0.08;
 const SELL_REFUND = 0.5;
@@ -117,7 +118,7 @@ const state = {
   ai: { ...AI_BASE },
   model: null,
   depth: 2, maxLives: 12, lives: 12, wave: 0, gold: 90,
-  selected: "post", dir: 0, hover: null,
+  selected: "post", dir: 0, hover: null, aiming: null,
   phase: "home",
   plan: null, lastPlan: null, candidates: [],
   bought: [],

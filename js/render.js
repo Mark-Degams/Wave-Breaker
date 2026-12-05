@@ -14,7 +14,7 @@ const COLORS = {
 const UNIT_META = {
   post:   { label: "Patrol Post",  color: "#2b6cb0", info: "Balanced 4-tile radius. Steady capture rate." },
   watch:  { label: "Lookout",      color: "#2a9d8f", info: "Wide 6-tile scan. Max 3. Reveals & covers large areas." },
-  cannon: { label: "Net Launcher", color: "#d97706", info: "Forward capture strip. Rotate with R to aim down lanes." },
+  cannon: { label: "Net Launcher", color: "#d97706", info: "Aim a 2-tile zone within 7 tiles. Far shots can miss." },
   sniper: { label: "Drone",        color: "#1f2937", info: "Long-range tracker. Locks onto highest-evasion poachers." },
   wall:   { label: "Fence Line",   color: "#718096", info: "Blocks & delays poachers until they break through." },
   medic:  { label: "Ranger Station", color: "#22c55e", info: "Slowly repairs every patrol within 3 tiles. Does not heal itself." }
@@ -22,7 +22,8 @@ const UNIT_META = {
 
 const SQUAD_COLORS = ["#d97706", "#c0392b", "#8e44ad"];
 const WEATHER_TINT = { heat: "rgba(255, 150, 40, 0.08)", cold: "rgba(150, 200, 255, 0.14)", fog: "rgba(235, 240, 245, 0.32)", storm: "rgba(40, 55, 90, 0.2)" };
-const UNIT_SPRITE = { hunter: "poacher", runner: "runner", porter: "porter", saboteur: "saboteur", boss: "boss" };
+const TOWER_SPRITE = { cannon: "cannon_0", sniper: "drone_base" };   // placed-tower sprite when it differs from the type name
+const UNIT_SPRITE = { hunter: "e_hunter", runner: "e_runner", porter: "e_porter", saboteur: "e_saboteur", boss: "e_boss" };
 const ANIMALS = [
   '<svg class="w-icon" viewBox="0 0 24 16"><ellipse cx="13" cy="8" rx="8" ry="5"/><circle cx="5" cy="7" r="3.5"/><path d="M2 8q-2 4 0 6" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round"/><rect x="9" y="11" width="2.4" height="4"/><rect x="16" y="11" width="2.4" height="4"/></svg>',
   '<svg class="w-icon" viewBox="0 0 24 16"><ellipse cx="12" cy="8.5" rx="8" ry="4.5"/><circle cx="19.5" cy="7.5" r="3"/><path d="M21 5.5L25 2.5L22.5 7Z"/><rect x="7" y="11" width="2.4" height="4"/><rect x="15" y="11" width="2.4" height="4"/></svg>'
@@ -93,7 +94,7 @@ function getTileTooltipHTML(tx, ty) {
     const meta = UNIT_META[tType] || { label: def.name, color: def.color, info: def.info };
     let extra = `Paid: $${tower[5] || def.cost} · Health: ${Math.round(towerHp(tower))}/${def.hp}`;
     if (!isBuilt(tower)) extra += ` · Under construction: ${Math.ceil(tower[6])} s left (sell = full refund)`;
-    if (def.shape === "forward") extra += ` · Aim: ${DIR_LABELS[tower[3] || 0]}`;
+    if (def.aim) extra += ` · Aim: ${aimOf(tower).join(", ")}`;
     sections.push(
       `<div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12)">` +
       `<div style="font-weight:700;color:#93c5fd">${meta.label}</div>` +
@@ -275,7 +276,7 @@ function initCameraControls() {
 
   // Block placement clicks when panning OR when using the Hand / Inspect tool
   canvas.addEventListener("click", e => {
-    if (cam.moved || isHandMode()) {
+    if (cam.moved || (isHandMode() && !state.aiming)) {
       const dragged = cam.moved;
       e.stopImmediatePropagation();
       e.preventDefault();
@@ -517,13 +518,13 @@ function drawTower(t, disabled) {
 
   const building = !isBuilt(t), f = buildFrac(t), stage = f < 1 / 3 ? 0 : f < 2 / 3 ? 1 : 2;
   if (building) ctx.globalAlpha = stage === 0 ? 0 : stage === 1 ? 0.35 : 0.7;
-  if (def.shape === "forward") {
-    SPRITES.draw(ctx, "cannon_" + (t[3] || 0), x, y, TILE);
-  } else {
-    SPRITES.draw(ctx, type, x, y, TILE);
-  }
+  SPRITES.draw(ctx, TOWER_SPRITE[type] || type, x, y, TILE);
   ctx.globalAlpha = 1;
   if (building) { drawConstruction(t, x, y, f, stage); return; }
+  if (type === "sniper") {                                   // the drone rests on its pad while docked
+    const d = state.rt && state.rt.drones.get(t);
+    if (!d || d.state === "dock") SPRITES.draw(ctx, "drone_small", x, y - 1, TILE);
+  }
 
   if (disabled) {
     ctx.fillStyle = "rgba(20, 26, 36, 0.55)";
@@ -553,7 +554,102 @@ function drawProtectedZones() {
   ctx.drawImage(protectLayer, 0, 0);
 }
 
+/* fills the aim zone tile by tile and traces a crisp 1px edge around the outside */
+function drawAimShape(ax, ay, fill, edge) {
+  ctx.fillStyle = fill;
+  for (const [dx, dy] of AIM_TILES) {
+    const x = ax + dx, y = ay + dy;
+    if (inBounds(x, y)) ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+  }
+  ctx.fillStyle = edge;
+  for (const [dx, dy] of AIM_TILES) {
+    const x = ax + dx, y = ay + dy;
+    if (!inBounds(x, y)) continue;
+    const px = x * TILE, py = y * TILE, key = dx * 64 + dy;
+    if (!AIM_SET.has(key - 1))  ctx.fillRect(px, py, TILE, 1);
+    if (!AIM_SET.has(key + 1))  ctx.fillRect(px, py + TILE - 1, TILE, 1);
+    if (!AIM_SET.has(key - 64)) ctx.fillRect(px, py, 1, TILE);
+    if (!AIM_SET.has(key + 64)) ctx.fillRect(px + TILE - 1, py, 1, TILE);
+  }
+}
+
+function drawAimGuide() {
+  const t = state.aiming;
+  if (!t) return;
+  if (!state.towers.includes(t)) { state.aiming = null; return; }
+  ctx.fillStyle = "rgba(251, 191, 36, 0.12)";
+  for (const [dx, dy] of FT[t[2]][0].list) {
+    const x = t[0] + dx, y = t[1] + dy;
+    if (inBounds(x, y)) ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+  }
+  if (!state.hover) return;
+  const [hx, hy] = state.hover, ok = aimInRange(t, hx, hy);
+  drawAimShape(hx, hy, ok ? "rgba(251, 191, 36, 0.25)" : "rgba(248, 113, 113, 0.2)", ok ? "#fde68a" : "#f87171");
+}
+
+function drawAimZones() {
+  for (const t of state.towers) {
+    if (!TOWER_TYPES[t[2]].aim || towerHp(t) <= 0) continue;
+    if (t !== inspectTower && t !== state.aiming) continue;   // the pattern is only visible in inspect or while aiming
+    const [ax, ay] = aimOf(t), cx = (ax + 0.5) * TILE, cy = (ay + 0.5) * TILE;
+    drawAimShape(ax, ay, "rgba(251, 191, 36, 0.16)", state.aiming === t ? "#fde68a" : "rgba(251, 191, 36, 0.8)");
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
+    ctx.lineWidth = 0.75;
+    ctx.beginPath(); ctx.moveTo((t[0] + 0.5) * TILE, (t[1] + 0.5) * TILE); ctx.lineTo(cx, cy); ctx.stroke();
+  }
+}
+
+function drawRanger(g) {
+  const name = g.fight ? "rangerFight" : g.moving ? (Math.floor(g.anim * 4) % 2 ? "rangerA" : "rangerB") : "ranger";
+  const img = SPRITES.cache[name];
+  if (!img) return;
+  const cx = Math.round(g.x * TILE), py = Math.round(g.y * TILE - TILE / 2) - 1;
+  if ((g.face || 1) < 0) {                                   // sprites face right; flip for left
+    ctx.save();
+    ctx.translate(cx, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, -TILE / 2, py, TILE, TILE);
+    ctx.restore();
+  } else {
+    ctx.drawImage(img, cx - TILE / 2, py, TILE, TILE);
+  }
+  if (g.fight && g.cool > RT_TOWER.post.cd - 0.08) {         // strike flash at the baton tip
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(g.face < 0 ? cx - TILE / 2 : cx + TILE / 2 - 2, py + 8, 2, 3);
+  }
+}
+
+function drawDrones(rt) {
+  const T = TILE, lock = RT_TOWER.sniper.lock;
+  for (const [t, d] of rt.drones) {
+    if (!state.towers.includes(t) || towerHp(t) <= 0 || d.state === "dock") continue;   // docked drones are drawn on the pad
+    const hover = d.state === "lock" ? 5 + Math.sin(rt.t * 10) : 6;
+    const x = Math.round(d.x * T - T / 2), y = Math.round(d.y * T - T / 2);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";                   // ground shadow
+    ctx.fillRect(x + 4, y + 11, 8, 3);
+    if (d.state === "lock" && d.tgt) {                       // lock-on brackets close in on the target
+      const p = 1 - d.timer / lock, s = Math.round(9 - 4 * p);
+      const bx = Math.round(d.tgt.x * T), by = Math.round(d.tgt.y * T);
+      ctx.fillStyle = p > 0.75 ? "#fef08a" : "#f87171";
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const cx = bx + sx * s, cy = by + sy * s;
+        ctx.fillRect(sx > 0 ? cx - 3 : cx, cy, 3, 1);
+        ctx.fillRect(cx, sy > 0 ? cy - 3 : cy, 1, 3);
+      }
+    }
+    SPRITES.draw(ctx, "drone_small", x, y - hover, T);
+  }
+}
+
+function drawRangers(rt) {
+  for (const [t, list] of rt.rangers) {
+    if (!state.towers.includes(t) || towerHp(t) <= 0 || rt.off === t) continue;
+    for (const g of list) drawRanger(g);
+  }
+}
+
 function drawPreview() {
+  if (state.aiming) return;
   if (!state.hover || state.phase === "home" || state.phase === "over" || state.phase === "idle") return;
   const [hx, hy] = state.hover;
 
@@ -598,25 +694,12 @@ function drawEnemies(rt) {
     const tile = r.path[r.deadIdx];
     SPRITES.draw(ctx, r.cause === "tower" ? "caught" : "aborted", tileX(tile) * T, tileY(tile) * T, T);
   }
-  // drone lock-on lines
-  for (const t of state.towers) {
-    if (!TOWER_TYPES[t[2]].single || rt.off === t || towerHp(t) <= 0 || !isBuilt(t)) continue;
-    const cfg = RT_TOWER[t[2]], target = rtPick(rt, t, cfg);
-    if (!target) continue;
-    ctx.strokeStyle = "rgba(6, 182, 212, 0.45)";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([2, 3]);
-    ctx.beginPath();
-    ctx.moveTo((t[0] + 0.5) * T, (t[1] + 0.5) * T);
-    ctx.lineTo(target.x * T, target.y * T);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
   // walking poachers, drawn at their smooth position with a health bar
   for (const r of rt.units) {
     if (r.state !== "walk") continue;
     const px = (r.x - 0.5) * T, py = (r.y - 0.5) * T;
-    SPRITES.draw(ctx, UNIT_SPRITE[r.u.trait], px, py, T);
+    const bob = r.blocked ? 0 : (Math.floor(rt.t * 6 + r.i) % 2 ? -1 : 0);   // small walking bob, still when blocked
+    SPRITES.draw(ctx, UNIT_SPRITE[r.u.trait], px, py + bob, T);
     if (r.flash > 0) { ctx.fillStyle = "rgba(255, 90, 90, 0.4)"; ctx.fillRect(px + 3, py + 3, T - 6, T - 6); }
     // bars wider than the sprite and outlined: health on top, water (left half) and rations (right half) below
     const bw = T + 4, bx = px - 2, by = py - 9, frac = Math.max(0, r.hp / r.u.health);
@@ -637,6 +720,8 @@ function drawEnemies(rt) {
     ctx.fillRect(bx + half - 0.5, by + 5, 1, 3);
     if (r.blocked) { ctx.fillStyle = "#fde68a"; ctx.fillRect(px + T - 4, py + 2, 2, 2); }
   }
+  drawRangers(rt);
+  drawDrones(rt);
   // projectiles
   for (const sh of rt.shots) {
     ctx.strokeStyle = SHOT_COLOR[sh.type] || "#fff";
@@ -696,8 +781,10 @@ function towerStats(id) {
   const rows = [["Cost", "$" + towerPrice(id)], ["Build time", BUILD_TIME[id] + " s"], ["Health", def.hp + " hp"]];
   if (def.wall) rows.push(["Effect", "Must be cut through"]);
   else if (def.heal) rows.push(["Heals", def.heal + " hp/s per patrol"], ["Range", def.range + " tiles"]);
-  else if (def.single) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "One poacher: the tankiest"], ["Range", def.range + " tiles"]);
-  else if (def.shape === "forward") rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Reach", def.length + " long × " + (def.half * 2 + 1) + " wide"], ["Aim", "Press R to rotate"]);
+  else if (def.single) rows.push(["Strike", RT_TOWER[id].dmg + " damage after a " + RT_TOWER[id].lock + " s lock-on"], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"], ["Rearm", RT_TOWER[id].cd + " s once the drone is home"]);
+  else if (def.aim) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Launch range", def.range + " tiles"], ["Target zone", AIM_R + " tile radius, you aim it"], ["Note", "Far shots can miss"]);
+  else if ((RT_TOWER[id] || {}).roam) rows.push(["Damage", RANGER.count + " rangers × " + RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
+  else if (def.hole) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"], ["Blind zone", def.hole + " tiles"]);
   else rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"]);
   rows.push(def.max ? ["Built", owned + " / " + def.max] : ["Built", String(owned)]);
   return rows;
@@ -737,6 +824,7 @@ const inspectEl = (() => {
       <div id="imRows"></div>
       <div id="imNote"></div>
       <div class="im-actions">
+        <button id="imAim">Aim</button>
         <button id="imRepair"></button>
         <button id="imSell"></button>
       </div>
@@ -750,8 +838,10 @@ function towerRows(t) {
   const id = t[2], def = TOWER_TYPES[id], rows = [["Paid", "$" + (t[5] || def.cost)]];
   if (def.wall) rows.push(["Effect", "Must be cut through"]);
   else if (def.heal) rows.push(["Heals", def.heal + " hp/s per patrol"], ["Range", def.range + " tiles"]);
-  else if (def.single) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "The tankiest poacher"], ["Range", def.range + " tiles"]);
-  else if (def.shape === "forward") rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Reach", def.length + " long × " + (def.half * 2 + 1) + " wide"], ["Aim", DIR_LABELS[t[3] || 0]]);
+  else if (def.single) rows.push(["Strike", RT_TOWER[id].dmg + " damage after a " + RT_TOWER[id].lock + " s lock-on"], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"]);
+  else if (def.aim) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Launch range", def.range + " tiles"], ["Aim", aimOf(t).join(", ")]);
+  else if ((RT_TOWER[id] || {}).roam) rows.push(["Damage", RANGER.count + " rangers × " + RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
+  else if (def.hole) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"], ["Blind zone", def.hole + " tiles"]);
   else rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"]);
   return rows;
 }
@@ -767,11 +857,12 @@ function openInspect(x, y) {
   const g = inspectEl.querySelector(".im-icon").getContext("2d");
   g.clearRect(0, 0, 16, 16);
   g.imageSmoothingEnabled = false;
-  const sprite = SPRITES.cache[def.shape === "forward" ? "cannon_" + (t[3] || 0) : id];
+  const sprite = SPRITES.cache[TOWER_SPRITE[id] || id];
   if (sprite) g.drawImage(sprite, 0, 0);
   $("imRows").innerHTML = towerRows(t).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
   inspectDragged = false;
   inspectEl.hidden = false;
+  $("imAim").style.display = def.aim ? "" : "none";
   tooltipEl.style.display = "none";
   updateInspect();
   draw();   // shows the range tiles
@@ -837,6 +928,7 @@ function updateInspect() {
   setText(sellBtn, built ? `Sell  +$${refund}` : `Cancel build  +$${refund}`);
   repairBtn.disabled = running || repairCostNow <= 0 || repairCostNow > state.gold;
   sellBtn.disabled = running;
+  $("imAim").disabled = !built;
 
   let note = "";
   if (!built) note = `Under construction: ${Math.ceil(t[6])} s left`;
@@ -859,6 +951,14 @@ $("imSell").onclick = () => {
   if (!inspectTower || state.phase === "run") return;
   const r = sellTower(inspectTower[0], inspectTower[1]);
   if (r.msg) state.message = r.msg;
+  closeInspect();
+  draw();
+};
+
+$("imAim").onclick = () => {
+  const t = inspectTower;
+  if (!t || !TOWER_TYPES[t[2]].aim || !isBuilt(t)) return;
+  state.aiming = t;          // works any time, including while a day is running
   closeInspect();
   draw();
 };
@@ -950,7 +1050,7 @@ function updateShop() {
   dirs.style.display = selDef && selDef.shape === "forward" ? "flex" : "none";
   dirs.querySelectorAll("button").forEach(btn => btn.classList.toggle("selected", +btn.dataset.dir === state.dir));
 
-  canvas.style.cursor = isHandMode() ? "grab" : "crosshair";
+  canvas.style.cursor = state.aiming || !isHandMode() ? "crosshair" : "grab";
 }
 
 function updateWildlifeIcons(lives) {
@@ -997,8 +1097,10 @@ function updateHud(pos) {
   updateCountdownUI();
 
 
-  $("banner").style.display = placing ? "block" : "none";
-  setText($("banner"), isHandMode()
+  $("banner").style.display = placing || state.aiming ? "block" : "none";
+  setText($("banner"), state.aiming
+    ? "Aiming the net launcher: click a tile inside the yellow range to move its target zone · Esc to cancel"
+    : isHandMode()
     ? "Inspect Mode: Click a patrol to repair or sell it · Drag to pan · Press 1-6 to select a patrol"
     : state.phase === "setup"
       ? "Drag map to pan · Pinch or Ctrl + scroll to zoom · Click to deploy patrols · Press 0/Esc to Inspect"
@@ -1043,6 +1145,8 @@ function drawScene(pos) {
     }
   }
   state.towers.forEach(t => { if (towerHp(t) > 0) drawTower(t, rt && rt.off === t); });
+  drawAimZones();
+  drawAimGuide();
   drawPreview();
 
   if (WEATHER_TINT[WX.type]) {

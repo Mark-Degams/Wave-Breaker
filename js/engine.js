@@ -8,7 +8,7 @@ function newMatch(depth) {
   generateTerrain();
   Object.assign(state, {
     towers: [], wave: 0, lives: d.lives, maxLives: d.lives, gold: d.gold,
-    selected: "post", dir: 0, hover: null, plan: null, lastPlan: null, candidates: [], bought: [],
+    selected: "post", dir: 0, hover: null, aiming: null, plan: null, lastPlan: null, candidates: [], bought: [],
     heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), rt: null, countdown: SETUP_SECONDS, phase: "setup"
   });
 }
@@ -56,7 +56,7 @@ function buildTower(x, y, type, dir = 0) {
   const price = towerPrice(type);
   if (state.gold < price) return { ok: false, msg: `${def.name} costs $${price}, you have $${state.gold}.` };
   state.gold -= price;
-  const tower = makeTower(x, y, type, def.shape === "forward" ? dir : 0, price);
+  const tower = makeTower(x, y, type, def.shape === "forward" || def.aim ? dir : 0, price);
   tower[6] = BUILD_TIME[type];
   state.towers.push(tower);
   if (state.phase === "place" || state.phase === "run") state.bought.push(type);
@@ -70,6 +70,12 @@ function sellTower(x, y) {
   state.towers.splice(i, 1);
   state.gold += refund;
   return { ok: true, msg: `${TOWER_TYPES[t[2]].name} sold for $${refund}.` };
+}
+
+function setAim(t, ax, ay) {
+  if (!inBounds(ax, ay) || !aimInRange(t, ax, ay)) return { ok: false, msg: `Out of range: it reaches ${TOWER_TYPES[t[2]].range} tiles.` };
+  t[7] = ax; t[8] = ay;
+  return { ok: true, msg: "Net launcher aimed." };
 }
 
 function repairCost(t) {

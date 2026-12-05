@@ -49,7 +49,7 @@ function damageTable(path, towers, up, armor) {
     const x = tileX(tile), y = tileY(tile), type = state.terrain[tile];
     const factor = (type === MUD ? MUD_DAMAGE : type === FOREST ? FOREST_DAMAGE : 1) * (1 - armor);
     let sum = 0;
-    for (const tower of area) if (inTowerRange(x, y, tower)) sum += factor * TOWER_TYPES[tower[2]].dmg;
+    for (const tower of area) if (inTowerRange(x, y, tower)) sum += factor * TOWER_TYPES[tower[2]].dmg * (TOWER_TYPES[tower[2]].planFactor || 1);
     return sum;
   });
 }

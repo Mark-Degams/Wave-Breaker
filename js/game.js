@@ -110,10 +110,24 @@ const canBuildPhase = () => state.phase === "place" || state.phase === "setup" |
 
 function handleCanvasClick(event) {
   if (!canBuildPhase()) return;
-  if (!state.selected || state.selected === "hand") return;
   const [x, y] = tileFromEvent(event);
   if (!inBounds(x, y)) return;
+  if (state.aiming) {                                   // second click: choose where the net lands
+    const res = setAim(state.aiming, x, y);
+    state.message = res.msg;
+    if (res.ok) state.aiming = null;
+    draw(); return;
+  }
+  if (!state.selected || state.selected === "hand") return;
+  const here = state.towers.find(t => t[0] === x && t[1] === y && TOWER_TYPES[t[2]].aim);
+  if (here && state.selected === here[2]) {             // click an existing launcher with its card selected = re-aim
+    state.aiming = here; state.message = "Click a tile in range to aim the net launcher."; draw(); return;
+  }
   const result = buildTower(x, y, state.selected, state.dir);
+  if (result.ok && TOWER_TYPES[state.selected].aim) {
+    state.aiming = state.towers[state.towers.length - 1];
+    result.msg += " Now click a tile in range to aim it.";
+  }
   if (result.msg) state.message = result.msg;
   draw();
 }
@@ -245,6 +259,7 @@ confirmClick($("mainMenuBtn"), "Main menu", showHome);
 $("pauseMenu").addEventListener("click", e => { if (e.target === $("pauseMenu")) setPaused(false); });
 document.addEventListener("keydown", e => {
   if (state.phase === "home" || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.key === "Escape" && state.aiming) { state.aiming = null; draw(); return; }
   if (e.key === "Escape" && paused) setPaused(false);
   else if (e.key.toLowerCase() === "p") setPaused(!paused);
   else if (e.key.toLowerCase() === "b" && !paused) setShopOpen($("shopDock").classList.contains("closed"));
