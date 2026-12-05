@@ -228,7 +228,8 @@ function makeNoise(cell) {
   };
 }
 const percentile = (values, p) => values.slice().sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))];
-const FOREST_FROM = 0.7;
+/* share of the open land each biome claims; whatever is left stays plain grassland */
+const BIOME_SHARE = { snow: 0.14, desert: 0.18, forest: 0.24, mud: 0.06 };
 const MOUNTAIN_CUT = 0.93;
 
 function generateTerrain() {
@@ -279,7 +280,7 @@ function generateTerrain() {
       }
       for (let i = 0; i < GRID; i++) {
         const prev = pos;
-        if (Math.random() < 0.3) pos = Math.max(4, Math.min(GRID - 5, pos + (Math.random() < 0.5 ? -1 : 1)));
+        if (!bridges.includes(i) && Math.random() < 0.3) pos = Math.max(4, Math.min(GRID - 5, pos + (Math.random() < 0.5 ? -1 : 1)));
         for (let p = Math.min(prev, pos); p <= Math.max(prev, pos); p++) {
           const x = horizontal ? i : p, y = horizontal ? p : i;
           t[tileId(x, y)] = bridges.includes(i) ? BRIDGE : RIVER;
@@ -293,7 +294,7 @@ function generateTerrain() {
       if (t[id] !== OPEN) continue;
       const x = tileX(id), y = tileY(id);
       const wetSide = MOVES.some(([dx, dy]) => inBounds(x + dx, y + dy) && (t[tileId(x + dx, y + dy)] === RIVER || t[tileId(x + dx, y + dy)] === BRIDGE));
-      if (wetSide && Math.random() < 0.5) banks.push(id);
+      if (wetSide && Math.random() < 0.3) banks.push(id);
     }
     for (const id of banks) t[id] = MUD;
 
@@ -316,20 +317,44 @@ function generateTerrain() {
     place(WATER, waters, WATER_COUNT);
     place(FOOD, foods, FOOD_COUNT);
 
-    // biomes cover almost all the normal land that is left: coldest quarter snow, hottest quarter desert,
-    // the middle by moisture (wettest mud, then forest). The driest middle stays normal.
+    // biomes: cold high ground turns to snow, hot dry ground to desert, wet ground grows forest (conifers hug the snow
+    // line), the wettest low ground turns to mud. Everything left stays open grassland, so the map is a patchwork instead
+    // of one big forest. A majority filter then removes speckles and leaves clean, natural-looking blobs.
     const free = [];
     for (let id = 0; id < CELLS; id++) if (t[id] === OPEN) free.push(id);
-    const cold = percentile(free.map(id => temp[id]), 0.24), hot = percentile(free.map(id => temp[id]), 0.76);
-    const mid = free.filter(id => temp[id] > cold && temp[id] < hot);
-    const midWet = mid.map(id => wet[id]);
-    const forestFrom = percentile(midWet, FOREST_FROM);
-    const mudFrom = percentile(midWet, 0.88);
-    for (const id of free) {
-      if (temp[id] <= cold) t[id] = SNOW;
-      else if (temp[id] >= hot) t[id] = DESERT;
-      else if (wet[id] >= mudFrom) t[id] = MUD;
-      else if (wet[id] >= forestFrom) t[id] = FOREST;
+    const grove = makeNoise(5);
+    const claimed = new Set();
+    const claim = (ids, type) => { for (const id of ids) { t[id] = type; claimed.add(id); } };
+    const left = () => free.filter(id => !claimed.has(id));
+    const top = (ids, score, share) => {
+      const cut = percentile(ids.map(score), 1 - share);
+      return ids.filter(id => score(id) >= cut);
+    };
+    const cool = id => 1 - (temp[id] - 0.3 * (elev[id] - 0.5));
+    claim(top(free, cool, BIOME_SHARE.snow), SNOW);
+    claim(top(left(), id => temp[id] * 0.6 + (1 - wet[id]) * 0.4, BIOME_SHARE.desert), DESERT);
+    const snowLine = percentile(free.map(cool), 0.72);
+    claim(top(left(), id => wet[id] * 0.62 + grove(tileX(id), tileY(id)) * 0.38 + (cool(id) >= snowLine ? 0.1 : 0), BIOME_SHARE.forest / (1 - BIOME_SHARE.snow - BIOME_SHARE.desert)), FOREST);
+    claim(top(left(), id => wet[id], BIOME_SHARE.mud), MUD);
+
+    const biomeTile = type => type === OPEN || type === SNOW || type === DESERT || type === FOREST || type === MUD;
+    for (let pass = 0; pass < 2; pass++) {
+      const next = t.slice();
+      for (let id = 0; id < CELLS; id++) {
+        if (!biomeTile(t[id])) continue;
+        const x = tileX(id), y = tileY(id);
+        if (MOVES.some(([dx, dy]) => inBounds(x + dx, y + dy) && (t[tileId(x + dx, y + dy)] === RIVER || t[tileId(x + dx, y + dy)] === BRIDGE))) continue;
+        const counts = new Map();
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if ((!dx && !dy) || !inBounds(x + dx, y + dy)) continue;
+          const o = t[tileId(x + dx, y + dy)];
+          if (biomeTile(o)) counts.set(o, (counts.get(o) || 0) + 1);
+        }
+        let win = t[id], n = 0;
+        for (const [type, c] of counts) if (c > n) { win = type; n = c; }
+        if (win !== t[id] && n >= 5) next[id] = win;
+      }
+      for (let id = 0; id < CELLS; id++) t[id] = next[id];
     }
 
     Object.assign(state, { terrain: t, waters, foods, spawns: [], weather: [], protect: protectMap(waters, foods) });

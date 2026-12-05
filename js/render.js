@@ -23,7 +23,7 @@ const UNIT_META = {
 const SQUAD_COLORS = ["#d97706", "#c0392b", "#8e44ad"];
 const WEATHER_TINT = { heat: "rgba(255, 150, 40, 0.08)", cold: "rgba(150, 200, 255, 0.14)", fog: "rgba(235, 240, 245, 0.32)", storm: "rgba(40, 55, 90, 0.2)" };
 const TOWER_SPRITE = { cannon: "cannon_0", sniper: "drone_base" };
-const UNIT_SPRITE = { hunter: "e_hunter", runner: "e_runner", porter: "e_porter", saboteur: "e_saboteur", boss: "e_boss", rover: "e_runner", medic: "e_hunter", tunneler: "e_porter", warlord: "e_boss" };
+const UNIT_SPRITE = { hunter: "e_hunter", runner: "e_runner", porter: "e_porter", saboteur: "e_saboteur", boss: "e_boss", rover: "e_rover", medic: "e_medic", tunneler: "e_tunneler", warlord: "e_warlord" };
 const UNIT_PIP = { rover: "#f59e0b", medic: "#22c55e", tunneler: "#a16207", warlord: "#a855f7" };
 const ANIMALS = [
   '<svg class="w-icon" viewBox="0 0 24 16"><ellipse cx="13" cy="8" rx="8" ry="5"/><circle cx="5" cy="7" r="3.5"/><path d="M2 8q-2 4 0 6" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round"/><rect x="9" y="11" width="2.4" height="4"/><rect x="16" y="11" width="2.4" height="4"/></svg>',
@@ -384,29 +384,7 @@ function strokePath(path, color, width, dash) {
 
 /* ===== Pixel-Art Terrain & Border Rendering ===== */
 function drawTerrain() {
-  const raidedSet = state.raidedWaters || new Set();
-
-  for (let y = 0; y < GRID; y++) {
-    for (let x = 0; x < GRID; x++) {
-      const id = tileId(x, y);
-      const type = state.terrain[id];
-      const px = x * TILE, py = y * TILE;
-
-      const spriteName =
-        type === MOUNTAIN ? "mountain" :
-        type === MUD      ? "mud" :
-        type === DESERT   ? "desert" :
-        type === SNOW     ? "snow" :
-        type === FOREST   ? "forest" :
-        type === RIVER    ? "river" :
-        type === BRIDGE   ? "bridge" :
-        type === WATER    ? (raidedSet.has(id) ? "waterRaided" : "water") :
-        type === FOOD     ? "food" :
-        ((x + y) % 2 ? "openA" : "openB");
-
-      SPRITES.draw(ctx, spriteName, px, py, TILE);
-    }
-  }
+  TerrainArt.draw(ctx);
 }
 
 function drawBorder() {
@@ -1159,7 +1137,6 @@ function drawScene(pos) {
   const practice = $("showRoute").checked;
 
   drawTerrain();
-  if (WX.dry >= 0) SPRITES.draw(ctx, "waterDry", tileX(WX.dry) * TILE, tileY(WX.dry) * TILE, TILE);
   drawProtectedZones();
   drawBorder();
   drawSpawnRegions();
