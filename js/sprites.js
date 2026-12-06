@@ -96,7 +96,10 @@ const PIXEL_PALETTE = {
   ";": "#2a6f8f",
   "?": "#ff4d4d",
   "|": "#4da3ff",
-  "`": "#ff7a1a"
+  "`": "#ff7a1a",
+  "_": "#7c3aed",
+  "$": "#c4b5fd",
+  "'": "#4c1d95"
 };
 
 const PIXEL_GRIDS = {
@@ -622,6 +625,60 @@ const PIXEL_GRIDS = {
     "..KKKKKKKKKKKK..",
     "................"
   ],
+  "tranq": [
+    "................",
+    ".......KK.......",
+    "......K$$K......",
+    "......K__K......",
+    "......K__K......",
+    "......K__K......",
+    "...KKKKK__KKKK..",
+    "..K))))))))))K..",
+    "..K)77777777)K..",
+    "..K)7'__'__7)K..",
+    "..K)77777777)K..",
+    "..K))))))))))K..",
+    "..KKKKKKKKKKKK..",
+    ".KK9999999999KK.",
+    "..KKKKKKKKKKKK..",
+    "................"
+  ],
+  "light": [
+    "................",
+    "...KKKKKKKKKK...",
+    "..K8yyyyyyyy8K..",
+    "..K8yzzzzzzy8K..",
+    "..K8yyyyyyyy8K..",
+    "...KKKKKKKKKK...",
+    "......K88K......",
+    "......K88K......",
+    "......K88K......",
+    "......K88K......",
+    "......K88K......",
+    "....KKK99KKK....",
+    "...K99999999K...",
+    "...KKKKKKKKKK...",
+    "................",
+    "................"
+  ],
+  "center": [
+    "................",
+    ".......KK.......",
+    "......KyyK......",
+    ".....KKKKKK.....",
+    "...KKFFFFFFKK...",
+    "..KFFFFFFFFFFK..",
+    ".KFJJJJJJJJJJFK.",
+    ".KKKKKKKKKKKKKK.",
+    "..KzzzzzzzzzzK..",
+    "..Kz}}zzzz}}zK..",
+    "..Kz}}zKKz}}zK..",
+    "..KzzzzKbKzzzK..",
+    "..KzzzzKbKzzzK..",
+    "..KZZZZKbKZZZK..",
+    "..KKKKKKKKKKKK..",
+    "................"
+  ],
   "repair": [
     ".....222222.....",
     "....2jjoooo2....",
@@ -929,6 +986,11 @@ const PIXEL_GRIDS = {
     "................"
   ]
 };
+
+/* the ranger-station crew: the patrol ranger in green */
+for (const [from, to] of [["ranger", "crew"], ["rangerA", "crewA"], ["rangerB", "crewB"], ["rangerFight", "crewFight"]]) {
+  PIXEL_GRIDS[to] = PIXEL_GRIDS[from].map(row => row.replace(/[<Y!]/g, c => ({ "<": "n", "Y": "N", "!": "y" })[c]));
+}
 
 const SPRITES = (() => {
   const cache = {};

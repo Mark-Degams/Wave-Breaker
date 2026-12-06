@@ -3,6 +3,8 @@
 function newMatch(depth) {
   const d = DIFFICULTY[depth];
   unitCache.clear();
+  CREWS.clear();
+  clearWalkCache();
   state.depth = depth;
   state.ai = { ...AI_PRESETS[depth] };
   generateTerrain();
@@ -24,21 +26,50 @@ function advanceBuilds(dt) {
   }
 }
 
-/* support towers heal every other built patrol in their range; returns true if anything changed */
-function advanceHeals(dt) {
-  let changed = false;
-  for (const m of state.towers) {
-    const rate = TOWER_TYPES[m[2]].heal;
-    if (!rate || !isBuilt(m) || towerHp(m) <= 0) continue;
-    for (const t of state.towers) {
-      if (t === m || !isBuilt(t) || towerHp(t) <= 0) continue;
-      const max = TOWER_TYPES[t[2]].hp, hp = towerHp(t);
-      if (hp >= max || !inTowerRange(t[0], t[1], m)) continue;
-      t[4] = Math.min(max, hp + rate * dt);
-      changed = true;
+/* Ranger station crews. Each station sends its rangers on foot to the most damaged patrol in its work area; they stand next to it
+   and repair it. They are slow, and they can't cross water, rivers (except bridges) or mountains, so a patrol they can't get next
+   to is never repaired. Runs during the build phase and the day. Returns true while any crew member is on the move or working. */
+const CREWS = new Map();
+function crewStep(m, dt) {
+  const def = TOWER_TYPES[m[2]], cx = m[0] + 0.5, cy = m[1] + 0.5;
+  let list = CREWS.get(m);
+  if (!list) { list = []; CREWS.set(m, list); }
+  for (let k = list.length; k < STATION.crew; k++) list.push({ x: cx, y: cy, tgt: null, face: 1, moving: false, fight: false, anim: 0, cool: 0 });
+  const zone = walkZone(m[0], m[1], def.range);
+  const hurt = state.towers.filter(t => t !== m && isBuilt(t) && towerHp(t) > 0 && towerHp(t) < TOWER_TYPES[t[2]].hp &&
+                                       distSq(t[0], t[1], m[0], m[1]) <= def.range * def.range && zone.reaches(t[0] + 0.5, t[1] + 0.5, STATION.reach))
+                         .sort((a, b) => towerHp(a) / TOWER_TYPES[a[2]].hp - towerHp(b) / TOWER_TYPES[b[2]].hp);
+  let busy = false;
+  for (const g of list) {
+    g.moving = false; g.fight = false;
+    if (g.tgt && !hurt.includes(g.tgt)) g.tgt = null;
+    if (!g.tgt) g.tgt = hurt.find(t => !list.some(o => o !== g && o.tgt === t)) || hurt[0] || null;   // prefer a patrol nobody is on yet
+    if (g.tgt) {
+      busy = true;
+      const t = g.tgt, tx = t[0] + 0.5, ty = t[1] + 0.5;
+      if (Math.hypot(tx - g.x, ty - g.y) > STATION.reach) walkStep(zone, g, tx, ty, STATION.speed * dt);
+      else {
+        g.fight = true; g.face = tx >= g.x ? 1 : -1;
+        t[4] = Math.min(TOWER_TYPES[t[2]].hp, towerHp(t) + STATION.rate * dt);
+      }
+    } else if (Math.hypot(cx - g.x, cy - g.y) > 0.3) {
+      busy = true;
+      walkStep(zone, g, cx, cy, STATION.speed * dt);   // nothing to repair: walk back to the station
     }
   }
-  return changed;
+  return busy;
+}
+function advanceRepairs(dt) {
+  for (const m of [...CREWS.keys()]) if (!state.towers.includes(m)) CREWS.delete(m);
+  const stations = state.towers.filter(m => TOWER_TYPES[m[2]].crew && isBuilt(m) && towerHp(m) > 0);
+  if (!stations.length) return false;
+  let busy = false;
+  for (let left = dt; left > 1e-9; ) {
+    const s = Math.min(left, 0.1);
+    left -= s;
+    for (const m of stations) if (crewStep(m, s)) busy = true;
+  }
+  return busy;
 }
 
 function repairTower(t) {
@@ -54,13 +85,14 @@ function buildTower(x, y, type, dir = 0) {
   const def = TOWER_TYPES[type], id = tileId(x, y);
   if (!inBounds(x, y)) return { ok: false, msg: "" };
   if (inNoBuildZone(x, y)) return { ok: false, msg: "You cannot build next to the spawn region." };
-  if (state.protect[id] && !isSolid(state.terrain[id])) return { ok: false, msg: "Too close to a waterhole or supply cache: leave the 3x3 around it clear." };
-  if (!canBuild(x, y, state.wave, !!def.wall) || state.towers.some(t => t[0] === x && t[1] === y)) return { ok: false, msg: "" };
+  if (state.terrain[id] === MOUNTAIN && !def.high) return { ok: false, msg: "Only a lookout can be built on a mountain." };
+  if (state.protect[id] && (!isSolid(state.terrain[id]) || def.high)) return { ok: false, msg: "Too close to a waterhole or supply cache: leave the 3x3 around it clear." };
+  if (!canBuild(x, y, state.wave, !!def.wall, type) || state.towers.some(t => t[0] === x && t[1] === y)) return { ok: false, msg: "" };
   if (def.max && ownedCount(state.towers, type) >= def.max) return { ok: false, msg: `You can only have ${def.max} ${def.name}s.` };
   const price = towerPrice(type);
   if (state.gold < price) return { ok: false, msg: `${def.name} costs $${price}, you have $${state.gold}.` };
   state.gold -= price;
-  const tower = makeTower(x, y, type, def.shape === "forward" || def.aim ? dir : 0, price);
+  const tower = makeTower(x, y, type, footFor(type, x, y, dir), price);
   tower[6] = BUILD_TIME[type];
   state.towers.push(tower);
   if (state.phase === "place" || state.phase === "run") { state.bought.push(type); state.boughtAt.push([x, y]); }
@@ -124,7 +156,9 @@ function finishWave(sim, applyLives = true) {
     if (sim.cause[i] === "hunger") starved++;
   });
   if (applyLives) state.lives -= lost;
-  const earned = d.income + state.wave * INCOME_PER_DAY; // kill bounty is paid per kill in realtime.js
+  // visitor centers that are still standing pay out too; kill bounty is paid per kill in realtime.js
+  const centers = state.towers.reduce((sum, t, i) => sum + (isBuilt(t) && sim.hp[i] > 0 ? TOWER_TYPES[t[2]].income || 0 : 0), 0);
+  const earned = d.income + state.wave * INCOME_PER_DAY + centers;
   state.gold += earned;
 
   const lostTowers = [];

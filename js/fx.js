@@ -485,7 +485,7 @@ const FX = (() => {
     const def = TOWER_TYPES[type], id = tileId(x, y);
     return inBounds(x, y) && !inNoBuildZone(x, y) &&
            !(state.protect[id] && !isSolid(state.terrain[id])) &&
-           canBuild(x, y, state.wave, !!def.wall) &&
+           canBuild(x, y, state.wave, !!def.wall, type) &&
            !state.towers.some(t => t[0] === x && t[1] === y) &&
            !(def.max && ownedCount(state.towers, type) >= def.max) &&
            state.gold >= towerPrice(type);

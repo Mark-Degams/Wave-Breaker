@@ -170,9 +170,9 @@ function handleCanvasClick(event) {
 function runDay() {
   if (state.phase !== "place" && state.phase !== "setup") return;
   if (!state.plan) return;   // the AI is still planning in the background
-  // skipping the countdown also fast-forwards construction and healing by the time skipped
+  // skipping the countdown also fast-forwards construction and repairs by the time skipped
   const skipped = Math.max(0, state.countdown);
-  if (skipped > 0) { advanceBuilds(skipped); advanceHeals(skipped); }
+  if (skipped > 0) { advanceBuilds(skipped); advanceRepairs(skipped); }
   state.phase = "run";
   state.countdown = 0;
   state.rt = withWeather(state.wave, () => startRealtime(state.plan, state.wave));
@@ -246,12 +246,12 @@ function loop(now) {
   const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
   if (loadingBusy || paused) return;
-  if (state.phase === "run") { advanceBuilds(dt * simSpeed); advanceHeals(dt * simSpeed); runFrame(dt); }
+  if (state.phase === "run") { advanceBuilds(dt * simSpeed); advanceRepairs(dt * simSpeed); runFrame(dt); }
   else if (state.phase === "place" || state.phase === "setup") {
     const sdt = dt * simSpeed;
     advanceBuilds(sdt);
-    const healed = advanceHeals(sdt);
-    if ((healed || state.towers.some(t => t[6] > 0)) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }
+    const crewBusy = advanceRepairs(sdt);
+    if ((crewBusy || state.towers.some(t => t[6] > 0)) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }
     state.countdown -= sdt;
     if (state.countdown <= 0) runDay();   // waits (does nothing) while the AI is still planning
     updateCountdownUI();

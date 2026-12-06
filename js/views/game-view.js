@@ -75,7 +75,7 @@ document.getElementById("game").innerHTML = `
       <div class="ld-step" id="loadingText"></div>
       <div class="ld-bar"><i id="loadingFill"></i></div>
       <div class="ld-tips">
-        <span>Tip: forest halves tower damage, mud doubles it.</span>
+        <span>Tip: ranged shots can miss in forest, and mud doubles damage.</span>
         <span>Tip: poachers die when thirst or rations hit zero.</span>
         <span>Tip: fences stall poachers, but they will cut through.</span>
         <span>Tip: the AI never sees what you build after it locks its route.</span>
@@ -95,13 +95,13 @@ document.getElementById("game").innerHTML = `
             <div id="legend">
               <span><i style="background:#e8c97a"></i>Desert: 2&times; water</span>
       <span><i style="background:#e4eef8;border:1px solid #b9c9da"></i>Snow: 2&times; rations</span>
-      <span><i style="background:#6b9e78"></i>Forest: 50% detection</span>
+      <span><i style="background:#6b9e78"></i>Forest: ranged shots can miss</span>
       <span><i style="background:#a68a64"></i>Mud: 2&times; detection</span>
       <span><i style="background:#3da5d9"></i>Waterhole (Wildlife)</span>
       <span><i style="background:#556b2f"></i>Supply Cache</span>
       <span><i style="background:rgba(61,165,217,.45)"></i>No-build zone near water &amp; caches</span>
       <span><i style="background:#2f6fb0"></i>River &amp; Bridges</span>
-      <span><i style="background:#4a5160"></i>Mountain</span>
+      <span><i style="background:#4a5160"></i>Mountain (lookouts only)</span>
             </div>
           </details>
         </div>

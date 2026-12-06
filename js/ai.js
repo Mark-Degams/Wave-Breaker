@@ -411,14 +411,20 @@ function waveSummary(wave) {
   return Object.entries(count).map(([name, n]) => n + " " + name + (n > 1 ? "s" : "")).join(", ");
 }
 
-/* damage per tile of the area towers that are up; mud doubles it, forest halves it, armor reduces it */
+/* damage per tile of the area towers that are up; mud doubles it, armor reduces it. Forest only hides a poacher from ranged
+   shots (expected damage x FOREST_DAMAGE), and not inside a floodlight's light. */
 function damageTable(path, towers, up, armor) {
   const area = towers.filter((t, i) => up[i] && !TOWER_TYPES[t[2]].single && !TOWER_TYPES[t[2]].wall);
+  const lights = towers.filter((t, i) => up[i] && TOWER_TYPES[t[2]].light);
   return path.map(tile => {
     const x = tileX(tile), y = tileY(tile), type = state.terrain[tile];
-    const factor = (type === MUD ? MUD_DAMAGE : type === FOREST ? FOREST_DAMAGE : 1) * (1 - armor);
+    const hidden = type === FOREST && !lights.some(l => inTowerRange(x, y, l));
     let sum = 0;
-    for (const tower of area) if (inTowerRange(x, y, tower)) sum += factor * TOWER_TYPES[tower[2]].dmg * (TOWER_TYPES[tower[2]].planFactor || 1) * powerMult(tower);
+    for (const tower of area) {
+      if (!inTowerRange(x, y, tower)) continue;
+      const def = TOWER_TYPES[tower[2]];
+      sum += (type === MUD ? MUD_DAMAGE : 1) * (hidden && def.ranged ? FOREST_DAMAGE : 1) * (1 - armor) * def.dmg * (def.planFactor || 1) * powerMult(tower);
+    }
     return sum;
   });
 }
@@ -599,7 +605,7 @@ function towerPrice(type, towers = state.towers) {
 }
 
 /* what the AI expects the player to do, learned from what the player actually bought after each route lock */
-function freshModel() { return { waves: 0, total: 0, bought: 0, counts: { post: 0, watch: 0, cannon: 0, sniper: 0, wall: 0, medic: 0 }, habit: new Array(CELLS).fill(0) }; }
+function freshModel() { return { waves: 0, total: 0, bought: 0, counts: Object.fromEntries(Object.keys(TOWER_TYPES).map(type => [type, 0])), habit: new Array(CELLS).fill(0) }; }
 
 /* bought: the types you bought after the last lock; at: where ([x, y] each). Where you build fades from memory a little each day. */
 function observePlayer(bought, at = []) {

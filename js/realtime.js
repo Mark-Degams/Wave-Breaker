@@ -13,10 +13,96 @@ const RT = { DT: 1 / 30, TPS: 1.25, TICK: 0.8, MAX_TIME: 600 };
    splash: radius in tiles that a landing shot hurts. Tuning knobs, expect to change them after playtesting. */
 const RT_TOWER = {
   post:   { cd: 1.0, dmg: 6,  speed: 14, roam: true },
-  watch:  { cd: 0.5, dmg: 4,  speed: 26, pick: "front" },
-  cannon: { cd: 2.4, dmg: 36, speed: 5,  pick: "front", splash: 1.3, fixed: true, zone: true },
-  sniper: { cd: 0.8, dmg: 100, speed: 9, pick: "tank", drone: true, lock: 2 }
+  watch:  { cd: 0.5, dmg: 4,  speed: 26, pick: "front", ranged: true },
+  cannon: { cd: 2.4, dmg: 36, speed: 5,  pick: "front", splash: 1.3, fixed: true, zone: true, ranged: true },
+  sniper: { cd: 0.8, dmg: 100, speed: 9, pick: "tank", drone: true, lock: 2 },
+  tranq:  { cd: 1.4, dmg: 4,  speed: 22, pick: "front", ranged: true, slow: true }
 };
+
+/* ---- walking for human crews (patrol rangers, ranger station) ----
+   They can't enter mountains or open water, and rivers only on bridges. A "zone" is everything a crew based at a tower can
+   walk to within `radius` tiles; fields[goal] holds the number of steps from every zone tile to a goal tile. */
+const humanOk = id => { const ty = state.terrain[id]; return ty !== MOUNTAIN && ty !== RIVER && ty !== WATER; };
+let walkCache = new Map();
+function clearWalkCache() { walkCache = new Map(); }
+
+function walkZone(hx, hy, radius) {
+  const key = hx + "," + hy + "," + radius + "," + WX.key;
+  let z = walkCache.get(key);
+  if (z) return z;
+  const home = tileId(hx, hy), tiles = new Set([home]), list = [home], near = new Map(), fields = new Map();
+  for (let i = 0; i < list.length; i++) {
+    const x = tileX(list[i]), y = tileY(list[i]);
+    for (const [dx, dy] of MOVES) {
+      const nx = x + dx, ny = y + dy;
+      if (!inBounds(nx, ny) || (nx - hx) ** 2 + (ny - hy) ** 2 > radius * radius + 1e-9) continue;
+      const id = tileId(nx, ny);
+      if (tiles.has(id) || !humanOk(id)) continue;
+      tiles.add(id); list.push(id);
+    }
+  }
+  z = {
+    hx, hy, home, tiles, list,
+    /* the zone tile closest to a point, and how far its centre is from it */
+    nearest(x, y) {
+      const k = Math.floor(y) * GRID + Math.floor(x);
+      let n = near.get(k);
+      if (!n) {
+        n = { id: home, d: Infinity };
+        for (const id of list) {
+          const d = Math.hypot(tileX(id) + 0.5 - x, tileY(id) + 0.5 - y);
+          if (d < n.d) n = { id, d };
+        }
+        near.set(k, n);
+      }
+      return n;
+    },
+    /* can a crew member stand within `reach` of this point? */
+    reaches(x, y, reach) { return this.nearest(x, y).d <= reach - 0.1; },
+    field(goal) {
+      let f = fields.get(goal);
+      if (f) return f;
+      f = new Int16Array(CELLS).fill(32767);
+      f[goal] = 0;
+      const q = [goal];
+      for (let i = 0; i < q.length; i++) {
+        const x = tileX(q[i]), y = tileY(q[i]);
+        for (const [dx, dy] of MOVES) {
+          const nx = x + dx, ny = y + dy;
+          if (!inBounds(nx, ny)) continue;
+          const id = tileId(nx, ny);
+          if (!tiles.has(id) || f[id] !== 32767) continue;
+          f[id] = f[q[i]] + 1; q.push(id);
+        }
+      }
+      fields.set(goal, f);
+      return f;
+    }
+  };
+  walkCache.set(key, z);
+  return z;
+}
+
+/* moves a crew member (fields x, y, face, moving, anim) one step toward a point, going around whatever it can't walk on */
+function walkStep(zone, g, tx, ty, step) {
+  let goal = inBounds(Math.floor(tx), Math.floor(ty)) ? tileId(Math.floor(tx), Math.floor(ty)) : -1, px = tx, py = ty;
+  if (goal < 0 || !zone.tiles.has(goal)) { goal = zone.nearest(tx, ty).id; px = tileX(goal) + 0.5; py = tileY(goal) + 0.5; }
+  const gx = Math.floor(g.x), gy = Math.floor(g.y), cur = inBounds(gx, gy) ? tileId(gx, gy) : -1;
+  let nx = px, ny = py;
+  if (cur !== goal) {
+    const f = zone.field(goal);
+    let best = cur >= 0 && zone.tiles.has(cur) ? f[cur] : 32767, pick = -1;
+    for (const [dx, dy] of MOVES) {
+      const x = gx + dx, y = gy + dy;
+      if (!inBounds(x, y)) continue;
+      const id = tileId(x, y);
+      if (zone.tiles.has(id) && f[id] < best) { best = f[id]; pick = id; }
+    }
+    if (pick >= 0) { nx = tileX(pick) + 0.5; ny = tileY(pick) + 0.5; }
+    else if (!zone.tiles.has(cur)) { nx = zone.hx + 0.5; ny = zone.hy + 0.5; }   // lost: head home
+  }
+  rtStepTo(g, nx, ny, step, 0, 0, 1e9);
+}
 /* two rangers per post. reach: fight distance in tiles. slow: how much an engaged poacher is slowed. */
 const RANGER = { count: 2, roamSpeed: 1.2, speed: 2.6, reach: 2, slow: 0.35, wait: 0.6 };
 
@@ -42,7 +128,7 @@ function startRealtime(plan, wave) {
       i, u, path, pos: -1, state: "wait", startT: (u.start + ((plan.delays && plan.delays[Math.min(u.sq, plan.routes.length - 1)]) || 0)) * RT.TICK,
       th: THIRST_MAX, hu: HUNGER_MAX, hp: u.health,
       target: null, stop: -1, wall: null, blocked: false, flash: 0,
-      x: 0, y: 0, cause: "", deadIdx: -1, engaged: 0
+      x: 0, y: 0, cause: "", deadIdx: -1, engaged: 0, tranq: 0
     };
     if (u.tr.sabotage) {
       let bestPrio = -1;
@@ -109,7 +195,7 @@ function rtEnter(r, k) {
 
 function rtHurt(rt, r, dmg, src) {
   const type = state.terrain[rtTile(r)];
-  const d = dmg * (type === MUD ? MUD_DAMAGE : type === FOREST ? FOREST_DAMAGE : 1) * (1 - r.u.armor);
+  const d = dmg * (type === MUD ? MUD_DAMAGE : 1) * (1 - r.u.armor);
   r.hp -= d;
   if (src) rt.credit.set(src, (rt.credit.get(src) || 0) + d);
   r.flash = 0.14;
@@ -132,6 +218,7 @@ const rtSabotaging = r => r.target && towerHp(r.target) > 0 && r.pos >= r.stop;
 function rtMove(rt, r, dt) {
   r.flash = Math.max(0, r.flash - dt);
   r.engaged = Math.max(0, r.engaged - dt);
+  r.tranq = Math.max(0, r.tranq - dt);
   if (r.state === "wait") {
     if (rt.t < r.startT) return;
     r.state = "walk"; r.pos = 0; rtPlace(r);
@@ -145,7 +232,7 @@ function rtMove(rt, r, dt) {
     r.target[4] = towerHp(r.target) - SAB_DMG * dt / RT.TICK;
     r.blocked = true;
   } else {
-    let move = tr.speed / SPEED_UNIT * RT.TPS * WX.speed * (r.engaged > 0 ? 1 - RANGER.slow : 1) * dt;
+    let move = tr.speed / SPEED_UNIT * RT.TPS * WX.speed * (r.engaged > 0 ? 1 - RANGER.slow : 1) * (r.tranq > 0 ? TRANQ.slow : 1) * dt;
     while (move > 1e-9 && r.state === "walk") {
       const next = Math.floor(r.pos + 1e-9) + 1;
       const wall = tr.ignoreWalls ? null : rtWallAt(rt, path[next]);
@@ -193,7 +280,7 @@ function rtTowers(rt, dt) {
         if (!target) break;
         picked.push(target);
         const sx = t[0] + 0.5, sy = t[1] + 0.5;
-        rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: cfg.splash || 0, fixed: !!cfg.fixed, src: t });
+        rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: cfg.splash || 0, fixed: !!cfg.fixed, ranged: !!cfg.ranged, slow: !!cfg.slow, src: t });
         if (typeof FX !== "undefined") FX.shot(t[2]);
       }
       cd = picked.length ? cfg.cd / rateMult(t) : 0;
@@ -229,15 +316,17 @@ function rtRangers(rt, dt) {
     if (t[2] !== "post" || towerHp(t) <= 0 || !isBuilt(t) || t === rt.off) continue;
     const cx = t[0] + 0.5, cy = t[1] + 0.5;
     const leash = TOWER_TYPES.post.range * (FT === FOG_FOOT ? WEATHER.fog.range : 1);
-    const list = rtRangersOf(rt, t);
+    const zone = walkZone(t[0], t[1], leash), list = rtRangersOf(rt, t);
+    // a poacher is only worth chasing if it is in the patrol area and a ranger can actually get within fighting reach of it
+    const catchable = r => rtActive(r) && Math.hypot(r.x - cx, r.y - cy) <= leash + 0.5 && zone.reaches(r.x, r.y, RANGER.reach);
     for (const g of list) {
       g.cool -= dt;
       g.moving = false; g.fight = false;
-      if (g.tgt && (!rtActive(g.tgt) || Math.hypot(g.tgt.x - cx, g.tgt.y - cy) > leash + 0.5)) g.tgt = null;
+      if (g.tgt && !catchable(g.tgt)) g.tgt = null;
       if (!g.tgt) {
         let best = null, bd = 1e9;
         for (const r of rt.units) {
-          if (!rtActive(r) || Math.hypot(r.x - cx, r.y - cy) > leash + 0.5) continue;
+          if (!catchable(r)) continue;
           const d = Math.hypot(r.x - g.x, r.y - g.y) + (list.some(o => o !== g && o.tgt === r) ? 1.5 : 0);
           if (d < bd) { bd = d; best = r; }
         }
@@ -247,7 +336,7 @@ function rtRangers(rt, dt) {
       if (g.tgt) {
         const r = g.tgt;
         if (Math.hypot(r.x - g.x, r.y - g.y) > RANGER.reach) {
-          rtStepTo(g, r.x, r.y, RANGER.speed * dt, cx, cy, leash);
+          walkStep(zone, g, r.x, r.y, RANGER.speed * dt);
         } else {
           r.engaged = 0.2;
           g.fight = true; g.face = r.x >= g.x ? 1 : -1;
@@ -258,11 +347,14 @@ function rtRangers(rt, dt) {
           }
         }
       } else if (g.wp) {
-        rtStepTo(g, g.wp[0], g.wp[1], RANGER.roamSpeed * dt, cx, cy, leash);
+        walkStep(zone, g, g.wp[0], g.wp[1], RANGER.roamSpeed * dt);
         if (Math.hypot(g.wp[0] - g.x, g.wp[1] - g.y) < 0.05) { g.wp = null; g.idle = RANGER.wait * (0.5 + rtRand(rt)); }
       } else if ((g.idle -= dt) <= 0) {
         const a = rtRand(rt) * Math.PI * 2, rad = Math.sqrt(rtRand(rt)) * (leash - 0.4);
-        g.wp = [cx + Math.cos(a) * rad, cy + Math.sin(a) * rad];
+        const wx = cx + Math.cos(a) * rad, wy = cy + Math.sin(a) * rad;
+        const wt = inBounds(Math.floor(wx), Math.floor(wy)) ? tileId(Math.floor(wx), Math.floor(wy)) : -1;
+        if (zone.tiles.has(wt)) g.wp = [wx, wy];
+        else { const n = zone.nearest(wx, wy); g.wp = [tileX(n.id) + 0.5, tileY(n.id) + 0.5]; }   // a spot it can really stand on
       }
     }
   }
@@ -335,6 +427,20 @@ function rtPickZone(rt, t) {
   return best;
 }
 
+/* is a floodlight shining on this tile? */
+function rtLit(x, y) {
+  for (const t of state.towers) if (TOWER_TYPES[t[2]].light && isBuilt(t) && towerHp(t) > 0 && inTowerRange(x, y, t)) return true;
+  return false;
+}
+/* ranged shots at a poacher in forest miss part of the time, unless it stands in a floodlight's light */
+function rtMiss(rt, s, r) {
+  if (!s.ranged) return false;
+  const tile = rtTile(r);
+  if (state.terrain[tile] !== FOREST || rtLit(tileX(tile), tileY(tile)) || rtRand(rt) >= FOREST_MISS) return false;
+  rt.fx.push({ k: "txt", x: r.x, y: r.y - 0.6, text: "miss", age: 0 });
+  return true;
+}
+
 function rtShots(rt, dt) {
   const live = [];
   for (const s of rt.shots) {
@@ -347,10 +453,13 @@ function rtShots(rt, dt) {
     if (dist > step) { s.x += dx / dist * step; s.y += dy / dist * step; live.push(s); continue; }
     if (s.splash) {
       rt.fx.push({ k: "ring", x: s.tx, y: s.ty, r: s.splash, age: 0 });
-      for (const r of rt.units) if (rtActive(r) && Math.hypot(r.x - s.tx, r.y - s.ty) <= s.splash) rtHurt(rt, r, s.dmg, s.src);
+      for (const r of rt.units) if (rtActive(r) && Math.hypot(r.x - s.tx, r.y - s.ty) <= s.splash && !rtMiss(rt, s, r)) rtHurt(rt, r, s.dmg, s.src);
     } else {
       rt.fx.push({ k: "ring", x: s.tx, y: s.ty, r: 0.4, age: 0 });
-      rtHurt(rt, s.tgt, s.dmg, s.src);
+      if (!rtMiss(rt, s, s.tgt)) {
+        rtHurt(rt, s.tgt, s.dmg, s.src);
+        if (s.slow && rtActive(s.tgt)) s.tgt.tranq = TRANQ.time;
+      }
     }
   }
   rt.shots = live;

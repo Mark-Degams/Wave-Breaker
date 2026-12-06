@@ -9,21 +9,26 @@ const distSq = (x1, y1, x2, y2) => (x1 - x2) ** 2 + (y1 - y2) ** 2;
 
 /* A tower is [x, y, type, dir, hp, paid]. FOOT[type][dir] lists the tiles it covers, relative to the tower. */
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+/* slot 4 of a footprint table is the high-ground footprint (a lookout on a mountain: longer reach, bigger blind zone) */
+const HIGH = 4;
+function circleTiles(r, hole) {
+  const list = [], reach = Math.ceil(r);
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      if (hole && dx * dx + dy * dy < hole * hole - 1e-9) continue;
+      if (dx * dx + dy * dy <= r * r + 1e-9) list.push([dx, dy]);
+    }
+  }
+  return list;
+}
 function buildFoot(scale) {
   const table = {};
   for (const [id, def] of Object.entries(TOWER_TYPES)) {
     table[id] = [];
     for (let dir = 0; dir < 4; dir++) {
-      const list = [];
+      let list = [];
       if (def.shape === "circle") {
-        const r = def.range * scale;
-        const reach = Math.ceil(r);
-        for (let dy = -reach; dy <= reach; dy++) {
-          for (let dx = -reach; dx <= reach; dx++) {
-            if (def.hole && dx * dx + dy * dy < def.hole * def.hole - 1e-9) continue;
-            if (dx * dx + dy * dy <= r * r + 1e-9) list.push([dx, dy]);
-          }
-        }
+        list = circleTiles(def.range * scale, def.hole);
       } else if (def.shape === "forward") {
         const [fx, fy] = DIRS[dir], px = -fy, py = fx;
         for (let f = 1; f <= Math.floor(def.length * scale + 1e-9); f++) {
@@ -32,12 +37,22 @@ function buildFoot(scale) {
       }
       table[id].push({ list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) });
     }
+    if (def.high) {
+      const list = circleTiles(def.range * scale * def.high.range, (def.hole || 0) * (def.high.hole || 1));
+      table[id][HIGH] = { list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) };
+    }
   }
   return table;
 }
 const FOOT = buildFoot(1);
 const FOG_FOOT = buildFoot(WEATHER.fog.range);
 let FT = FOOT;
+/* what goes in a new tower's dir slot: the high-ground footprint when a lookout stands on a mountain, else its facing */
+function footFor(type, x, y, dir = 0) {
+  const def = TOWER_TYPES[type];
+  if (def.high && state.terrain[tileId(x, y)] === MOUNTAIN) return HIGH;
+  return def.shape === "forward" || def.aim ? dir : 0;
+}
 const inTowerRange = (x, y, t) => FT[t[2]][t[3] || 0].set.has((x - t[0]) * 64 + (y - t[1]));
 
 /* the net launcher's aim zone: a pixel circle of whole tiles (tile centres within AIM_R + 0.5 of the aim tile) */
@@ -80,9 +95,11 @@ function upgradeCost(t, track) {
 
 const isSolid = type => type === MOUNTAIN || type === RIVER;
 
-function canBuild(x, y, wave = state.wave, forWall = false) {
+/* towerType is only needed for the mountain rule: a lookout may stand on a mountain, nothing else may */
+function canBuild(x, y, wave = state.wave, forWall = false, towerType = null) {
   const id = tileId(x, y), type = state.terrain[id];
-  return !isSolid(type) && (forWall || type !== BRIDGE) && type !== WATER && type !== FOOD &&
+  const highGround = type === MOUNTAIN && !!towerType && !!TOWER_TYPES[towerType].high;
+  return (highGround || !isSolid(type)) && (forWall || type !== BRIDGE) && type !== WATER && type !== FOOD &&
          !state.protect[id] && !inNoBuildZone(x, y, wave);
 }
 

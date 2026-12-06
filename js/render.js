@@ -12,12 +12,15 @@ const COLORS = {
 };
 
 const UNIT_META = {
-  post:   { label: "Patrol Post",  color: "#2b6cb0", info: "Balanced 4-tile radius. Steady capture rate." },
-  watch:  { label: "Lookout",      color: "#2a9d8f", info: "Wide 6-tile scan. Max 3. Reveals & covers large areas." },
-  cannon: { label: "Net Launcher", color: "#d97706", info: "Aim a 2-tile zone within 7 tiles. Far shots can miss." },
+  post:   { label: "Patrol Post",  color: "#2b6cb0", info: "Two rangers patrol a 4-tile radius on foot. They can't cross water, rivers (bridges are fine) or mountains." },
+  watch:  { label: "Lookout",      color: "#2a9d8f", info: "Long-range shots, blind up close. Build it on a mountain for more reach (and a bigger blind zone)." },
+  cannon: { label: "Net Launcher", color: "#d97706", info: "Aim a 2-tile zone within 10 tiles. Far shots can miss." },
   sniper: { label: "Drone",        color: "#1f2937", info: "Long-range tracker. Locks onto highest-evasion poachers." },
   wall:   { label: "Fence Line",   color: "#718096", info: "Blocks & delays poachers until they break through." },
-  medic:  { label: "Ranger Station", color: "#22c55e", info: "Slowly repairs every patrol within 3 tiles. Does not heal itself." }
+  medic:  { label: "Ranger Station", color: "#22c55e", info: "Two rangers walk out to repair damaged patrols within 8 tiles. Slow, and they can't cross water or mountains." },
+  tranq:  { label: "Tranquilizer", color: "#7c3aed", info: "Darts down a 5x3 strip in front (R rotates). A hit halves a poacher's speed for 2.5 s." },
+  light:  { label: "Floodlight",   color: "#facc15", info: "Lights 4 tiles around it: poachers inside can't hide in forest." },
+  center: { label: "Visitor Center", color: "#f59e0b", info: "Earns +$6 at the end of every day while it stands." }
 };
 
 const SQUAD_COLORS = ["#d97706", "#c0392b", "#8e44ad"];
@@ -64,11 +67,11 @@ function getTerrainInfo(x, y, id, type) {
     };
   }
   const raidedSet = state.raidedWaters || new Set();
-  if (type === MOUNTAIN) return { title: "Mountain", effect: "Impassable barrier. Blocks poachers and cannot be built on." };
+  if (type === MOUNTAIN) return { title: "Mountain", effect: "Impassable barrier for poachers and patrol rangers. Only a lookout can be built here: longer reach, bigger blind zone." };
   if (type === MUD)      return { title: "Mud", effect: "Slows poacher movement, giving nearby patrols more time to catch them." };
   if (type === DESERT)   return { title: "Desert", effect: "Harsh heat drains poacher thirst faster as they cross." };
   if (type === SNOW)     return { title: "Snow", effect: "Freezing terrain slows poachers and drains energy faster." };
-  if (type === FOREST)   return { title: "Forest", effect: "Dense woodland. Affects movement and patrol positioning." };
+  if (type === FOREST)   return { title: "Forest", effect: "Dense woodland. Ranged shots (lookouts, net launchers, darts) can miss poachers in here. Floodlights, rangers up close and drones are not fooled." };
   if (type === RIVER)    return { title: "River", effect: "Water barrier. Poachers must route around it or use a bridge." };
   if (type === BRIDGE)   return { title: "Bridge", effect: "Chokepoint across water. Ideal spot to focus patrol coverage." };
   if (type === WATER) {
@@ -594,8 +597,8 @@ function drawAimZones() {
   }
 }
 
-function drawRanger(g) {
-  const name = g.fight ? "rangerFight" : g.moving ? (Math.floor(g.anim * 4) % 2 ? "rangerA" : "rangerB") : "ranger";
+function drawRanger(g, kind = "ranger") {
+  const name = g.fight ? kind + "Fight" : g.moving ? (Math.floor(g.anim * 4) % 2 ? kind + "A" : kind + "B") : kind;
   const img = SPRITES.cache[name];
   if (!img) return;
   const cx = Math.round(g.x * TILE), py = Math.round(g.y * TILE - TILE / 2) - 1;
@@ -636,6 +639,17 @@ function drawDrones(rt) {
   }
 }
 
+/* ranger-station crews walking out to repair; hidden while they stand at the station */
+function drawCrews() {
+  for (const [m, list] of CREWS) {
+    if (!state.towers.includes(m) || towerHp(m) <= 0 || !isBuilt(m)) continue;
+    for (const g of list) {
+      if (!g.moving && !g.fight && Math.hypot(g.x - m[0] - 0.5, g.y - m[1] - 0.5) < 0.3) continue;
+      drawRanger(g, "crew");
+    }
+  }
+}
+
 function drawRangers(rt) {
   for (const [t, list] of rt.rangers) {
     if (!state.towers.includes(t) || towerHp(t) <= 0 || rt.off === t) continue;
@@ -658,13 +672,13 @@ function drawPreview() {
   const type = state.selected, def = TOWER_TYPES[type];
   if (!def) return;
   const meta = UNIT_META[type] || { color: def.color };
-  const okSpot = canBuild(hx, hy, state.wave, !!def.wall) &&
+  const okSpot = canBuild(hx, hy, state.wave, !!def.wall, type) &&
                  !state.towers.some(t => t[0] === hx && t[1] === hy) &&
                  state.gold >= towerPrice(type) &&
                  !(def.max && ownedCount(state.towers, type) >= def.max);
 
   ctx.fillStyle = okSpot ? "rgba(43, 108, 176, 0.26)" : "rgba(192, 57, 43, 0.28)";
-  for (const [dx, dy] of FT[type][state.dir].list) {
+  for (const [dx, dy] of FT[type][footFor(type, hx, hy, state.dir)].list) {
     const tx = hx + dx, ty = hy + dy;
     if (!inBounds(tx, ty)) continue;
     ctx.fillRect(tx * TILE, ty * TILE, TILE, TILE);
@@ -679,7 +693,7 @@ function drawPreview() {
   ctx.strokeRect(hx * TILE + 0.5, hy * TILE + 0.5, TILE - 1, TILE - 1);
 }
 
-const SHOT_COLOR = { post: "#93c5fd", watch: "#5eead4", cannon: "#fbbf24", sniper: "#22d3ee" };
+const SHOT_COLOR = { post: "#93c5fd", watch: "#5eead4", cannon: "#fbbf24", sniper: "#22d3ee", tranq: "#c4b5fd" };
 
 function drawEnemies(rt) {
   const T = TILE;
@@ -715,6 +729,7 @@ function drawEnemies(rt) {
     ctx.fillStyle = "#06090a";
     ctx.fillRect(bx + half - 0.5, by + 5, 1, 3);
     if (r.blocked) { ctx.fillStyle = "#fde68a"; ctx.fillRect(px + T - 4, py + 2, 2, 2); }
+    if (r.tranq > 0) { ctx.fillStyle = "#06090a"; ctx.fillRect(px + T - 6, py + 5, 5, 5); ctx.fillStyle = "#a78bfa"; ctx.fillRect(px + T - 5, py + 6, 3, 3); }   // tranquilized
   }
   drawRangers(rt);
   drawDrones(rt);
@@ -759,7 +774,7 @@ function drawEnemies(rt) {
 const DIR_LABELS = ["↑", "→", "↓", "←"];
 
 /* ===== Tower icons + (!) status card ===== */
-const SHOP_SPRITE = { post: "post", watch: "watch", cannon: "cannon_0", sniper: "sniper", wall: "wall", medic: "medic" };
+const SHOP_SPRITE = { post: "post", watch: "watch", cannon: "cannon_0", sniper: "sniper", wall: "wall", medic: "medic", tranq: "tranq", light: "light", center: "center" };
 
 const infoEl = (() => {
   const el = document.createElement("div");
@@ -776,11 +791,14 @@ function towerStats(id) {
   const def = TOWER_TYPES[id], owned = ownedCount(state.towers, id);
   const rows = [["Cost", "$" + towerPrice(id)], ["Build time", BUILD_TIME[id] + " s"], ["Health", def.hp + " hp"]];
   if (def.wall) rows.push(["Effect", "Must be cut through"]);
-  else if (def.heal) rows.push(["Heals", def.heal + " hp/s per patrol"], ["Range", def.range + " tiles"]);
+  else if (def.crew) rows.push(["Repairs", STATION.rate + " hp/s per ranger"], ["Rangers", String(STATION.crew)], ["Work area", def.range + " tiles"], ["Note", "Walks there on foot: slow, can't cross water or mountains"]);
+  else if (def.light) rows.push(["Light radius", def.range + " tiles"], ["Effect", "No forest cover for poachers inside"]);
+  else if (def.income) rows.push(["Income", "+$" + def.income + " per day"], ["Note", "Fragile: keep it behind your patrols"]);
+  else if ((RT_TOWER[id] || {}).slow) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Strip", def.length + " × " + (2 * def.half + 1) + " tiles in front (R rotates)"], ["Slow", Math.round((1 - TRANQ.slow) * 100) + "% for " + TRANQ.time + " s"], ["Note", "Darts can miss in forest"]);
   else if (def.single) rows.push(["Strike", RT_TOWER[id].dmg + " damage after a " + RT_TOWER[id].lock + " s lock-on"], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"], ["Rearm", RT_TOWER[id].cd + " s once the drone is home"]);
   else if (def.aim) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Launch range", def.range + " tiles"], ["Target zone", AIM_R + " tile radius, you aim it"], ["Note", "Far shots can miss"]);
   else if ((RT_TOWER[id] || {}).roam) rows.push(["Damage", RANGER.count + " rangers × " + RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
-  else if (def.hole) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"], ["Blind zone", def.hole + " tiles"]);
+  else if (def.hole) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"], ["Blind zone", def.hole + " tiles"], ...(def.high ? [["On a mountain", Math.round(def.range * def.high.range) + " tiles, blind zone " + def.hole * def.high.hole]] : []));
   else rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"]);
   rows.push(def.max ? ["Built", owned + " / " + def.max] : ["Built", String(owned)]);
   return rows;
@@ -839,11 +857,14 @@ function towerRows(t) {
   const rows = [["Paid", "$" + (t[5] || def.cost)]];
   if (isUpgradable(t)) rows.push(["Levels", `damage ${lvDmg(t)} · speed ${lvSpd(t)}`]);
   if (def.wall) rows.push(["Effect", "Must be cut through"]);
-  else if (def.heal) rows.push(["Heals", def.heal + " hp/s per patrol"], ["Range", def.range + " tiles"]);
+  else if (def.crew) rows.push(["Repairs", STATION.rate + " hp/s per ranger"], ["Rangers", String(STATION.crew)], ["Work area", def.range + " tiles"]);
+  else if (def.light) rows.push(["Light radius", def.range + " tiles"]);
+  else if (def.income) rows.push(["Income", "+$" + def.income + " per day"]);
+  else if (rt.slow) rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Strip", def.length + " × " + (2 * def.half + 1) + " tiles"], ["Slow", Math.round((1 - TRANQ.slow) * 100) + "% for " + TRANQ.time + " s"]);
   else if (def.single) rows.push(["Strike", dmg + " damage after a " + rt.lock + " s lock-on"], ["Drones", String(n)], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"]);
   else if (def.aim) rows.push(["Damage", dmg + " every " + cd + " s (splash)" + (n > 1 ? " × " + n : "")], ["Launch range", def.range + " tiles"], ["Aim", aimOf(t).join(", ")]);
   else if (rt.roam) rows.push(["Damage", (RANGER.count + n - 1) + " rangers × " + dmg + " every " + cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
-  else if (def.hole) rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"], ["Blind zone", def.hole + " tiles"]);
+  else if (def.hole) rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Target", "Closest to the exit"], ["Range", (t[3] === HIGH ? Math.round(def.range * def.high.range) + " tiles (mountain)" : def.range + " tiles")], ["Blind zone", (t[3] === HIGH ? def.hole * def.high.hole : def.hole) + " tiles"]);
   else rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"]);
   return rows;
 }
@@ -1161,7 +1182,7 @@ function drawScene(pos) {
   const rt = state.rt;
   if (inspectTower && state.towers.includes(inspectTower)) {
     const t = inspectTower, def = TOWER_TYPES[t[2]];
-    ctx.fillStyle = def.heal ? "rgba(34, 197, 94, 0.28)" : "rgba(56, 189, 248, 0.28)";
+    ctx.fillStyle = def.crew ? "rgba(34, 197, 94, 0.28)" : "rgba(56, 189, 248, 0.28)";
     for (const [dx, dy] of FT[t[2]][t[3] || 0].list) {
       const rx = t[0] + dx, ry = t[1] + dy;
       if (inBounds(rx, ry) && !isSolid(state.terrain[tileId(rx, ry)])) ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE);
@@ -1169,6 +1190,7 @@ function drawScene(pos) {
   }
   if (typeof FX !== "undefined") FX.drawGround(ctx);
   state.towers.forEach(t => { if (towerHp(t) > 0) drawTower(t, rt && rt.off === t); });
+  drawCrews();
   drawAimZones();
   drawAimGuide();
   drawPreview();

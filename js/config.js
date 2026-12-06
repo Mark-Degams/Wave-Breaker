@@ -11,21 +11,27 @@ const MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /* circle: hits every enemy in range each tick. forward: strip in front (length x 2*half+1). single: one shot per
    SNIPER_PERIOD ticks at the tankiest enemy. wall: blocks the path until broken. threat: how scary the AI finds a covered tile. */
 const TOWER_TYPES = {
-  post:   { name: "Patrol post",        cost: 20, dmg: 7,  shape: "circle",  range: 4, threat: 1,   hp: 60,  color: "#2f6fbf",
-            info: "Two rangers roam a 4-tile area and fight poachers one on one." },
-  watch:  { name: "Lookout",            cost: 35, dmg: 6,  shape: "circle",  range: 8, hole: 2, threat: 0.6, hp: 80,  color: "#2a9d8f", max: 3,
-            info: "Fast shots from far away, but it can't hit anything within 2 tiles. Max 3." },
-  cannon: { name: "Net launcher",       cost: 35, dmg: 10, shape: "circle", range: 7, aim: true, planFactor: 0.35, threat: 1.6, hp: 70, color: "#d35400",
-            info: "Aim a 2-tile zone within 7 tiles. Far shots can miss." },
+  post:   { name: "Patrol post",        cost: 20, dmg: 7,  shape: "circle",  range: 4, walker: true, threat: 1,   hp: 60,  color: "#2f6fbf",
+            info: "Two rangers roam a 4-tile area on foot and fight poachers one on one. They can't cross water, rivers (bridges are fine) or mountains." },
+  watch:  { name: "Lookout",            cost: 35, dmg: 6,  shape: "circle",  range: 8, hole: 2, ranged: true, high: { range: 1.4, hole: 1.5 }, threat: 0.6, hp: 80,  color: "#2a9d8f",
+            info: "Fast shots from far away, but it can't hit anything within 2 tiles. Can be built on a mountain: reach grows to 11 tiles, but the blind zone grows to 3." },
+  cannon: { name: "Net launcher",       cost: 35, dmg: 10, shape: "circle", range: 10, aim: true, ranged: true, planFactor: 0.35, threat: 1.6, hp: 70, color: "#d35400",
+            info: "Aim a 2-tile zone within 10 tiles. Far shots can miss." },
   sniper: { name: "Surveillance drone", cost: 35, dmg: 100, shape: "circle", range: 6, single: true, threat: 1, hp: 50, color: "#1f2937",
             info: "Drone base. The drone flies out, locks on for 2 s, then strikes hard." },
   wall:   { name: "Fence line",         cost: 3,  dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
             info: "Must be cut through. Can go on bridges." },
-  medic:  { name: "Ranger station",     cost: 40, dmg: 0,  shape: "circle",  range: 3, support: true, heal: 2, threat: 0, hp: 60, color: "#22c55e",
-            info: "Slowly repairs patrols around it." }
+  medic:  { name: "Ranger station",     cost: 40, dmg: 0,  shape: "circle",  range: 8, support: true, crew: true, walker: true, threat: 0, hp: 60, color: "#22c55e",
+            info: "Two rangers walk out to repair damaged patrols within 8 tiles. They are slow on foot and can't cross water or mountains." },
+  tranq:  { name: "Tranquilizer turret", cost: 30, dmg: 4,  shape: "forward", length: 5, half: 1, ranged: true, threat: 0.8, hp: 60, color: "#7c3aed",
+            info: "Fires darts at poachers in a 5x3 strip in front of it (R rotates). A hit halves the poacher's speed for 2.5 s." },
+  light:  { name: "Floodlight",         cost: 30, dmg: 0,  shape: "circle",  range: 4, support: true, light: true, threat: 0, hp: 50, color: "#facc15",
+            info: "Lights up 4 tiles around it: poachers inside can't hide in forest, so ranged shots at them don't miss." },
+  center: { name: "Visitor center",     cost: 45, dmg: 0,  shape: "circle",  range: 0, support: true, income: 6, threat: 0, hp: 40, color: "#f59e0b",
+            info: "Earns +$6 at the end of every day while it stands. Fragile, and saboteurs will go for it." }
 };
 /* seconds a patrol takes to build; it does nothing until finished */
-const BUILD_TIME = { wall: 8, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16 };
+const BUILD_TIME = { wall: 8, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16, tranq: 16, light: 14, center: 22 };
 const WALL_HIT = 0.3;
 const WALL_COST = 8;
 const WALL_STALL = 8;
@@ -55,7 +61,14 @@ const FOOD_COUNT = [8, 8];
 
 const DESERT_DRAIN = 2;
 const SNOW_DRAIN = 2;
-const FOREST_DAMAGE = 0.5;
+/* forest cover: a ranged shot (lookout, net launcher, tranquilizer dart) at a poacher standing in forest misses with this chance, unless a floodlight lights it up.
+   Close-range patrol rangers and the drone's lock-on are not fooled. The AI plans with the expected damage that still lands. */
+const FOREST_MISS = 0.5;
+const FOREST_DAMAGE = 1 - FOREST_MISS;
+/* tranquilizer dart: a hit slows the poacher to this share of its speed for this many seconds */
+const TRANQ = { slow: 0.5, time: 2.5 };
+/* ranger station crew: members, walking speed (tiles/s, patrol rangers do 2.6), repair rate (hp/s each) and how close they stand to the patrol they repair */
+const STATION = { crew: 2, speed: 1.5, rate: 6, reach: 1.6 };
 const MUD_DAMAGE = 2;
 
 const MAX_ROUTES = 8;
