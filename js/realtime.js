@@ -39,7 +39,7 @@ function startRealtime(plan, wave) {
   units.forEach((u, i) => {
     const path = plan.routes[Math.min(u.sq, plan.routes.length - 1)].path;
     const r = {
-      i, u, path, pos: -1, state: "wait", startT: u.start * RT.TICK,
+      i, u, path, pos: -1, state: "wait", startT: (u.start + ((plan.delays && plan.delays[Math.min(u.sq, plan.routes.length - 1)]) || 0)) * RT.TICK,
       th: THIRST_MAX, hu: HUNGER_MAX, hp: u.health,
       target: null, stop: -1, wall: null, blocked: false, flash: 0,
       x: 0, y: 0, cause: "", deadIdx: -1, engaged: 0

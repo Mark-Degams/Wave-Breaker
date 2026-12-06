@@ -1003,7 +1003,8 @@ function buildShop() {
     btn.dataset.type = id;
     btn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas>` +
                     `<span class="t-text"><b><span class="key">${i + 1}</span>${meta.label}</b><em>$${def.cost}</em></span>` +
-                    `<span class="info-dot" title="Tower stats">i</span>`;
+                    `<span class="info-dot">i</span>`;
+    btn.dataset.tip = meta.label + ": " + meta.info;   // hovering a card shows what the patrol does
     const sprite = SPRITES.cache[SHOP_SPRITE[id]];
     if (sprite) {
       const g = btn.querySelector(".t-icon").getContext("2d");
@@ -1080,13 +1081,15 @@ function updateCountdownUI() {
   const skip = $("skipBtn");
   if (!skip) return;
   const building = state.phase === "setup" || state.phase === "place";
+  const plotting = building && !state.plan;          // the AI is still planning in the background
+  const waiting = plotting && state.countdown <= 0;  // ...and the build time is already over
   setText($("cdLabel"), state.phase === "run" ? "Day " + (state.wave + 1) + " in progress"
-    : state.phase === "planning" ? "The poachers are plotting..."
+    : state.phase === "planning" || waiting ? "The poachers are plotting..."
     : building ? "Day " + (state.wave + 1) + " starts in"
     : "...");
-  setText($("cdTime"), building ? Math.max(0, Math.ceil(state.countdown)) + "s" : "");
-  setText(skip, building ? "Start Day " + (state.wave + 1) : "Running");
-  skip.disabled = !building;
+  setText($("cdTime"), waiting ? "..." : building ? Math.max(0, Math.ceil(state.countdown)) + "s" : "");
+  setText(skip, plotting ? "Plotting..." : building ? "Start Day " + (state.wave + 1) : "Running");
+  skip.disabled = !building || plotting;
 }
 
 function updateHud(pos) {

@@ -72,7 +72,7 @@ const SFX = (() => {
 
 const FX = (() => {
   const R = Math.random, B = BASE_PX;
-  const parts = [], rings = [], marks = [], sky = [], animals = [], bq = [];
+  const parts = [], rings = [], marks = [], sky = [], animals = [];
   let skyType = "", flash = 0, flashCool = 6;
   let shakeT = 0, shakeDur = 1, shakeMag = 0, flying = 0;
   const curType = () => (state.weather && state.weather[state.wave] ? state.weather[state.wave].type : "clear");
@@ -128,34 +128,39 @@ const FX = (() => {
     setTimeout(() => { el.remove(); flying--; }, 650);
   }
 
-  /* ---------- banners: day, boss and weather, shown one after another ---------- */
-  let bEl = null, bBusy = false;
-  function banner(title, sub, kind) {
-    bq.push({ title, sub, kind: kind || "" });
-    if (!bBusy) nextBanner();
+  /* ---------- banners: a stack that stays up for the whole build phase and is cleared when the day starts.
+     Pass ms for one that should fade by itself. ---------- */
+  let bStack = null, bNext = 0;
+  const stack = () => {
+    if (!bStack) { bStack = document.createElement("div"); bStack.id = "fxBanners"; document.body.appendChild(bStack); }
+    return bStack;
+  };
+  function dropBanner(el) {
+    el.classList.remove("in"); el.classList.add("out");
+    setTimeout(() => el.remove(), 380);
   }
-  function nextBanner() {
-    const b = bq.shift();
-    if (!b) { bBusy = false; return; }
-    bBusy = true;
-    if (!bEl) { bEl = document.createElement("div"); bEl.hidden = true; document.body.appendChild(bEl); }
-    bEl.className = "fx-banner " + b.kind;
-    bEl.innerHTML = `<b>${b.title}</b><span>${b.sub || ""}</span>`;
-    bEl.hidden = false;
-    void bEl.offsetWidth;
-    bEl.classList.add("in");
-    SFX.banner(b.kind.startsWith("boss") ? "boss" : "");
-    setTimeout(() => {
-      bEl.classList.remove("in"); bEl.classList.add("out");
-      setTimeout(() => { bEl.hidden = true; nextBanner(); }, 380);
-    }, 1800);
+  function banner(title, sub, kind, ms) {
+    const el = document.createElement("div");
+    el.className = "fx-banner " + (kind || "");
+    el.innerHTML = `<b>${title}</b><span>${sub || ""}</span>`;
+    stack().appendChild(el);
+    // banners that arrive together slide in one after another
+    const now = performance.now(), wait = Math.max(0, bNext - now);
+    bNext = now + wait + 220;
+    setTimeout(() => { el.classList.add("in"); SFX.banner((kind || "").startsWith("boss") ? "boss" : ""); }, wait + 30);
+    if (ms) setTimeout(() => dropBanner(el), wait + ms);
+  }
+  function clearBanners(now) {
+    for (const el of [...stack().children]) { if (now) el.remove(); else dropBanner(el); }
+    if (now) bNext = 0;
   }
   function dayStart(wave) {
-    hideSummary();
     const units = waveUnits(wave), squads = new Set(units.map(u => u.sq)).size;
     banner("DAY " + (wave + 1), units.length + " poachers" + (squads > 1 ? " in " + squads + " squads" : "") + " incoming", "day");
     const boss = units.find(u => u.trait === "boss" || u.trait === "warlord");
     if (boss) banner("!! " + boss.tr.name.toUpperCase() + " INCOMING !!", "Armored. Costs " + boss.tr.leak + " wildlife if it escapes", "boss");
+    const swaps = (state.counter && state.counter[wave]) || [];
+    if (swaps.length) banner("THEY STUDIED YOUR DEFENCE", swaps.map(([trait, n]) => n + " " + TRAITS[trait].name + (n > 1 ? "s" : "")).join(", ") + " join the raid", "adapt");
     const type = curTypeAt(wave), prev = wave > 0 ? curTypeAt(wave - 1) : "clear";
     if (type !== prev) banner(type === "clear" ? "CLEAR SKIES" : WEATHER[type].name.toUpperCase(), WEATHER[type].note, "weather " + type);
   }
@@ -436,7 +441,8 @@ const FX = (() => {
   }
 
   function reset() {
-    parts.length = 0; rings.length = 0; marks.length = 0; bq.length = 0;
+    parts.length = 0; rings.length = 0; marks.length = 0;
+    clearBanners(true);
     hideSummary();
     skyType = "";
     canvas.style.translate = "";
@@ -566,5 +572,5 @@ const FX = (() => {
   }
   requestAnimationFrame(tick);
 
-  return { reset, goldGain, dayStart, summary, died, escaped, placed, built, shot: SFX.shot, drawGround, drawAir, sfx: SFX };
+  return { reset, banner, clearBanners, hideSummary, goldGain, dayStart, summary, died, escaped, placed, built, shot: SFX.shot, drawGround, drawAir, sfx: SFX };
 })();

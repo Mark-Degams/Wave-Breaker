@@ -362,13 +362,37 @@ function composition(wave, d) {
     const open = type === "saboteur" ? d.sabotage && wave >= 2 : wave >= (UNLOCK[type] || 0);
     t[i] = open ? type : "hunter";
   }
+  // counter picks (Hard): swap filler poachers for the types that beat the defence the AI saw when it locked this wave
+  for (const [trait, count] of (state.counter && state.counter[wave]) || []) {
+    let left = count;
+    for (let i = n - 2; i >= 1 && left > 0; i--) if (t[i] === "hunter") { t[i] = trait; left--; }
+  }
   if (wave % BOSS_EVERY === BOSS_EVERY - 1) t[n - 1] = wave >= 9 && wave % (BOSS_EVERY * 2) === BOSS_EVERY * 2 - 1 ? "warlord" : "boss";
   return t;
 }
 
+/* Hard only: what to change in this wave after looking at your defence. Returns [[trait, count], ...] for composition().
+   Many fences get Diggers, damaged or flimsy patrols get Saboteurs, a slow-firing defence gets fast Scouts and Rovers. */
+function counterPicks(towers, wave) {
+  if (state.depth < 3 || wave < 2 || !towers.length) return [];
+  const d = DIFFICULTY[state.depth], solid = towers.filter(t => !isWallTower(t)), walls = towers.length - solid.length;
+  const picks = [];
+  if (walls >= 3 && walls / towers.length >= 0.3 && wave >= UNLOCK.tunneler) picks.push(["tunneler", walls / towers.length >= 0.5 ? 3 : 2]);
+  if (solid.length >= 2 && d.sabotage) {
+    const hpFrac = solid.reduce((s, t) => s + towerHp(t) / TOWER_TYPES[t[2]].hp, 0) / solid.length;
+    const flimsy = solid.filter(t => TOWER_TYPES[t[2]].hp <= 60).length / solid.length;
+    if (hpFrac < 0.8 || (solid.length >= 4 && flimsy >= 0.7 && !solid.some(t => TOWER_TYPES[t[2]].support))) picks.push(["saboteur", hpFrac < 0.5 ? 3 : 2]);
+  }
+  if (solid.length >= 2 && wave >= UNLOCK.runner) {
+    const slow = solid.filter(t => t[2] === "cannon" || t[2] === "sniper").length / solid.length;
+    if (slow >= 0.4) picks.push([wave >= UNLOCK.rover && wave % 2 ? "rover" : "runner", 2]);
+  }
+  return picks;
+}
+
 const unitCache = new Map();
 function waveUnits(wave) {
-  const squads = squadCount(wave), key = state.depth + ":" + wave + ":" + squads;
+  const squads = squadCount(wave), key = state.depth + ":" + wave + ":" + squads + ":" + JSON.stringify((state.counter && state.counter[wave]) || 0);
   if (unitCache.has(key)) return unitCache.get(key);
   const d = DIFFICULTY[state.depth];
   const units = composition(wave, d).map((trait, i) => {
@@ -414,6 +438,7 @@ function simulateWave(plan, towers, wave) {
   const paths = plan.routes.map(r => r.path);
   const upath = units.map(u => paths[Math.min(u.sq, paths.length - 1)]);
   const usq = units.map(u => Math.min(u.sq, paths.length - 1));
+  const ustart = units.map((u, i) => u.start + ((plan.delays && plan.delays[usq[i]]) || 0));   // plan.delays: squad timing variants
   const hpT = towers.map(towerHp);
 
   let off = -1;
@@ -482,7 +507,7 @@ function simulateWave(plan, towers, wave) {
 
   const unitTick = (i, t) => {
     const u = units[i];
-    if (t < u.start) return;
+    if (t < ustart[i]) return;
     const path = upath[i], last = path.length - 1, tr = u.tr, tab = tableOf(i);
     if (pos[i] < 0) { pos[i] = 0; hurt(i, tab[0]); return; }
 
@@ -512,7 +537,7 @@ function simulateWave(plan, towers, wave) {
   const interacts = snipers.length > 0 || wallAt.size > 0 || sabotage;
 
   if (!interacts) {
-    for (let i = 0; i < N; i++) for (let t = units[i].start; !done(i) && t < 3000; t++) unitTick(i, t);
+    for (let i = 0; i < N; i++) for (let t = ustart[i]; !done(i) && t < 3000; t++) unitTick(i, t);
     return { dead, cause, exit, units, hp: hpT, off };
   }
 
@@ -561,6 +586,10 @@ const survivors = (plan, towers, wave) => leakValue(simulateWave(plan, towers, w
 
 let useAlphaBeta = true;
 let nodeCount = 0;
+/* time limit for one search: past it the search throws PLAN_TIMEOUT and the caller keeps its last finished depth */
+let deadline = Infinity;
+const PLAN_TIMEOUT = { timeout: true };
+const overBudget = () => { if (performance.now() > deadline) throw PLAN_TIMEOUT; };
 
 const makeTower = (x, y, type, dir, paid = 0) => [x, y, type, dir, TOWER_TYPES[type].hp, paid];
 
@@ -570,13 +599,24 @@ function towerPrice(type, towers = state.towers) {
 }
 
 /* what the AI expects the player to do, learned from what the player actually bought after each route lock */
-function freshModel() { return { waves: 0, total: 0, bought: 0, counts: { post: 0, watch: 0, cannon: 0, sniper: 0, wall: 0, medic: 0 } }; }
+function freshModel() { return { waves: 0, total: 0, bought: 0, counts: { post: 0, watch: 0, cannon: 0, sniper: 0, wall: 0, medic: 0 }, habit: new Array(CELLS).fill(0) }; }
 
-function observePlayer(bought) {
+/* bought: the types you bought after the last lock; at: where ([x, y] each). Where you build fades from memory a little each day. */
+function observePlayer(bought, at = []) {
   const m = state.model;
   m.waves++;
   m.bought += bought.length;
   for (const type of bought) { m.counts[type]++; m.total++; }
+  if (!m.habit) m.habit = new Array(CELLS).fill(0);
+  for (let k = 0; k < CELLS; k++) m.habit[k] *= HABIT_DECAY;
+  for (const [x, y] of at) {
+    for (let dy = -HABIT_RADIUS; dy <= HABIT_RADIUS; dy++) {
+      for (let dx = -HABIT_RADIUS; dx <= HABIT_RADIUS; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d <= HABIT_RADIUS && inBounds(x + dx, y + dy)) m.habit[tileId(x + dx, y + dy)] += 1 - d / (HABIT_RADIUS + 1);
+      }
+    }
+  }
 }
 
 function modelReplies() {
@@ -593,6 +633,10 @@ function rankSpots(towers, paths, wave, limit) {
   for (const p of paths) for (const tile of p) { onPath.add(tile); weight.set(tile, (weight.get(tile) || 0) + 1); }
   const taken = new Set(towers.map(t => tileId(t[0], t[1])));
   const out = {};
+  const habit = state.model && state.model.waves >= 2 ? state.model.habit : null, hw = state.ai.area || 0;
+  let hmax = 0;
+  if (habit && hw) for (const v of habit) if (v > hmax) hmax = v;
+  const bias = hmax > 0 ? spot => 1 + hw * habit[spot] / hmax : () => 1;
 
   for (const [type, def] of Object.entries(TOWER_TYPES)) {
     out[type] = [];
@@ -619,7 +663,8 @@ function rankSpots(towers, paths, wave, limit) {
         }
       }
     }
-    const ranked = [...coverage].sort((a, b) => b[1] - a[1]);
+    // spots near where you built before count for more: the AI expects you to defend the same places again
+    const ranked = [...coverage].map(([key, c]) => [key, c, c * bias(Math.floor(key / 4))]).sort((a, b) => b[2] - a[2]);
     for (const [key, count] of ranked) {
       if (out[type].length >= limit) break;
       const spot = Math.floor(key / 4), dir = key % 4, x = tileX(spot), y = tileY(spot);
@@ -668,18 +713,33 @@ function planOptions(towers, wave, top) {
                    : routes(towers, spawn, DEEP_ROUTES, [0, Math.max(state.ai.w1, state.ai.w2, state.ai.w3)]);
   if (!base.length) return [];
   if (squads === 1) return base.map(r => ({ routes: [r] }));
-  return base.slice(0, top ? SQUAD_BEAM_TOP : SQUAD_BEAM_DEEP).map(r => derivePlan(towers, spawn, r, base, squads, top));
+  const plans = base.slice(0, (top ? SQUAD_BEAM_TOP + (state.ai.beam || 0) : SQUAD_BEAM_DEEP)).map(r => derivePlan(towers, spawn, r, base, squads, top));
+  if (!top) return plans;
+  // timing variants of the two best plans: stagger the squads, or hold the main squad back behind a decoy that goes another way
+  const out = [];
+  plans.forEach((p, i) => {
+    out.push(p);
+    if (i >= 2) return;
+    out.push({ routes: p.routes, delays: p.routes.map((r, k) => k * STAGGER_STEP), bonus: state.ai.stagger || 0, kind: "stagger" });
+    if (p.routes.slice(1).some(r => r.side !== p.routes[0].side)) {
+      out.push({ routes: p.routes, delays: p.routes.map((r, k) => k === 0 ? FEINT_DELAY : 0), bonus: state.ai.feint || 0, kind: "feint" });
+    }
+  });
+  return out;
 }
 
 /* enemy = MAX (picks a plan: one route per squad), player = MIN (buys towers). The next wave's spawn and weather are known. */
 function enemyNode(towers, depth, alpha, beta, wave, top = false, gold = state.gold) {
   nodeCount++;
+  overBudget();
   return withWeather(wave, () => {
     const options = planOptions(towers, wave, top);
     if (!options.length) return { value: 0, plan: null };
     let best = -INF, bestPlan = options[0];
     for (const plan of options) {
-      const value = playerNode(towers, plan, depth, alpha, beta, wave, top, gold);
+      overBudget();
+      const bonus = plan.bonus || 0;   // timing variants get a small bonus; the bounds shift with it so pruning stays correct
+      const value = bonus + playerNode(towers, plan, depth, alpha - bonus, beta - bonus, wave, top, gold);
       if (value > best) { best = value; bestPlan = plan; }
       if (useAlphaBeta) {
         alpha = Math.max(alpha, best);
@@ -692,6 +752,7 @@ function enemyNode(towers, depth, alpha, beta, wave, top = false, gold = state.g
 
 function playerNode(towers, plan, depth, alpha, beta, wave, top, gold) {
   nodeCount++;
+  overBudget();
   let best = INF;
   const paths = plan.routes.map(r => r.path);
   const options = replyOptions(towers, paths, wave, gold, top && depth < 3 ? PER_TYPE_TOP : PER_TYPE_DEEP);
@@ -699,6 +760,7 @@ function playerNode(towers, plan, depth, alpha, beta, wave, top, gold) {
   const g = state.ai.guess;
 
   for (const option of options) {
+    overBudget();
     const next = option.add.length ? towers.concat(option.add) : towers;
     const gain = (1 - g) * survivors(plan, next, wave) + g * before;
     let value = gain;
@@ -715,11 +777,50 @@ function playerNode(towers, plan, depth, alpha, beta, wave, top, gold) {
   return best;
 }
 
-function decide(towers, depth, alphaBeta, wave, gold = state.gold) {
+/* limitMs > 0 makes it throw PLAN_TIMEOUT when the search runs longer; keepCache reuses the routes found by a shallower search */
+function decide(towers, depth, alphaBeta, wave, gold = state.gold, limitMs = 0, keepCache = false) {
   useAlphaBeta = alphaBeta;
   nodeCount = 0;
-  clearRouteCache();
+  if (!keepCache) clearRouteCache();
   const t0 = performance.now();
-  const result = enemyNode(towers, depth, -INF, INF, wave, true, gold);
-  return { plan: result.plan, value: result.value, nodes: nodeCount, ms: performance.now() - t0 };
+  deadline = limitMs > 0 ? t0 + limitMs : Infinity;
+  try {
+    const result = enemyNode(towers, depth, -INF, INF, wave, true, gold);
+    return { plan: result.plan, value: result.value, nodes: nodeCount, ms: performance.now() - t0 };
+  } finally {
+    deadline = Infinity;
+  }
+}
+
+/* iterative deepening inside a time budget: search depth 1, 2, ... up to `depth` and keep the deepest search that finished.
+   Depth 1 is cheap and never cut off, so there is always a plan. A search that finishes gives the same plan as a direct one. */
+function decideWithin(towers, depth, alphaBeta, wave, gold, budgetMs) {
+  const t0 = performance.now();
+  let best = null;
+  for (let d = 1; d <= depth; d++) {
+    const left = budgetMs - (performance.now() - t0);
+    if (best && left <= 0) break;
+    try {
+      best = { ...decide(towers, d, alphaBeta, wave, gold, best ? left : 0, d > 1), reached: d };
+    } catch (e) {
+      if (e !== PLAN_TIMEOUT) throw e;
+      break;
+    }
+  }
+  best.ms = performance.now() - t0;
+  return best;
+}
+
+/* one whole planning job (used by the worker and by the main-thread fallback): the plan, the candidate routes the practice
+   view draws, and optionally the node count of the same search with alpha-beta flipped, for comparison */
+function runPlan(towers, depth, alphaBeta, wave, gold, budgetMs, compare) {
+  const res = decideWithin(towers, depth, alphaBeta, wave, gold, budgetMs);
+  let other = null;
+  const left = budgetMs - res.ms;
+  if (compare && res.reached === depth && left > 1000) {
+    try { other = decide(towers, depth, !alphaBeta, wave, gold, Math.min(left, 8000)).nodes; }
+    catch (e) { if (e !== PLAN_TIMEOUT) throw e; }
+  }
+  const candidates = withWeather(wave, () => routes(towers, spawnTile(wave)).map(r => r.path));
+  return { plan: res.plan, candidates, nodes: res.nodes, ms: res.ms, reached: res.reached, other };
 }

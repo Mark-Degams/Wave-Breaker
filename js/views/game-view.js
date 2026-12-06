@@ -27,7 +27,7 @@ document.getElementById("game").innerHTML = `
         <div class="hud-row2">
           <span id="waveText"></span>
           <span id="difficultyText" class="hud-dim"></span>
-          <span id="weatherText" class="hud-chip" title="Weather this wave"></span>
+          <span id="weatherText" class="hud-chip"></span>
         </div>
       </div>
 

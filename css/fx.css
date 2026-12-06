@@ -39,37 +39,45 @@
   transition: transform 0.6s cubic-bezier(0.5, -0.3, 0.7, 1), opacity 0.6s ease-in;
 }
 
-/* day / boss / weather banners */
-.fx-banner {
+/* day / boss / weather banners: a stack under the day bar that stays for the whole build phase */
+#fxBanners {
   position: fixed;
   top: 92px;
   left: 50%;
   z-index: 30;
-  transform: translate(-50%, -26px);
-  opacity: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   pointer-events: none;
+}
+.fx-banner {
+  position: relative;
+  max-width: min(560px, 92vw);
+  transform: translateY(-22px);
+  opacity: 0;
   text-align: center;
-  padding: 10px 28px 12px;
+  padding: 8px 24px 10px;
   background: #142112;
   border: 3px solid #0b1210;
   border-top: 5px solid #6dbb52;
   box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.4), 0 6px 0 #080d0c;
   transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2), opacity 0.3s ease;
 }
-.fx-banner[hidden] { display: none; }
-.fx-banner.in  { transform: translate(-50%, 0); opacity: 1; }
-.fx-banner.out { transform: translate(-50%, -18px); opacity: 0; }
+.fx-banner.in  { transform: none; opacity: 1; }
+.fx-banner.out { transform: translateY(-14px); opacity: 0; }
 .fx-banner b {
   display: block;
-  font: 700 28px "Pixelify Sans", "Chakra Petch", sans-serif;
+  font: 700 22px "Pixelify Sans", "Chakra Petch", sans-serif;
   letter-spacing: 0.04em;
   color: #fff;
   text-shadow: 0 3px 0 #0b1210;
 }
 .fx-banner span {
   display: block;
-  margin-top: 4px;
-  font: 400 10.5px "Silkscreen", "Courier New", monospace;
+  margin-top: 3px;
+  font: 400 10px "Silkscreen", "Courier New", monospace;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: rgba(238, 244, 241, 0.8);
@@ -172,3 +180,11 @@ body.fx-dragging, body.fx-dragging * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   #fxFlash.go, #hud.hit, #coinIcon.pulse { animation: none; }
 }
+
+.fx-banner.adapt { background: #1f1226; border-top-color: #c084fc; }
+.fx-banner.adapt b { color: #e9d5ff; }
+
+/* Side panning: a block-level flex stage is only as wide as the screen, so a zoomed-in map spilled out of it on both
+   sides and the left half could never be scrolled to. Let the stage grow to fit the map, with room on both sides. */
+#mapStage { width: max-content; min-width: 100%; padding-right: 250px; }
+body.fx-dragging #uiTip { display: none; }

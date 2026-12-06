@@ -8,7 +8,7 @@ function newMatch(depth) {
   generateTerrain();
   Object.assign(state, {
     towers: [], wave: 0, lives: d.lives, maxLives: d.lives, gold: d.gold,
-    selected: "post", dir: 0, hover: null, aiming: null, plan: null, lastPlan: null, candidates: [], bought: [],
+    selected: "post", dir: 0, hover: null, aiming: null, plan: null, lastPlan: null, candidates: [], bought: [], boughtAt: [], counter: {}, adapt: { clean: 0, boost: 0 },
     heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), rt: null, countdown: SETUP_SECONDS, phase: "setup"
   });
 }
@@ -63,7 +63,7 @@ function buildTower(x, y, type, dir = 0) {
   const tower = makeTower(x, y, type, def.shape === "forward" || def.aim ? dir : 0, price);
   tower[6] = BUILD_TIME[type];
   state.towers.push(tower);
-  if (state.phase === "place" || state.phase === "run") state.bought.push(type);
+  if (state.phase === "place" || state.phase === "run") { state.bought.push(type); state.boughtAt.push([x, y]); }
   if (typeof FX !== "undefined") FX.placed(x, y);
   return { ok: true, msg: `${def.name} started: ${BUILD_TIME[type]} s to build. Funding left: $${state.gold}.` };
 }
@@ -102,12 +102,14 @@ function repairCost(t) {
 }
 const totalRepairCost = () => state.towers.reduce((sum, t) => sum + repairCost(t), 0);
 
+/* synchronous version, used by headless tests. The game itself plans in the background through Planner.lock() (planner.js). */
 function planWave(alphaBeta = true) {
   state.bought = [];
+  state.boughtAt = [];
   extendTimeline(state.wave + SPAWN_LOOKAHEAD);
-  const result = decide(state.towers, state.depth, alphaBeta, state.wave);
+  const result = runPlan(state.towers, state.depth, alphaBeta, state.wave, state.gold, PLAN_BUDGET_MS, false);
   state.plan = result.plan;
-  state.candidates = withWeather(state.wave, () => routes(state.towers, spawnTile(state.wave)).map(r => r.path));
+  state.candidates = result.candidates;
   return result;
 }
 
@@ -141,10 +143,22 @@ function finishWave(sim, applyLives = true) {
   });
   state.heatVersion++;
 
-  observePlayer(state.bought);
+  observePlayer(state.bought, state.boughtAt);
   state.bought = [];
+  state.boughtAt = [];
   state.lastPlan = state.plan;
   state.plan = null;
   state.wave++;
-  return { leaked, lost, stopped, thirsty, starved, earned, lostTowers, total: units.length };
+  const adapt = adaptAfterWave(leaked, lost);
+  return { leaked, lost, stopped, thirsty, starved, earned, lostTowers, total: units.length, adapt };
+}
+
+/* The AI adapts to how you did: two clean days in a row make it search one day deeper (or wider on Hard, which already
+   searches at the maximum depth); losing a fifth of your wildlife in a day makes it ease off again. Returns +1 / -1 / 0 when that changes. */
+function adaptAfterWave(leaked, lost) {
+  const a = state.adapt, before = a.boost;
+  a.clean = leaked === 0 ? a.clean + 1 : 0;
+  if (a.clean >= 2) a.boost = 1;
+  if (lost >= Math.max(2, Math.ceil(state.maxLives * 0.2))) { a.boost = 0; a.clean = 0; }
+  return a.boost - before;
 }

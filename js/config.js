@@ -67,9 +67,17 @@ const SQUAD_BEAM_DEEP = 2;
 const SPLIT_COST_LIMIT = 1.3;
 const SHARED_START = 3;
 const FUTURE_DISCOUNT = 0.5;
+/* timing variants of a squad plan (in ticks, 1 tick = 0.8 s): squads staggered one after another, or the main squad held back behind a decoy */
+const STAGGER_STEP = 6;
+const FEINT_DELAY = 10;
+/* where you build is remembered as a blob around each purchase that fades by this factor per day */
+const HABIT_DECAY = 0.7;
+const HABIT_RADIUS = 3;
 
 const SETUP_SECONDS = 60;
 const BUILD_SECONDS = 30;
+/* the AI plans in the background and may use the whole build window; it keeps the deepest result finished by then */
+const PLAN_BUDGET_MS = BUILD_SECONDS * 1000;
 const WAVE_SIZE_BASE = 10;
 const WAVE_SIZE_CAP = 30;
 const BOSS_EVERY = 5;
@@ -116,11 +124,12 @@ const DIFFICULTY = {
   3: { name: "Hard",   growth: 0.6,  lives: 10, gold: 105, income: 32, kill: 0, maxSquads: 3, armor: 1.3, sabotage: true }
 };
 
-const AI_BASE = { w1: 1, w2: 3, w3: 8, overlap: 6, heat: 2, guess: 0.35, pSniper: 3, pCannon: 2, pPost: 1, splitFrom: 2 };
+/* feint / stagger: bonus (in expected wildlife lost) the AI gives a timing variant of a plan. area: how strongly the AI expects you to build where you built before. beam: extra routes tried when the AI is boosted. */
+const AI_BASE = { w1: 1, w2: 3, w3: 8, overlap: 6, heat: 2, guess: 0.35, pSniper: 3, pCannon: 2, pPost: 1, splitFrom: 2, area: 1, feint: 0.25, stagger: 0.1, beam: 0 };
 /* Normal uses tuned values; Easy and Hard use the base values */
 const AI_PRESETS = {
   1: { ...AI_BASE },
-  2: { w1: 4.12, w2: 9.78, w3: 11.79, overlap: 9.22, heat: 0.79, guess: 0.42, pSniper: 2, pCannon: 4.51, pPost: 3.75, splitFrom: 2 },
+  2: { w1: 4.12, w2: 9.78, w3: 11.79, overlap: 9.22, heat: 0.79, guess: 0.42, pSniper: 2, pCannon: 4.51, pPost: 3.75, splitFrom: 2, area: 1, feint: 0.25, stagger: 0.1, beam: 0 },
   3: { ...AI_BASE }
 };
 
@@ -133,7 +142,8 @@ const state = {
   selected: "post", dir: 0, hover: null, aiming: null,
   phase: "home",
   plan: null, lastPlan: null, candidates: [],
-  bought: [],
+  bought: [], boughtAt: [],
+  counter: {}, adapt: { clean: 0, boost: 0 },
   rt: null, countdown: 0, message: ""
 };
 
