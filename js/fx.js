@@ -6,9 +6,13 @@
 
 /* ===== SOUND: tiny WebAudio blips, no asset files ===== */
 const SFX = (() => {
-  let ac = null, on = true;
+  let ac = null, on = true, volume = 1;
   const last = {};
-  try { on = localStorage.getItem("wavebreaker-sfx") !== "0"; } catch (e) { /* storage blocked */ }
+  try {
+    on = localStorage.getItem("wavebreaker-sfx") !== "0";
+    const v = parseFloat(localStorage.getItem("wavebreaker-vol"));
+    if (v >= 0 && v <= 1) volume = v;
+  } catch (e) { /* storage blocked */ }
 
   function ctxOf() {
     if (!ac) {
@@ -18,14 +22,14 @@ const SFX = (() => {
     return ac;
   }
   function tone(f, dur, type, vol, to, delay) {
-    if (!on) return;
+    if (!on || volume <= 0) return;
     const a = ctxOf();
     if (!a) return;
     const t0 = a.currentTime + (delay || 0), o = a.createOscillator(), g = a.createGain();
     o.type = type || "square";
     o.frequency.setValueAtTime(f, t0);
     if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
-    g.gain.setValueAtTime(vol || 0.04, t0);
+    g.gain.setValueAtTime((vol || 0.04) * volume, t0);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     o.connect(g); g.connect(a.destination);
     o.start(t0); o.stop(t0 + dur + 0.03);
@@ -38,6 +42,12 @@ const SFX = (() => {
   }
   return {
     get on() { return on; },
+    get volume() { return volume; },
+    setVolume(v, preview) {
+      volume = Math.max(0, Math.min(1, v));
+      try { localStorage.setItem("wavebreaker-vol", String(volume)); } catch (e) { /* ignore */ }
+      if (preview && on) tone(660, 0.06, "square", 0.04);
+    },
     toggle() {
       on = !on;
       try { localStorage.setItem("wavebreaker-sfx", on ? "1" : "0"); } catch (e) { /* ignore */ }
@@ -143,6 +153,9 @@ const FX = (() => {
     const el = document.createElement("div");
     el.className = "fx-banner " + (kind || "");
     el.innerHTML = `<b>${title}</b><span>${sub || ""}</span>`;
+    showBanner(el, kind, ms);
+  }
+  function showBanner(el, kind, ms) {
     stack().appendChild(el);
     // banners that arrive together slide in one after another
     const now = performance.now(), wait = Math.max(0, bNext - now);
@@ -152,17 +165,34 @@ const FX = (() => {
   }
   function clearBanners(now) {
     for (const el of [...stack().children]) { if (now) el.remove(); else dropBanner(el); }
-    if (now) bNext = 0;
+    if (now) { bNext = 0; pendingNotes.length = 0; }
+  }
+  /* extra messages for the coming day banner (e.g. "the poachers adapt"); dayStart() merges them into its one banner */
+  const pendingNotes = [];
+  function note(title, sub, kind) { pendingNotes.push({ title, sub, kind }); }
+  const KIND_RANK = ["day", "weather", "adapt", "boss"];
+  /* several messages in one banner: the first is the headline, the rest are rows underneath */
+  function mergedBanner(items) {
+    if (items.length === 1) { const [i] = items; banner(i.title, i.sub, i.kind); return; }
+    const top = items.reduce((a, b) => KIND_RANK.indexOf(b.kind.split(" ")[0]) > KIND_RANK.indexOf(a.kind.split(" ")[0]) ? b : a);
+    const el = document.createElement("div");
+    el.className = "fx-banner merged " + top.kind;
+    const [head, ...rest] = items;
+    el.innerHTML = `<b>${head.title}</b><span>${head.sub || ""}</span>` +
+      rest.map(i => `<div class="fx-row ${i.kind}"><b>${i.title}</b><span>${i.sub || ""}</span></div>`).join("");
+    showBanner(el, top.kind);
   }
   function dayStart(wave) {
     const units = waveUnits(wave), squads = new Set(units.map(u => u.sq)).size;
-    banner("DAY " + (wave + 1), units.length + " poachers" + (squads > 1 ? " in " + squads + " squads" : "") + " incoming", "day");
+    const items = [{ title: "DAY " + (wave + 1), sub: units.length + " poachers" + (squads > 1 ? " in " + squads + " squads" : "") + " incoming", kind: "day" }];
     const boss = units.find(u => u.trait === "boss" || u.trait === "warlord");
-    if (boss) banner("!! " + boss.tr.name.toUpperCase() + " INCOMING !!", "Armored. Costs " + boss.tr.leak + " wildlife if it escapes", "boss");
+    if (boss) items.push({ title: "!! " + boss.tr.name.toUpperCase() + " INCOMING !!", sub: "Armored. Costs " + boss.tr.leak + " wildlife if it escapes", kind: "boss" });
     const swaps = (state.counter && state.counter[wave]) || [];
-    if (swaps.length) banner("THEY STUDIED YOUR DEFENCE", swaps.map(([trait, n]) => n + " " + TRAITS[trait].name + (n > 1 ? "s" : "")).join(", ") + " join the raid", "adapt");
+    if (swaps.length) items.push({ title: "THEY STUDIED YOUR DEFENCE", sub: swaps.map(([trait, n]) => n + " " + TRAITS[trait].name + (n > 1 ? "s" : "")).join(", ") + " join the raid", kind: "adapt" });
     const type = curTypeAt(wave), prev = wave > 0 ? curTypeAt(wave - 1) : "clear";
-    if (type !== prev) banner(type === "clear" ? "CLEAR SKIES" : WEATHER[type].name.toUpperCase(), WEATHER[type].note, "weather " + type);
+    if (type !== prev) items.push({ title: type === "clear" ? "CLEAR SKIES" : WEATHER[type].name.toUpperCase(), sub: WEATHER[type].note, kind: "weather " + type });
+    items.push(...pendingNotes.splice(0));
+    mergedBanner(items);
   }
   const curTypeAt = w => (state.weather && state.weather[w] ? state.weather[w].type : "clear");
 
@@ -535,27 +565,43 @@ const FX = (() => {
       } else { state.hover = null; draw(); }
     });
     window.addEventListener("pointercancel", e => { if (d && e.pointerId === d.id) stop(true); });
-    window.addEventListener("keydown", e => { if (d && d.active && e.key === "Escape") stop(true); }, true);
+    window.addEventListener("keydown", e => { if (d && d.active && e.code === "Space") stop(true); }, true);
     /* the click that follows a drag must not re-select anything */
     shop.addEventListener("click", e => { if (suppress) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   })();
 
-  /* ---------- sound toggle button + M key ---------- */
-  (function initSoundButton() {
-    const bar = document.querySelector(".hud-actions");
-    if (!bar) return;
-    const btn = document.createElement("button");
-    btn.id = "soundBtn";
-    btn.className = "hud-icon-btn";
-    btn.title = "Toggle sound (M)";
-    const sync = () => { btn.textContent = SFX.on ? "SFX" : "Muted"; btn.classList.toggle("off", !SFX.on); };
-    btn.onclick = () => { SFX.toggle(); sync(); };
-    bar.insertBefore(btn, $("menuBtn"));
+  /* ---------- pause-menu settings: sound on/off, volume, fullscreen (+ M key for sound) ---------- */
+  (function initSettings() {
+    const snd = $("soundToggle"), vol = $("volumeSlider"), volText = $("volumeText"), fs = $("fsToggle");
+    if (!snd || !vol || !fs) return;
+    const setSwitch = (btn, v) => { btn.textContent = v ? "On" : "Off"; btn.classList.toggle("on", v); btn.setAttribute("aria-checked", v); };
+    const sync = () => {
+      setSwitch(snd, SFX.on);
+      vol.value = Math.round(SFX.volume * 100);
+      volText.textContent = vol.value + "%";
+      vol.disabled = !SFX.on;
+      setSwitch(fs, !!document.fullscreenElement);
+    };
+    snd.onclick = () => { SFX.toggle(); sync(); };
+    vol.oninput = () => { SFX.setVolume(vol.value / 100, true); volText.textContent = vol.value + "%"; };
+    vol.onchange = () => vol.blur();   // so the keys still work after dragging
+    /* Browsers always keep Esc as the way out of fullscreen and always show their own notice; a page cannot remove that.
+       In Chromium the Keyboard Lock API lets the page take Esc while fullscreen: a quick press no longer exits (the game
+       gets it), and holding Esc for about a second still does, as a safety exit. Elsewhere this is a harmless no-op. */
+    fs.onclick = async () => {
+      if (!document.fullscreenElement) {
+        try {
+          await document.documentElement.requestFullscreen?.();
+          await navigator.keyboard?.lock?.(["Escape"]);
+        } catch (e) { /* denied or unsupported */ }
+      } else {
+        try { navigator.keyboard?.unlock?.(); await document.exitFullscreen?.(); } catch (e) { /* ignore */ }
+      }
+    };
+    if (!document.documentElement.requestFullscreen) fs.disabled = true;
+    document.addEventListener("fullscreenchange", sync);
+    new MutationObserver(sync).observe($("pauseMenu"), { attributes: true, attributeFilter: ["hidden"] });
     sync();
-    window.addEventListener("keydown", e => {
-      if (state.phase === "home" || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-      if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey) { SFX.toggle(); sync(); }
-    });
   })();
 
   /* ---------- own animation loop: keeps weather and wildlife moving between waves ---------- */
@@ -572,5 +618,5 @@ const FX = (() => {
   }
   requestAnimationFrame(tick);
 
-  return { reset, banner, clearBanners, hideSummary, goldGain, dayStart, summary, died, escaped, placed, built, shot: SFX.shot, drawGround, drawAir, sfx: SFX };
+  return { reset, banner, note, clearBanners, hideSummary, goldGain, dayStart, summary, died, escaped, placed, built, shot: SFX.shot, drawGround, drawAir, sfx: SFX };
 })();

@@ -175,7 +175,7 @@
 .fx-ghost.bad { filter: drop-shadow(0 0 4px #ef4444) saturate(0.4); }
 body.fx-dragging, body.fx-dragging * { cursor: grabbing !important; }
 
-#soundBtn.off { opacity: 0.6; }
+
 
 @media (prefers-reduced-motion: reduce) {
   #fxFlash.go, #hud.hit, #coinIcon.pulse { animation: none; }
@@ -188,3 +188,52 @@ body.fx-dragging, body.fx-dragging * { cursor: grabbing !important; }
    sides and the left half could never be scrolled to. Let the stage grow to fit the map, with room on both sides. */
 #mapStage { width: max-content; min-width: 100%; padding-right: 250px; }
 body.fx-dragging #uiTip { display: none; }
+
+/* merged day banner: headline plus one row per extra message */
+.fx-banner.merged { min-width: min(360px, 90vw); }
+.fx-banner .fx-row {
+  margin-top: 8px;
+  padding: 6px 10px 7px;
+  background: rgba(0, 0, 0, 0.28);
+  border-left: 4px solid #6dbb52;
+}
+.fx-banner .fx-row b { font-size: 15px; }
+.fx-banner .fx-row.boss    { border-left-color: #ef4444; }
+.fx-banner .fx-row.boss b  { color: #fecaca; }
+.fx-banner .fx-row.adapt   { border-left-color: #c084fc; }
+.fx-banner .fx-row.adapt b { color: #e9d5ff; }
+.fx-banner .fx-row.weather { border-left-color: #38bdf8; }
+.fx-banner .fx-row.weather.heat    { border-left-color: #f59e0b; }
+.fx-banner .fx-row.weather.cold    { border-left-color: #93c5fd; }
+.fx-banner .fx-row.weather.fog     { border-left-color: #cbd5e1; }
+.fx-banner .fx-row.weather.storm   { border-left-color: #818cf8; }
+.fx-banner .fx-row.weather.drought { border-left-color: #d6b478; }
+.fx-banner .fx-row.weather.clear   { border-left-color: #5eead4; }
+
+/* speed button sits at the right end of the wildlife row */
+.hud-wildlife #speedBtn { margin-left: 6px; padding: 5px 10px; }
+
+/* pause menu: settings */
+.pm-card { max-height: 92vh; overflow-y: auto; }
+.pm-settings { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: #0f190e; border: 2px solid #0b1210; box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.4); }
+.pm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; }
+.pm-row > span { font: 400 10.5px "Silkscreen", "Courier New", monospace; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(238, 244, 241, 0.85); }
+.pm-card button.pm-switch {
+  min-width: 56px; padding: 6px 10px; font-size: 10.5px;
+  background: #3a2a2a; color: #fca5a5;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.15), inset 0 -2px 0 rgba(0, 0, 0, 0.35);
+  transform: none;
+}
+.pm-card button.pm-switch.on { background: #24521f; color: #d9f99d; }
+.pm-card button.pm-switch:hover:not(:disabled) { transform: none; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25), inset 0 -2px 0 rgba(0, 0, 0, 0.35); filter: brightness(1.2); }
+.pm-card button.pm-switch:disabled { opacity: 0.4; cursor: not-allowed; }
+#volumeSlider { flex: 1; min-width: 0; accent-color: #6dbb52; cursor: pointer; }
+#volumeSlider:disabled { opacity: 0.4; cursor: not-allowed; }
+#volumeText { width: 38px; text-align: right; font-size: 12px; color: rgba(238, 244, 241, 0.8); }
+.pm-key summary { cursor: pointer; font: 400 10.5px "Silkscreen", "Courier New", monospace; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(238, 244, 241, 0.85); }
+.pm-key summary:focus-visible { outline: 2px solid #fef08a; outline-offset: 2px; }
+/* the map key used to be a floating panel; inside the menu it is a plain list */
+.pm-key #legend {
+  position: static; display: grid; grid-template-columns: 1fr; gap: 6px;
+  margin-top: 8px; padding: 0; font-size: 12px; background: none; border: 0; box-shadow: none;
+}

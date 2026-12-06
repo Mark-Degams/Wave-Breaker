@@ -318,8 +318,14 @@ function initCameraControls() {
     if (state.phase === "home") return;
     if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
 
-    // 0 or Escape -> Hand / Inspect mode (no tower selected)
-    if (e.key === "0" || e.key === "Escape") {
+    // Space -> back out of whatever is open, and switch to Inspect mode (no tower selected)
+    if (e.code === "Space") {
+      e.preventDefault();                                   // no page scroll
+      if (document.activeElement && document.activeElement.tagName === "BUTTON") document.activeElement.blur();   // no "click" on a focused button
+      if (typeof paused !== "undefined" && paused) { setPaused(false); return; }
+      state.aiming = null;
+      hideTowerInfo();
+      closeInspect();
       state.selected = "hand";
       draw();
       return;
@@ -341,6 +347,10 @@ function initCameraControls() {
     else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") vp.scrollLeft += step;
     else if (e.key === "+" || e.key === "=") applyZoom(cam.zoom * 1.15);
     else if (e.key === "-") applyZoom(cam.zoom / 1.15);
+  });
+
+  window.addEventListener("keyup", e => {
+    if (e.code === "Space" && state.phase !== "home" && e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA") e.preventDefault();
   });
 
   const zin = $("zoomInBtn"), zout = $("zoomOutBtn"), cspawn = $("centerSpawnBtn"), reset = $("resetViewBtn");
@@ -791,7 +801,6 @@ function showTowerInfo(id, anchor) {
 document.addEventListener("click", e => {
   if (!e.target.closest(".info-dot") && !e.target.closest("#towerInfo")) hideTowerInfo();
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") hideTowerInfo(); });
 
 /* ===== Inspect modal: click a patrol with the Inspect tool ===== */
 const inspectEl = (() => {
@@ -803,7 +812,7 @@ const inspectEl = (() => {
       <div class="im-head">
         <canvas class="im-icon" width="16" height="16"></canvas>
         <div class="im-title"><h3 id="imName"></h3><p id="imInfo"></p></div>
-        <button id="imClose" title="Close (Esc)">&times;</button>
+        <button id="imClose" title="Close (Space)">&times;</button>
       </div>
       <div class="im-hp"><span>Health</span><b id="imHpText"></b></div>
       <div class="bar im-bar"><i id="imHpFill"></i></div>
@@ -943,7 +952,6 @@ function updateInspect() {
 
 $("imClose").onclick = closeInspect;
 inspectEl.addEventListener("click", e => { if (e.target === inspectEl) closeInspect(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeInspect(); });
 $("imRepair").onclick = () => {
   if (!inspectTower || state.phase === "run") return;
   const r = repairTower(inspectTower);
@@ -988,8 +996,8 @@ function buildShop() {
   const handBtn = document.createElement("button");
   handBtn.className = "tower-btn";
   handBtn.dataset.type = "hand";
-  handBtn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas><span class="t-text"><b><span class="key">0</span>Inspect</b><em>Look only</em></span>`;
-  handBtn.title = "[0 / Esc] Inspect: look at tiles and pan the map without placing a tower.";
+  handBtn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas><span class="t-text"><b><span class="key">Space</span>Inspect</b><em>Look only</em></span>`;
+  handBtn.title = "[Space] Inspect: look at tiles and pan the map without placing a tower.";
   const handIcon = handBtn.querySelector(".t-icon").getContext("2d");
   handIcon.imageSmoothingEnabled = false;
   handIcon.drawImage(SPRITES.cache.inspect, 0, 0);
@@ -1114,12 +1122,12 @@ function updateHud(pos) {
 
   $("banner").style.display = placing || state.aiming ? "block" : "none";
   setText($("banner"), state.aiming
-    ? "Aiming the net launcher: click a tile inside the yellow range to move its target zone · Esc to cancel"
+    ? "Aiming the net launcher: click a tile inside the yellow range to move its target zone · Space to cancel"
     : isHandMode()
     ? "Inspect Mode: Click a patrol to upgrade, repair or sell it · Drag to pan · Press 1-6 to select a patrol"
     : state.phase === "setup"
-      ? "Drag map to pan · Pinch or Ctrl + scroll to zoom · Click to deploy patrols · Press 0/Esc to Inspect"
-      : "Deploy patrols ($" + state.gold + " left). The day starts when the timer ends · Press 0/Esc to Inspect");
+      ? "Drag map to pan · Pinch or Ctrl + scroll to zoom · Click to deploy patrols · Press Space to Inspect"
+      : "Deploy patrols ($" + state.gold + " left). The day starts when the timer ends · Press Space to Inspect");
 
   $("endScreen").style.display = lost ? "flex" : "none";
   $("endTitle").textContent = "Wildlife Population Depleted";

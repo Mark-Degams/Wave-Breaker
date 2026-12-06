@@ -23,6 +23,7 @@ document.getElementById("game").innerHTML = `
           <span class="bar"><i id="healthFill"></i></span>
           <span id="wildlifeIcons" aria-hidden="true"></span>
           <span id="healthText"></span>
+          <button id="speedBtn" class="hud-icon-btn" title="Day speed">1&times;</button>
         </div>
         <div class="hud-row2">
           <span id="waveText"></span>
@@ -32,28 +33,12 @@ document.getElementById("game").innerHTML = `
       </div>
 
       <div class="hud-actions">
-        <button id="speedBtn" class="hud-icon-btn" title="Day speed">1&times;</button>
-        <button id="legendToggle" class="hud-icon-btn" title="Toggle terrain legend">Map Key</button>
-        <button id="fullscreenBtn" class="hud-icon-btn" title="Toggle browser fullscreen">&#x26F6;</button>
-        <button id="menuBtn" class="hud-icon-btn">Menu</button>
+        <button id="menuBtn" class="hud-icon-btn" title="Menu (M)">Menu</button>
       </div>
     </div>
 
     <!-- FLOATING INSTRUCTION BANNER -->
     <div id="banner"></div>
-
-    <!-- COLLAPSIBLE TERRAIN LEGEND POPOVER (INSIDE MAP) -->
-    <div id="legend" class="hud-panel" hidden>
-      <span><i style="background:#e8c97a"></i>Desert: 2&times; water</span>
-      <span><i style="background:#e4eef8;border:1px solid #b9c9da"></i>Snow: 2&times; rations</span>
-      <span><i style="background:#6b9e78"></i>Forest: 50% detection</span>
-      <span><i style="background:#a68a64"></i>Mud: 2&times; detection</span>
-      <span><i style="background:#3da5d9"></i>Waterhole (Wildlife)</span>
-      <span><i style="background:#556b2f"></i>Supply Cache</span>
-      <span><i style="background:rgba(61,165,217,.45)"></i>No-build zone near water &amp; caches</span>
-      <span><i style="background:#2f6fb0"></i>River &amp; Bridges</span>
-      <span><i style="background:#4a5160"></i>Mountain</span>
-    </div>
 
     <!-- BOTTOM-RIGHT CAMERA / ZOOM CONTROLS -->
     <div id="mapControls" class="hud-panel">
@@ -101,10 +86,29 @@ document.getElementById("game").innerHTML = `
     <div id="pauseMenu" hidden>
       <div class="pm-card">
         <h2>Paused</h2>
+        <div class="pm-settings">
+          <div class="pm-row"><span>Sound</span><button id="soundToggle" class="pm-switch" role="switch"></button></div>
+          <div class="pm-row"><span>Volume</span><input id="volumeSlider" type="range" min="0" max="100" step="5" aria-label="Volume"><output id="volumeText"></output></div>
+          <div class="pm-row"><span>Fullscreen</span><button id="fsToggle" class="pm-switch" role="switch"></button></div>
+          <details class="pm-key">
+            <summary>Map key</summary>
+            <div id="legend">
+              <span><i style="background:#e8c97a"></i>Desert: 2&times; water</span>
+      <span><i style="background:#e4eef8;border:1px solid #b9c9da"></i>Snow: 2&times; rations</span>
+      <span><i style="background:#6b9e78"></i>Forest: 50% detection</span>
+      <span><i style="background:#a68a64"></i>Mud: 2&times; detection</span>
+      <span><i style="background:#3da5d9"></i>Waterhole (Wildlife)</span>
+      <span><i style="background:#556b2f"></i>Supply Cache</span>
+      <span><i style="background:rgba(61,165,217,.45)"></i>No-build zone near water &amp; caches</span>
+      <span><i style="background:#2f6fb0"></i>River &amp; Bridges</span>
+      <span><i style="background:#4a5160"></i>Mountain</span>
+            </div>
+          </details>
+        </div>
         <button id="resumeBtn">Resume</button>
         <button id="restartBtn">Restart</button>
         <button id="mainMenuBtn">Main menu</button>
-        <p class="pm-hint">Press P or Esc to resume</p>
+        <p class="pm-hint">Press Space, M or P to resume</p>
       </div>
     </div>
 

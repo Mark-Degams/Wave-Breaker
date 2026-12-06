@@ -228,8 +228,8 @@ function finishDay(rt) {
   const summary = `Day ${state.wave}: ${fin.leaked}/${fin.total} poachers escaped` +
                   (fin.lost ? ` (${fin.lost} wildlife lost)` : "") + `. +$${fin.earned + (rt.bounty || 0)}.${note}`;
   FX.summary(fin, rt);
-  if (fin.adapt > 0) FX.banner("THE POACHERS ADAPT", "Two clean days: the AI will plan deeper", "adapt", 7000);
-  else if (fin.adapt < 0) FX.banner("THE AI EASES OFF", "Heavy losses: it will plan less deep", "weather clear", 7000);
+  if (fin.adapt > 0) FX.note("THE POACHERS ADAPT", "Two clean days: the AI will plan deeper", "adapt");
+  else if (fin.adapt < 0) FX.note("THE AI EASES OFF", "Heavy losses: it will plan less deep", "weather clear");
 
   // the build window opens at once; the AI plans the next day in the background from what you have right now
   state.phase = "place";
@@ -264,10 +264,11 @@ document.querySelectorAll(".difficulty").forEach(btn => {
 });
 canvas.onclick = handleCanvasClick;
 $("skipBtn").onclick = runDay;
-$("speedBtn").onclick = () => {
+function cycleSpeed() {
   simSpeed = SPEEDS[(SPEEDS.indexOf(simSpeed) + 1) % SPEEDS.length];
   $("speedBtn").textContent = simSpeed + "\u00d7";
-};
+}
+$("speedBtn").onclick = cycleSpeed;
 let hoverQueued = false;
 canvas.onmousemove = event => {
   const [x, y] = tileFromEvent(event);
@@ -299,13 +300,20 @@ function confirmClick(btn, label, action) {
 }
 confirmClick($("restartBtn"), "Restart", () => { setPaused(false); newGame(); });
 confirmClick($("mainMenuBtn"), "Main menu", showHome);
-$("pauseMenu").addEventListener("click", e => { if (e.target === $("pauseMenu")) setPaused(false); });
+let pmDownOnOverlay = false;
+$("pauseMenu").addEventListener("mousedown", e => { pmDownOnOverlay = e.target === $("pauseMenu"); });
+$("pauseMenu").addEventListener("click", e => { if (e.target === $("pauseMenu") && pmDownOnOverlay) setPaused(false); });
 document.addEventListener("keydown", e => {
   if (state.phase === "home" || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-  if (e.key === "Escape" && state.aiming) { state.aiming = null; draw(); return; }
-  if (e.key === "Escape" && paused) setPaused(false);
-  else if (e.key.toLowerCase() === "p") setPaused(!paused);
-  else if (e.key.toLowerCase() === "b" && !paused) setShopOpen($("shopDock").classList.contains("closed"));
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  const swallow = () => { e.preventDefault(); if (document.activeElement && document.activeElement.tagName === "BUTTON") document.activeElement.blur(); };
+  if (k === "p" || k === "m") setPaused(!paused);
+  else if (paused) return;                                   // the rest only work while playing
+  else if (k === "b") setShopOpen($("shopDock").classList.contains("closed"));
+  else if (k === "enter") { swallow(); runDay(); }           // same as the Start button
+  else if (k === "f") $("fsToggle").click();                 // fullscreen
+  else if (k === "tab" || k === "x") { swallow(); cycleSpeed(); }
 });
 $("endMenuBtn").onclick = showHome;
 $("againBtn").onclick = newGame;
