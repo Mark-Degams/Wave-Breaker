@@ -1,10 +1,10 @@
 "use strict";
 
-/* HOME SCREEN: high-detail 1200x675 60fps side-view pixel-art wildlife reserve diorama
-   combining TerrainArt + SPRITES palette harmony with rich multi-layered cutscene animation,
-   title overlay, difficulty buttons, and AI options. */
+/* HOME SCREEN: 600x338 native pixel-art (scaled 2x to 1200x676) nocturnal reserve diorama.
+   Poachers huddle around a hidden campfire in a forest clearing while dark silhouettes of
+   reserve rangers search from behind tall forest trees with flashlights trying to find them. */
 document.getElementById("home").innerHTML = `
-    <canvas class="scene-bg" width="1200" height="675" aria-label="Animated pixel-art wildlife reserve with stepped mountains, lookout tower, waterhole wildlife, surveillance drone, and firing net launcher"></canvas>
+    <canvas class="scene-bg" width="1200" height="676" aria-label="Animated pixel-art night reserve with a mountain watchtower, hovering patrol drone, poachers around a campfire, and ranger shadows searching from behind tall trees"></canvas>
 
     <div class="scene-vignette" aria-hidden="true"></div>
 
@@ -181,7 +181,8 @@ document.getElementById("home").innerHTML = `
   });
 
   function initHomeScene() {
-    const W = 1200, H = 675;
+    const OUT_W = 1200, OUT_H = 676;
+    const PW = 600, PH = 338; // Crisp 2x pixel scale (600x338 -> 1200x676)
     const homeCanvas = homeEl.querySelector("canvas.scene-bg");
     if (!homeCanvas) return;
 
@@ -189,1069 +190,1719 @@ document.getElementById("home").innerHTML = `
     const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
     const lerp = (a, b, t) => a + (b - a) * t;
     const hash = (n) => {
-      let x = Math.imul((n | 0) + 193, 1597334677);
+      let x = Math.imul((n | 0) + 271, 1597334677);
       x = Math.imul(x ^ (x >>> 13), 1274126177);
       return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
     };
 
-    /* =========================================================================
-       1. STATIC 1200x675 SCENE BUFFER (Pixel Sky, Sun, 5px Stepped Mountains,
-          Savanna Hills in TerrainArt Greens, Fence, Road, Waterhole, Structures)
-       ========================================================================= */
-    const groundBuf = document.createElement("canvas");
-    groundBuf.width = W;
-    groundBuf.height = H;
-    const gctx = groundBuf.getContext("2d");
+    /* 4x4 Bayer matrix for authentic pixel-art light falloff and dithered transitions */
+    const BAYER4 = [
+      [ 0 / 16,  8 / 16,  2 / 16, 10 / 16],
+      [12 / 16,  4 / 16, 14 / 16,  6 / 16],
+      [ 3 / 16, 11 / 16,  1 / 16,  9 / 16],
+      [15 / 16,  7 / 16, 13 / 16,  5 / 16]
+    ];
+    const bayerHit = (x, y, amount) => amount > BAYER4[y & 3][x & 3];
 
-    // Pixel-banded golden-sage dusk sky
+    /* Offscreen pixel buffers */
+    const pxBuf = document.createElement("canvas");
+    pxBuf.width = PW;
+    pxBuf.height = PH;
+    const pctx = pxBuf.getContext("2d");
+
+    const staticBuf = document.createElement("canvas");
+    staticBuf.width = PW;
+    staticBuf.height = PH;
+    const sctx = staticBuf.getContext("2d");
+
+    /* Midground tall trees & undergrowth standing IN FRONT of the patrolling rangers */
+    const midTreesBuf = document.createElement("canvas");
+    midTreesBuf.width = PW;
+    midTreesBuf.height = PH;
+    const mctx = midTreesBuf.getContext("2d");
+
+    /* Extreme foreground framing trees & brush */
+    const foreTreesBuf = document.createElement("canvas");
+    foreTreesBuf.width = PW;
+    foreTreesBuf.height = PH;
+    const fctx = foreTreesBuf.getContext("2d");
+
+    /* Left-side arched wooden footbridge over the foreground river */
+    const bridgeBuf = document.createElement("canvas");
+    bridgeBuf.width = PW;
+    bridgeBuf.height = PH;
+    const bctx = bridgeBuf.getContext("2d");
+
+    const litLayer = document.createElement("canvas");
+    litLayer.width = PW;
+    litLayer.height = PH;
+    const lctx = litLayer.getContext("2d");
+    const beamImg = lctx.createImageData(PW, PH);
+
+    /* =========================================================================
+       1. STATIC MOONLIT FOREST & NIGHTSCAPE (600x338)
+       ========================================================================= */
     const skyBands = [
-      [0,   75, "#111f17"],
-      [75,  75, "#182c21"],
-      [150, 75, "#233d2d"],
-      [225, 70, "#31533d"],
-      [295, 65, "#4a7351"],
-      [360, 95, "#749e6b"]
+      [0,   38, "#020509"],
+      [38,  38, "#04080f"],
+      [76,  36, "#060d15"],
+      [112, 36, "#08121b"],
+      [148, 36, "#0b1820"],
+      [184, 34, "#0f2024"]
     ];
     skyBands.forEach(([y, h, col]) => {
-      gctx.fillStyle = col;
-      gctx.fillRect(0, y, W, h);
+      sctx.fillStyle = col;
+      sctx.fillRect(0, y, PW, h);
     });
-    // Crisp 5px checkerboard dithering across sky transitions
     for (let i = 0; i < skyBands.length - 1; i++) {
       const by = skyBands[i][0] + skyBands[i][1];
-      gctx.fillStyle = skyBands[i + 1][2];
-      for (let x = 0; x < W; x += 10) gctx.fillRect(x, by - 5, 5, 5);
-      gctx.fillStyle = skyBands[i][2];
-      for (let x = 5; x < W; x += 10) gctx.fillRect(x, by, 5, 5);
+      for (let yOff = -2; yOff <= 1; yOff++) {
+        const prob = (yOff + 2.5) / 4;
+        for (let x = 0; x < PW; x++) {
+          if (bayerHit(x, by + yOff, prob)) {
+            sctx.fillStyle = skyBands[i + 1][2];
+            sctx.fillRect(x, by + yOff, 1, 1);
+          }
+        }
+      }
     }
 
-    // Warm pixel sun halo behind eastern ridge
-    [
-      [705, 210, 270, 170, "rgba(245, 158, 11, 0.10)"],
-      [740, 225, 200, 140, "rgba(251, 191, 36, 0.14)"],
-      [775, 245, 130, 100, "rgba(253, 230, 138, 0.22)"],
-      [805, 265, 70,  60,  "rgba(254, 240, 138, 0.36)"],
-      [820, 275, 40,  40,  "rgba(254, 249, 195, 0.58)"]
-    ].forEach(([x, y, w, h, col]) => {
-      gctx.fillStyle = col;
-      gctx.fillRect(x, y, w, h);
-    });
+    // Moonlit halo + shaded pixel crescent moon (upper-right sky)
+    const moonX = 486, moonY = 58;
+    for (let dy = -40; dy <= 40; dy++) {
+      for (let dx = -40; dx <= 40; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d <= 36 && bayerHit(moonX + dx, moonY + dy, (1 - d / 36) * 0.34)) {
+          sctx.fillStyle = "rgba(148, 197, 232, 0.08)";
+          sctx.fillRect(moonX + dx, moonY + dy, 1, 1);
+        }
+        if (d <= 14) {
+          const cut = Math.hypot(dx - 5.4, dy + 2.6) <= 11.2;
+          if (!cut) {
+            const cr = hash((dx + 20) * 31 + (dy + 20) * 17);
+            sctx.fillStyle = d > 11.8 ? "#93c5fd" : cr > 0.84 ? "#cbd5e1" : "#e2e8f0";
+            sctx.fillRect(moonX + dx, moonY + dy, 1, 1);
+          } else if (d <= 13.4) {
+            sctx.fillStyle = "rgba(100, 116, 139, 0.11)";
+            sctx.fillRect(moonX + dx, moonY + dy, 1, 1);
+          }
+        }
+      }
+    }
 
-    // Helper: stepped 5px pixel mountain ridge matching TerrainArt slate rock + snow caps
-    const drawSteppedRidge = (pts, bodyCol, facetCol, snowCol, snowShade, snowDepth) => {
-      const step = 5;
+    // Distant moonlit mountain silhouettes
+    const drawPixelRidge = (pts, darkCol, midCol, rimCol, snowCol, snowDepth) => {
       const yAt = (px) => {
         for (let i = 0; i < pts.length - 1; i++) {
           const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
           if (px >= x0 && px <= x1) {
             const t = x1 === x0 ? 0 : (px - x0) / (x1 - x0);
-            return Math.round((y0 + (y1 - y0) * t) / step) * step;
+            return Math.round(y0 + (y1 - y0) * t);
           }
         }
         return pts[pts.length - 1][1];
       };
-      for (let px = 0; px < W; px += step) {
+      for (let px = 0; px < PW; px++) {
         const py = yAt(px);
-        gctx.fillStyle = bodyCol;
-        gctx.fillRect(px, py, step, H - py);
-      }
-      // Sunlit right-facing rock facets
-      for (let i = 0; i < pts.length - 1; i++) {
-        const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
-        if (y1 > y0) {
-          for (let px = x0; px < x1; px += step) {
-            const t = (px - x0) / Math.max(1, x1 - x0);
-            const py = Math.round((y0 + (y1 - y0) * t) / step) * step;
-            const fh = Math.round((46 * (1 - t * 0.65)) / step) * step;
-            if (fh > 0) {
-              gctx.fillStyle = facetCol;
-              gctx.fillRect(px, py, step, fh);
-            }
-          }
+        sctx.fillStyle = darkCol;
+        sctx.fillRect(px, py, 1, PH - py);
+        const nextY = yAt(Math.min(PW - 1, px + 1));
+        if (nextY >= py) {
+          sctx.fillStyle = midCol;
+          sctx.fillRect(px, py, 1, 10);
+          sctx.fillStyle = rimCol;
+          sctx.fillRect(px, py, 1, 2);
         }
       }
       if (snowDepth > 0) {
         pts.forEach(([px, py], idx) => {
           if (idx === 0 || idx === pts.length - 1) return;
           if (py <= pts[idx - 1][1] && py <= pts[idx + 1][1]) {
-            for (let dy = 0; dy < snowDepth; dy += step) {
-              const span = Math.round((16 + dy * 1.55) / step) * step;
-              const jag = Math.round(Math.sin(px * 0.2 + dy * 0.4)) * step;
-              gctx.fillStyle = dy < snowDepth * 0.6 ? snowCol : snowShade;
-              gctx.fillRect(px - Math.round((span / 2) / step) * step + jag, py + dy, span, step);
+            for (let dy = 0; dy < snowDepth; dy++) {
+              const span = Math.round(6 + dy * 1.45);
+              const jag = Math.round(Math.sin(px * 0.35 + dy * 0.65) * 1.5);
+              sctx.fillStyle = dy < snowDepth * 0.55 ? snowCol : rimCol;
+              sctx.fillRect(px - (span >> 1) + jag, py + dy, span, 1);
             }
           }
         });
       }
     };
 
-    // Far snow-capped mountain massif (TerrainArt rock #363b46/#5a6372 + snow #eef4fa/#c4d4e4)
-    drawSteppedRidge([
-      [0, 415], [90, 305], [105, 305], [190, 360],
-      [310, 255], [330, 255], [450, 360],
-      [575, 275], [595, 275], [705, 350],
-      [835, 260], [855, 260], [975, 340],
-      [1105, 280], [1125, 280], [1200, 330]
-    ], "#343b46", "#586272", "#eef4fa", "#bfd0e2", 30);
+    drawPixelRidge([
+      [0, 186], [54, 146], [108, 168], [176, 130], [244, 174],
+      [310, 138], [376, 172], [446, 132], [512, 164], [568, 138], [600, 156]
+    ], "#060c11", "#0c171f", "#172b35", "#6a879e", 11);
 
-    // Mid mountain foothills (sage-slate transition)
-    drawSteppedRidge([
-      [0, 440], [135, 350], [155, 350], [275, 410],
-      [430, 325], [450, 325], [615, 415],
-      [765, 340], [785, 340], [920, 400],
-      [1070, 345], [1095, 345], [1200, 390]
-    ], "#344e3e", "#4d7057", null, null, 0);
+    // Mountain Watch Tower perched on the central snow-capped ridge peak (310, 138)
+    (() => {
+      const tx = 310, ty = 138;
+      // Rocky foundation ledge anchored into the mountain peak
+      sctx.fillStyle = "#081016";
+      sctx.fillRect(tx - 11, ty - 1, 22, 5);
+      sctx.fillStyle = "#162630";
+      sctx.fillRect(tx - 10, ty - 1, 20, 2);
+      sctx.fillStyle = "#486378";
+      sctx.fillRect(tx - 8, ty - 1, 16, 1);
 
-    // Banded valley mist
-    gctx.fillStyle = "rgba(155, 192, 162, 0.14)"; gctx.fillRect(0, 385, W, 25);
-    gctx.fillStyle = "rgba(155, 192, 162, 0.24)"; gctx.fillRect(0, 410, W, 25);
-    gctx.fillStyle = "rgba(170, 204, 174, 0.30)"; gctx.fillRect(0, 435, W, 25);
+      // Angled timber/steel support stilts & X-bracing rising from ty-1 (137) to deck y=121
+      const legSteps = 16;
+      for (let i = 0; i <= legSteps; i++) {
+        const y = ty - 1 - i;
+        const inset = Math.round((i / legSteps) * 3);
+        const lx = tx - 8 + inset;
+        const rx = tx + 7 - inset;
+        sctx.fillStyle = "#0a1116";
+        sctx.fillRect(lx, y, 2, 1);
+        sctx.fillRect(rx - 1, y, 2, 1);
+        // Right moonlit rim on outer leg
+        sctx.fillStyle = "#263f4d";
+        sctx.fillRect(rx, y, 1, 1);
+        // Cross-braces
+        const bx1 = Math.round(lerp(lx + 1, rx - 1, i / legSteps));
+        const bx2 = Math.round(lerp(rx - 1, lx + 1, i / legSteps));
+        sctx.fillStyle = "#101b22";
+        sctx.fillRect(bx1, y, 1, 1);
+        sctx.fillRect(bx2, y, 1, 1);
+      }
+      // Mid-level horizontal landing tie beam
+      sctx.fillStyle = "#15232b";
+      sctx.fillRect(tx - 7, ty - 9, 14, 1);
 
-    // Stepped pixel savanna hills in TerrainArt's exact sage-green palette
-    // Upper savanna plateau (#7ea85a + sunlit crest #95bb6b)
-    gctx.fillStyle = "#7ea85a";
-    gctx.fillRect(0, 455, W, 220);
-    gctx.fillRect(80, 445, 380, 15); gctx.fillRect(160, 435, 210, 10);
-    gctx.fillRect(740, 445, 460, 15); gctx.fillRect(850, 435, 350, 10);
-    gctx.fillStyle = "#95bb6b";
-    gctx.fillRect(160, 435, 210, 4);
-    gctx.fillRect(850, 435, 350, 4);
-    gctx.fillRect(0, 455, W, 5);
-
-    // Mid savanna terrace (#6a9558)
-    gctx.fillStyle = "#6a9558";
-    gctx.fillRect(0, 520, W, 155);
-    gctx.fillRect(150, 510, 380, 15); gctx.fillRect(240, 500, 200, 10);
-    gctx.fillRect(880, 510, 320, 15); gctx.fillRect(970, 500, 230, 10);
-    gctx.fillStyle = "#7da867";
-    gctx.fillRect(240, 500, 200, 4);
-    gctx.fillRect(970, 500, 230, 4);
-
-    // Foreground savanna meadow (#527c46)
-    gctx.fillStyle = "#527c46";
-    gctx.fillRect(0, 585, W, 90);
-    gctx.fillRect(170, 575, 410, 15); gctx.fillRect(270, 565, 210, 10);
-    gctx.fillRect(920, 575, 280, 15); gctx.fillRect(1020, 565, 180, 10);
-
-    // Organic TerrainArt pixel speckles across savanna layers
-    for (let i = 0; i < 320; i++) {
-      const sx = Math.floor(hash(i * 3) * 240) * 5;
-      const sy = 455 + Math.floor(hash(i * 3 + 1) * 43) * 5;
-      gctx.fillStyle = i % 3 === 0 ? "rgba(177, 211, 134, 0.25)" : "rgba(45, 78, 42, 0.22)";
-      gctx.fillRect(sx, sy, 5, 5);
-    }
-
-    // Distant ridge silhouette acacias
-    [
-      [525, 425, 45], [740, 430, 45], [920, 420, 55]
-    ].forEach(([x, y, w]) => {
-      gctx.fillStyle = "#35513b";
-      gctx.fillRect(x, y, 5, 20);
-      gctx.fillRect(x - (w >> 1) + 2, y - 5, w, 5);
-      gctx.fillRect(x - (w >> 2), y - 10, Math.round(w * 0.56), 5);
-    });
-
-    // Invisible incursion route curve (poachers walk across open savanna like the original)
-    const routePts = [
-      [110, 622], [220, 598], [328, 574], [445, 588],
-      [565, 608], [665, 610], [760, 578], [855, 552],
-      [955, 552], [1068, 564]
-    ];
-    const sampleRoute = (u) => {
-      const n = routePts.length - 1;
-      const f = (((u % 1) + 1) % 1) * n;
-      const i = Math.min(n - 1, Math.floor(f));
-      const t = f - i;
-      return [
-        lerp(routePts[i][0], routePts[i + 1][0], t),
-        lerp(routePts[i][1], routePts[i + 1][1], t)
-      ];
-    };
-
-    // Stepped pixel mud tile patch on the lower-left savanna meadow (TerrainArt mud palette)
-    {
-      const mx = 356, my = 602, P = 4;
-      [
-        [-36, -4, 72, 12, "#6c5136"], [-28, -12, 56, 28, "#6c5136"], [-16, -16, 32, 36, "#6c5136"],
-        [-32, -4, 64, 8,  "#8d6f4c"], [-24, -8,  48, 20, "#8d6f4c"], [-12, -12, 24, 28, "#8d6f4c"],
-        [-20, -4, 28, 8,  "#856744"], [4, 4, 20, 8, "#856744"],
-        [-12, -8, 12, 4,  "#a58a62"], [12, -4, 8, 4, "#a58a62"],
-        // Shallow mud puddle glint & reeds (matching terrain-art.js MUD_C)
-        [-8, 0, 20, 4, "#7a8a86"], [-4, 4, 12, 4, "#6c7c79"], [-4, 0, 4, 4, "#a3b0ab"]
-      ].forEach(([dx, dy, rw, rh, col]) => {
-        gctx.fillStyle = col;
-        gctx.fillRect(mx + dx, my + dy, rw, rh);
+      // Observation catwalk platform & guardrails (y=118..122)
+      sctx.fillStyle = "#080e12";
+      sctx.fillRect(tx - 9, ty - 17, 18, 2);
+      sctx.fillStyle = "#243b47";
+      sctx.fillRect(tx - 9, ty - 17, 18, 1);
+      // Catwalk railing posts & top rail
+      sctx.fillStyle = "#182933";
+      sctx.fillRect(tx - 9, ty - 20, 18, 1);
+      [-9, -5, 0, 5, 8].forEach((ox) => {
+        sctx.fillRect(tx + ox, ty - 20, 1, 3);
       });
-      [[-28, -4], [24, 0]].forEach(([dx, dy]) => {
-        gctx.fillStyle = "#4f7a3b"; gctx.fillRect(mx + dx, my + dy - 12, P, 12);
-        gctx.fillStyle = "#6d4827"; gctx.fillRect(mx + dx, my + dy - 16, P, 4);
-      });
-    }
 
-    // Perimeter wooden & wire security fence
-    const drawFence = (x0, y0, n, dx, dy) => {
-      for (let i = 0; i < n; i++) {
-        const fx = x0 + i * dx, fy = y0 + i * dy;
-        gctx.fillStyle = "#2b2218";
-        gctx.fillRect(fx, fy, 5, 25);
-        if (i < n - 1) {
-          gctx.fillStyle = "rgba(148, 163, 184, 0.85)";
-          gctx.fillRect(fx + 5, fy + 5, dx - 5, 3);
-          gctx.fillRect(fx + 5, fy + 13, dx - 5, 3);
+      // Enclosed ranger watch cabin (y=111..120, x=304..316)
+      sctx.fillStyle = "#0a1217";
+      sctx.fillRect(tx - 6, ty - 27, 12, 10);
+      sctx.fillStyle = "#16252e";
+      sctx.fillRect(tx - 5, ty - 26, 10, 8);
+      // Moonlit right cabin wall edge
+      sctx.fillStyle = "#2a4554";
+      sctx.fillRect(tx + 5, ty - 26, 1, 8);
+
+      // Overhanging pitched watchtower roof + subtle snow/moonlight cap
+      sctx.fillStyle = "#070d11";
+      sctx.fillRect(tx - 8, ty - 29, 16, 2);
+      sctx.fillRect(tx - 6, ty - 31, 12, 2);
+      sctx.fillRect(tx - 3, ty - 32, 6, 1);
+      sctx.fillStyle = "#3c596b";
+      sctx.fillRect(tx - 7, ty - 29, 14, 1);
+      sctx.fillRect(tx - 5, ty - 31, 10, 1);
+      sctx.fillStyle = "#6a879e";
+      sctx.fillRect(tx - 2, ty - 32, 4, 1);
+
+      // Radio antenna mast rising above roof peak (to y=100)
+      sctx.fillStyle = "#223642";
+      sctx.fillRect(tx, ty - 38, 1, 6);
+      sctx.fillStyle = "#486378";
+      sctx.fillRect(tx - 2, ty - 35, 5, 1);
+    })();
+
+    drawPixelRidge([
+      [0, 206], [76, 170], [148, 194], [224, 164], [298, 196],
+      [380, 170], [464, 192], [536, 166], [600, 186]
+    ], "#050b0d", "#091417", "#112326", null, 0);
+
+    // Subtle cold night mist above treeline
+    for (let y = 186; y < 214; y++) {
+      const a = 0.05 + ((y - 186) / 28) * 0.10;
+      for (let x = 0; x < PW; x++) {
+        if (bayerHit(x, y, a * 1.4)) {
+          sctx.fillStyle = "rgba(110, 155, 165, 0.10)";
+          sctx.fillRect(x, y, 1, 1);
         }
       }
-    };
-    drawFence(25, 515, 4, 45, -5);
-    drawFence(270, 465, 5, 50, -5);
+    }
 
-    // Stepped pixel extraction highway (right foreground)
-    [
-      [1025, 445, 80, 15, 1015, 185], [1030, 460, 85, 15, 1020, 180],
-      [1035, 475, 90, 20, 1020, 180], [1040, 495, 95, 25, 1025, 175],
-      [1035, 520, 110, 25, 1025, 175], [1030, 545, 120, 25, 1015, 185],
-      [1020, 570, 140, 25, 1015, 185], [1010, 595, 155, 25, 1000, 200],
-      [1000, 620, 170, 25, 985, 215], [990, 645, 190, 30, 970, 230]
-    ].forEach(([rx, ry, rw, rh, sx, sw]) => {
-      gctx.fillStyle = "rgba(141, 111, 76, 0.62)";
-      gctx.fillRect(sx, ry, sw, rh);
-      gctx.fillStyle = "#353b47";
-      gctx.fillRect(rx, ry, rw, rh);
-      gctx.fillStyle = "rgba(255, 255, 255, 0.36)";
-      gctx.fillRect(rx + 5, ry, 5, rh);
-      gctx.fillRect(rx + rw - 10, ry, 5, rh);
-    });
-    gctx.fillStyle = "#e6b800";
-    [
-      [1065, 450], [1075, 480], [1085, 510], [1090, 540],
-      [1090, 575], [1085, 605], [1080, 635], [1080, 660]
-    ].forEach(([cx, cy]) => gctx.fillRect(cx, cy, 5, 15));
+    /* Natural Tall Forest Pine Helper (sturdy bark trunk + organic asymmetric layered boughs) */
+    function drawTallPine(g, bx, by, h, seed, pal) {
+      const trunkVis = Math.max(16, Math.round(h * 0.27));
+      const trunkW = h >= 120 ? 7 : h >= 90 ? 6 : h >= 60 ? 4 : 3;
+      const canopyH = h - trunkVis;
+      const canopyTop = by - h;
+      const trunkTop = by - trunkVis - Math.round(canopyH * 0.35);
 
-    // Stepped pixel wildlife waterhole (center-right meadow)
-    const whX = 610, whY = 565;
-    [
-      [-125, -15, 250, 30, "#c9a95d"], [-105, -25, 210, 50, "#c9a95d"], [-75, -35, 150, 70, "#c9a95d"],
-      [-100, -10, 200, 20, "#2f7fb5"], [-85, -20, 170, 40, "#2f7fb5"], [-55, -25, 110, 50, "#3f9bd0"],
-      [-60, -15, 65, 5,   "#7cc4e8"], [-45, -10, 40, 5,  "#d4eefa"], [20, 5, 35, 5, "#7cc4e8"]
-    ].forEach(([dx, dy, rw, rh, col]) => {
-      gctx.fillStyle = col;
-      gctx.fillRect(whX + dx, whY + dy, rw, rh);
-    });
-    gctx.fillStyle = "#64748b";
-    gctx.fillRect(whX - 115, whY - 5, 15, 10);
-    gctx.fillRect(whX + 95, whY - 10, 10, 10);
-    [[-95, -5, "#3b6e3c"], [-85, 0, "#4c8a4d"], [85, -5, "#3b6e3c"]].forEach(([dx, dy, col]) => {
-      gctx.fillStyle = col; gctx.fillRect(whX + dx, whY + dy, 5, 15);
-      gctx.fillStyle = "#6d4827"; gctx.fillRect(whX + dx, whY + dy - 4, 5, 4);
-    });
+      // Ground root shadow + flared trunk base planted in soil
+      g.fillStyle = "rgba(0,0,0,0.42)";
+      g.fillRect(bx - trunkW, by - 1, trunkW * 2, 2);
+      g.fillStyle = pal.trunkDark;
+      g.fillRect(bx - (trunkW >> 1) - 1, by - 4, trunkW + 2, 4);
+      g.fillRect(bx - (trunkW >> 1), trunkTop, trunkW, by - trunkTop);
 
-    // Ranger Lookout Tower (4px pixel precision, exact match to original architecture + #2a9d8f teal)
-    {
-      gctx.fillStyle = "rgba(0,0,0,0.30)"; gctx.fillRect(166, 544, 96, 8);
-      gctx.fillStyle = "#3b2b1c"; gctx.fillRect(172, 542, 16, 6); gctx.fillRect(240, 542, 16, 6);
-      // Stilts
-      const stilts = [
-        [192, 368, 36], [188, 404, 36], [184, 440, 36], [180, 476, 36], [176, 512, 34],
-        [228, 368, 36], [232, 404, 36], [236, 440, 36], [240, 476, 36], [244, 512, 34]
-      ];
-      stilts.forEach(([sx, sy, sh], idx) => {
-        gctx.fillStyle = "#5b432c"; gctx.fillRect(sx, sy, 8, sh);
-        if (idx < 5) { gctx.fillStyle = "#7c5d3f"; gctx.fillRect(sx, sy, 4, sh); }
-      });
-      gctx.fillStyle = "#7c5d3f"; gctx.fillRect(192, 420, 44, 4); gctx.fillRect(184, 492, 60, 4);
-      gctx.fillStyle = "#46321e"; gctx.fillRect(176, 372, 12, 8); gctx.fillRect(240, 372, 12, 8);
-      // X-bracing
-      gctx.fillStyle = "#6f5236";
-      for (let i = 0; i < 6; i++) {
-        gctx.fillRect(192 + i * 8, 428 + i * 12, 8, 4);
-        gctx.fillRect(196 + i * 8, 432 + i * 12, 8, 8);
-        gctx.fillRect(228 - i * 8, 428 + i * 12, 8, 4);
-        gctx.fillRect(224 - i * 8, 432 + i * 12, 8, 8);
+      // Bark grain & moonlit right edge
+      g.fillStyle = pal.trunkMid;
+      g.fillRect(bx - (trunkW >> 1) + 1, trunkTop, Math.max(1, trunkW - 2), by - trunkTop);
+      if (pal.trunkRim) {
+        g.fillStyle = pal.trunkRim;
+        g.fillRect(bx + (trunkW >> 1) - 1, by - trunkVis - 4, 1, trunkVis + 2);
       }
-      // Deck & railings
-      gctx.fillStyle = "#46321e"; gctx.fillRect(160, 364, 108, 8);
-      gctx.fillStyle = "#6f5236"; gctx.fillRect(164, 364, 100, 4);
-      gctx.fillStyle = "#5b432c"; gctx.fillRect(164, 352, 100, 4);
-      [164, 196, 228, 260].forEach(rx => { gctx.fillStyle = "#46321e"; gctx.fillRect(rx, 350, 4, 14); });
-      // Cabin & window silhouette
-      gctx.fillStyle = "#13201e"; gctx.fillRect(168, 316, 92, 48);
-      gctx.fillStyle = "#2a9d8f"; gctx.fillRect(172, 320, 84, 40);
-      gctx.fillStyle = "#3bb5a5"; gctx.fillRect(172, 320, 84, 4);
-      gctx.fillStyle = "#207a6f"; gctx.fillRect(172, 348, 84, 12);
-      gctx.fillStyle = "#13201e"; gctx.fillRect(180, 328, 68, 20);
-      gctx.fillStyle = "#bae6fd"; gctx.fillRect(184, 332, 60, 12);
-      gctx.fillStyle = "rgba(253, 230, 138, 0.80)"; gctx.fillRect(188, 332, 20, 12);
-      gctx.fillStyle = "#13201e";
-      gctx.fillRect(220, 338, 12, 6); gctx.fillRect(223, 334, 6, 4); gctx.fillRect(220, 333, 12, 2);
-      gctx.fillStyle = "#183f4d"; gctx.fillRect(212, 332, 4, 12); gctx.fillRect(178, 348, 72, 4);
-      gctx.fillStyle = "#13201e"; gctx.fillRect(254, 332, 8, 8);
-      gctx.fillStyle = "#fef08a"; gctx.fillRect(258, 334, 4, 4);
-      // Roof, solar panel & antenna
-      gctx.fillStyle = "#13201e"; gctx.fillRect(176, 288, 16, 8);
-      gctx.fillStyle = "#38bdf8"; gctx.fillRect(178, 290, 12, 4);
-      gctx.fillStyle = "#13201e"; gctx.fillRect(156, 308, 116, 12);
-      gctx.fillStyle = "#183f4d"; gctx.fillRect(160, 312, 108, 4);
-      gctx.fillStyle = "#13201e"; gctx.fillRect(176, 296, 76, 12);
-      gctx.fillStyle = "#1d4d5e"; gctx.fillRect(180, 300, 68, 8);
-      gctx.fillStyle = "#13201e"; gctx.fillRect(196, 284, 36, 12);
-      gctx.fillStyle = "#266378"; gctx.fillRect(200, 288, 28, 8);
-      gctx.fillStyle = "#13201e"; gctx.fillRect(212, 268, 4, 16);
+      // Subtle bark notches
+      for (let y = by - trunkVis; y < by - 3; y += 6) {
+        if (hash(seed + y) > 0.45) {
+          g.fillStyle = pal.trunkDark;
+          g.fillRect(bx - 1, y, 2, 2);
+        }
+      }
+
+      // Organic layered evergreen boughs (wider, irregular silhouettes, not stiff triangles)
+      const tierSize = h >= 100 ? 11 : 8;
+      const maxSpan = Math.max(8, Math.round(h * 0.21));
+      for (let row = 0; row <= canopyH + 4; row++) {
+        const y = canopyTop + row;
+        const t = row / (canopyH + 4);
+        const tierIdx = Math.floor(row / tierSize);
+        const inTier = (row % tierSize) / tierSize;
+        const tierBias = 0.72 + hash(seed * 13 + tierIdx * 7) * 0.36;
+        const tierFlare = inTier < 0.25 ? 0.56 : inTier > 0.78 ? 1.12 : lerp(0.68, 1.04, inTier);
+        const baseHalf = Math.max(1, Math.round(Math.pow(t, 0.84) * maxSpan * tierFlare * tierBias));
+
+        const jagL = Math.round((hash(seed + row * 3) - 0.35) * 2.4);
+        const jagR = Math.round((hash(seed + row * 5 + 1) - 0.35) * 2.4);
+        const lx = bx - baseHalf - Math.max(0, jagL);
+        const rx = bx + baseHalf + Math.max(0, jagR);
+        const span = rx - lx + 1;
+
+        // Under-bough deep shadow
+        g.fillStyle = pal.dark;
+        g.fillRect(lx, y, span, 1);
+
+        // Rich pine midtone needle mass
+        if (span >= 4) {
+          g.fillStyle = pal.mid;
+          g.fillRect(lx + 1, y, Math.max(1, span - 2), 1);
+        }
+
+        // Upper-bough moonlit foliage cluster
+        if (pal.light && span >= 6 && inTier < 0.52) {
+          const lw = Math.max(2, Math.floor(span * 0.48));
+          g.fillStyle = pal.light;
+          g.fillRect(bx - Math.floor(lw * 0.25), y, lw, 1);
+        }
+
+        // Soft moonlit rim highlights on right tips
+        if (pal.rim && (inTier < 0.42 || baseHalf <= 2)) {
+          g.fillStyle = pal.rim;
+          g.fillRect(rx - 1, y, 2, 1);
+        }
+      }
+
+      // Couple of lower gnarled dead/shadowed stubs along exposed upper trunk
+      if (h >= 95) {
+        g.fillStyle = pal.trunkDark;
+        const s1y = by - trunkVis + 4;
+        g.fillRect(bx - (trunkW >> 1) - 4, s1y, 4, 1);
+        g.fillRect(bx + (trunkW >> 1), s1y + 5, 4, 1);
+      }
     }
 
-    // Supply Cache Crates beside Lookout Tower
-    {
-      gctx.fillStyle = "rgba(0,0,0,0.30)"; gctx.fillRect(280, 540, 30, 4);
-      gctx.fillStyle = "#1a2414"; gctx.fillRect(276, 523, 26, 20);
-      gctx.fillStyle = "#556b2f"; gctx.fillRect(278, 525, 22, 16);
-      gctx.fillStyle = "#3b4d1e"; gctx.fillRect(278, 530, 22, 3);
-      gctx.fillStyle = "#0f172a"; gctx.fillRect(295, 527, 15, 16);
-      gctx.fillStyle = "#2b6cb0"; gctx.fillRect(297, 529, 11, 12);
-      gctx.fillStyle = "#5eead4"; gctx.fillRect(282, 527, 4, 4);
+    function drawFernCluster(g, fx, fy, darkCol, midCol, tipCol) {
+      g.fillStyle = darkCol;
+      g.fillRect(fx - 7, fy - 1, 15, 3);
+      g.fillStyle = midCol;
+      g.fillRect(fx - 6, fy - 4, 3, 4);
+      g.fillRect(fx - 2, fy - 6, 4, 6);
+      g.fillRect(fx + 3, fy - 4, 4, 4);
+      if (tipCol) {
+        g.fillStyle = tipCol;
+        g.fillRect(fx - 5, fy - 5, 2, 1);
+        g.fillRect(fx - 1, fy - 7, 2, 1);
+        g.fillRect(fx + 4, fy - 5, 2, 1);
+      }
     }
 
-    // Net Launcher Turret Base (left-mid ridge at 344, 484)
-    {
-      gctx.fillStyle = "rgba(0,0,0,0.34)"; gctx.fillRect(338, 522, 58, 6);
-      gctx.fillStyle = "#0f172a";
-      gctx.fillRect(339, 514, 16, 12); gctx.fillRect(377, 514, 16, 12);
-      gctx.fillStyle = "#1e293b";
-      gctx.fillRect(341, 516, 12, 8); gctx.fillRect(379, 516, 12, 8);
-      gctx.fillStyle = "#0f172a"; gctx.fillRect(345, 500, 42, 26);
-      gctx.fillStyle = "#334155"; gctx.fillRect(348, 503, 36, 20);
-      gctx.fillStyle = "#1e293b"; gctx.fillRect(350, 515, 32, 6);
-      gctx.fillStyle = "#0f172a"; gctx.fillRect(352, 498, 28, 9);
-      gctx.fillStyle = "#64748b"; gctx.fillRect(354, 500, 24, 5);
+    // Far horizon silhouette pines across valley edge
+    for (let tx = 4; tx < PW; tx += 12) {
+      const h = 18 + Math.floor(hash(tx * 7) * 16);
+      const y = 204 + Math.floor(Math.sin(tx * 0.035) * 4);
+      drawTallPine(sctx, tx, y, h, tx, {
+        trunkDark: "#040908", trunkMid: "#07100e", trunkRim: null,
+        dark: "#050b0a", mid: "#081412", light: null, rim: null
+      });
     }
 
-    // Poacher Forward Camp Tent & Crates (far left spawn base)
-    {
-      gctx.fillStyle = "rgba(108, 81, 54, 0.7)"; gctx.fillRect(24, 608, 102, 18); gctx.fillRect(38, 600, 76, 10);
-      gctx.fillStyle = "rgba(0,0,0,0.34)"; gctx.fillRect(44, 614, 68, 6);
-      gctx.fillStyle = "#18201e"; gctx.fillRect(22, 596, 20, 18); gctx.fillRect(32, 588, 10, 10);
-      gctx.fillStyle = "#556b2f"; gctx.fillRect(24, 598, 16, 14);
-      gctx.fillStyle = "#3b4d1e"; gctx.fillRect(24, 604, 16, 3);
-      gctx.fillStyle = "#991b1b"; gctx.fillRect(34, 590, 6, 6);
-      gctx.fillStyle = "#fbbf24"; gctx.fillRect(35, 587, 4, 3);
-      // Canvas tent outline & shading
-      gctx.fillStyle = "#18201e";
-      gctx.fillRect(62, 562, 32, 6); gctx.fillRect(56, 568, 44, 6);
-      gctx.fillRect(50, 574, 56, 8); gctx.fillRect(46, 582, 64, 12); gctx.fillRect(44, 594, 68, 22);
-      gctx.fillStyle = "#5e7535"; gctx.fillRect(64, 566, 28, 6); gctx.fillRect(58, 572, 32, 8);
-      gctx.fillStyle = "#4d612a"; gctx.fillRect(52, 580, 38, 12);
-      gctx.fillStyle = "#3f5023"; gctx.fillRect(48, 592, 42, 22);
-      gctx.fillStyle = "#38471f"; gctx.fillRect(88, 572, 14, 8); gctx.fillRect(88, 580, 18, 12);
-      gctx.fillStyle = "#2e3b1a"; gctx.fillRect(88, 592, 22, 22);
-      gctx.fillStyle = "#6f5236"; gctx.fillRect(74, 558, 8, 8); gctx.fillRect(40, 610, 4, 6); gctx.fillRect(112, 610, 4, 6);
-      gctx.fillStyle = "#101614"; gctx.fillRect(92, 590, 14, 24);
-      gctx.fillStyle = "rgba(245, 158, 11, 0.45)"; gctx.fillRect(95, 596, 6, 12);
-      gctx.fillStyle = "#7c5d3f"; gctx.fillRect(90, 586, 18, 4);
-      gctx.fillStyle = "#475569"; gctx.fillRect(116, 598, 14, 4);
-      gctx.fillStyle = "#5b432c"; gctx.fillRect(118, 596, 10, 3);
+    // Continuous deep-night forest floor (dark moody greens with clear contrast for shadow wildlife)
+    const groundBands = [
+      [202, 20, "#0b1710"],
+      [222, 24, "#0e1d15"],
+      [246, 30, "#0c1a13"],
+      [276, 32, "#0a150f"],
+      [308, 30, "#07100b"]
+    ];
+    groundBands.forEach(([y, h, col]) => {
+      sctx.fillStyle = col;
+      sctx.fillRect(0, y, PW, h);
+    });
+    for (let i = 0; i < groundBands.length - 1; i++) {
+      const by = groundBands[i][0] + groundBands[i][1];
+      for (let yOff = -2; yOff <= 1; yOff++) {
+        for (let x = 0; x < PW; x++) {
+          if (bayerHit(x, by + yOff, (yOff + 2.5) / 4)) {
+            sctx.fillStyle = groundBands[i + 1][2];
+            sctx.fillRect(x, by + yOff, 1, 1);
+          }
+        }
+      }
+    }
+
+    // Subtle dark grass tufts & pine needle floor
+    for (let i = 0; i < 780; i++) {
+      const gx = Math.floor(hash(i * 5) * PW);
+      const gy = 205 + Math.floor(hash(i * 5 + 1) * 129);
+      if (i % 5 === 0) {
+        sctx.fillStyle = "#14291b";
+        sctx.fillRect(gx, gy, 1, 2);
+        sctx.fillRect(gx + 2, gy + 1, 1, 1);
+      } else {
+        sctx.fillStyle = i % 2 === 0 ? "#102116" : "#060c08";
+        sctx.fillRect(gx, gy, 2, 1);
+      }
+    }
+
+    // Dirt clearing around the campfire (centered at campX=314, campY=266)
+    const campX = 314, campY = 266;
+    for (let dy = -26; dy <= 26; dy++) {
+      for (let dx = -92; dx <= 92; dx++) {
+        const e = (dx * dx) / (92 * 92) + (dy * dy) / (25 * 25);
+        if (e <= 1 && (e < 0.68 || bayerHit(campX + dx, campY + dy, 1 - e))) {
+          const n = hash((campX + dx) * 19 + (campY + dy) * 37);
+          sctx.fillStyle = e < 0.42
+            ? (n > 0.7 ? "#2a1e15" : "#201811")
+            : (n > 0.7 ? "#181510" : "#12100c");
+          sctx.fillRect(campX + dx, campY + dy, 1, 1);
+        }
+      }
+    }
+
+    // Continuous foreground river across the bottom edge
+    function riverTopY(x) {
+      return Math.round(305 + Math.sin(x * 0.017) * 3 + Math.cos(x * 0.036) * 1.5);
+    }
+
+    // Subtle damp forest footpath leading onto the far end of the left wooden bridge
+    for (let dy = -12; dy <= 2; dy++) {
+      const py = 303 + dy;
+      const hw = Math.round(13 - Math.abs(dy) * 0.25);
+      for (let dx = -hw; dx <= hw; dx++) {
+        const n = hash((124 + dx) * 19 + py * 31);
+        if (Math.abs(dx) < hw - 2 || n > 0.48) {
+          sctx.fillStyle = n > 0.72 ? "#1b241d" : n > 0.35 ? "#131b17" : "#0e1512";
+          sctx.fillRect(124 + dx, py, 1, 1);
+        }
+      }
+    }
+
+    for (let x = 0; x < PW; x++) {
+      const ry = riverTopY(x);
+      // Muddy/mossy upper riverbank edge
+      sctx.fillStyle = "#122419";
+      sctx.fillRect(x, ry - 3, 1, 2);
+      sctx.fillStyle = "#1c3322";
+      sctx.fillRect(x, ry - 1, 1, 1);
+
+      for (let y = ry; y < PH; y++) {
+        const d = y - ry;
+        if (d === 0 && hash(x * 13) > 0.35) {
+          sctx.fillStyle = "#214e64"; // broken shoreline rim glint
+        } else if (d < 4 || (d < 7 && !bayerHit(x, y, (d - 3) / 4))) {
+          sctx.fillStyle = "#102c3d";
+        } else if (d < 15 || (d < 19 && !bayerHit(x, y, (d - 14) / 5))) {
+          sctx.fillStyle = "#0a202e";
+        } else {
+          sctx.fillStyle = "#071520";
+        }
+        sctx.fillRect(x, y, 1, 1);
+      }
+    }
+
+    // Smooth river stones & reeds along the upper bank
+    [
+      [74, 302, 10, 5], [176, 301, 11, 5], [244, 303, 13, 6],
+      [372, 301, 12, 5], [434, 303, 10, 5], [538, 304, 12, 5]
+    ].forEach(([rx, ry, rw, rh]) => {
+      sctx.fillStyle = "#0d161a"; sctx.fillRect(rx, ry, rw, rh);
+      sctx.fillStyle = "#1a2830"; sctx.fillRect(rx + 1, ry + 1, rw - 2, rh - 2);
+      sctx.fillStyle = "#2c414d"; sctx.fillRect(rx + 2, ry + 1, Math.max(2, rw - 5), 1);
+    });
+    [54, 186, 232, 356, 518].forEach((rx) => {
+      const ry = riverTopY(rx);
+      sctx.fillStyle = "#0c1f14";
+      sctx.fillRect(rx - 2, ry - 6, 1, 6);
+      sctx.fillRect(rx, ry - 8, 1, 8);
+      sctx.fillRect(rx + 2, ry - 5, 1, 5);
+      sctx.fillStyle = "#183825";
+      sctx.fillRect(rx, ry - 8, 1, 3);
+    });
+
+    // BACK-ROW TALL TREES (drawn onto staticBuf, BEHIND the grounded rangers)
+    const backTreePal = {
+      trunkDark: "#080f0d", trunkMid: "#121d1a", trunkRim: "#22383a",
+      dark: "#060e0c", mid: "#0c1c17", light: "#132c24", rim: "#1f4440"
+    };
+    const deepBackTrees = [
+      [20, 214, 122], [58, 210, 138], [98, 215, 128], [142, 212, 118],
+      [182, 216, 108], [222, 214, 92],
+      [256, 212, 74], [292, 210, 68], [332, 212, 72], [374, 214, 82],
+      [414, 216, 100], [454, 214, 120], [496, 212, 136], [538, 210, 144], [582, 214, 126]
+    ];
+    deepBackTrees.forEach(([x, y, h], idx) => drawTallPine(sctx, x, y, h, idx + 11, backTreePal));
+
+    // Back-wood undergrowth bushes & soft moonlit forest mist behind rangers for silhouette clarity
+    [[74, 218], [116, 218], [164, 218], [442, 220], [494, 218], [546, 220]].forEach(([fx, fy]) => {
+      drawFernCluster(sctx, fx, fy, "#06100a", "#0d2217", "#173826");
+    });
+    for (let y = 196; y < 236; y++) {
+      const a = 0.08 * Math.sin(((y - 196) / 40) * Math.PI);
+      for (let x = 0; x < PW; x++) {
+        if (bayerHit(x, y, a * 1.8)) {
+          sctx.fillStyle = "rgba(86, 146, 156, 0.14)";
+          sctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+
+    // MIDGROUND TALL TREES (drawn onto midTreesBuf AFTER rangers & beams so rangers & flashlights emerge from BEHIND them!)
+    const midTreePal = {
+      trunkDark: "#060b09", trunkMid: "#181613", trunkRim: "#294142",
+      dark: "#040a08", mid: "#091713", light: "#0f261f", rim: "#1d403b"
+    };
+    const midFrontTrees = [
+      [36, 246, 152], [82, 238, 138], [126, 244, 144], [170, 234, 124], [208, 234, 104],
+      [446, 236, 114], [492, 244, 140], [536, 240, 148], [576, 248, 154]
+    ];
+    midFrontTrees.forEach(([x, y, h], idx) => drawTallPine(mctx, x, y, h, idx + 97, midTreePal));
+
+    // Tree branch perch stub for the shadow owl on the x=126 tall pine
+    mctx.fillStyle = "#0a1410";
+    mctx.fillRect(128, 195, 11, 2);
+    mctx.fillRect(131, 194, 6, 1);
+
+    // Low forest saplings & ferns around the tall tree roots
+    [
+      [58, 244], [104, 240], [148, 242], [188, 238], [224, 238],
+      [432, 240], [468, 242], [514, 244], [556, 246]
+    ].forEach(([fx, fy]) => {
+      drawFernCluster(mctx, fx, fy, "#050d08", "#0c2015", "#173624");
+    });
+
+    // FOREGROUND EXTREME-EDGE FRAMING PINES & BANK BRUSH (foreTreesBuf)
+    const foreTreePal = {
+      trunkDark: "#030605", trunkMid: "#090a09", trunkRim: "#152322",
+      dark: "#020504", mid: "#040b08", light: "#07130f", rim: "#102320"
+    };
+    drawTallPine(fctx, 14, 298, 160, 301, foreTreePal);
+    drawTallPine(fctx, 586, 300, 164, 302, foreTreePal);
+    [[34, 296], [64, 298], [528, 300], [568, 302]].forEach(([fx, fy]) => {
+      drawFernCluster(fctx, fx, fy, "#030805", "#07130c", "#0e2217");
+    });
+
+    // LEFT-SIDE PERSPECTIVE WOODEN BRIDGE blended into the moonlit night river & mossy banks
+    (() => {
+      const y0 = 301, y1 = 337;
+      const spanInfo = (y) => {
+        const t = clamp((y - y0) / (y1 - y0), 0, 1);
+        const cx = lerp(124, 134, t);
+        const hw = lerp(12, 27, t);
+        return { t, lx: Math.round(cx - hw), rx: Math.round(cx + hw), cx: Math.round(cx) };
+      };
+
+      const drawSeg = (g, x0, yy0, x1, yy1, col) => {
+        const steps = Math.max(1, Math.max(Math.abs(x1 - x0), Math.abs(yy1 - yy0)));
+        g.fillStyle = col;
+        for (let i = 0; i <= steps; i++) {
+          const px = Math.round(lerp(x0, x1, i / steps));
+          const py = Math.round(lerp(yy0, yy1, i / steps));
+          g.fillRect(px, py, 1, 1);
+        }
+      };
+
+      // Far-bank mossy stone & dark timber abutment blended into riverbank
+      const topS = spanInfo(y0);
+      bctx.fillStyle = "#0b1414";
+      bctx.fillRect(topS.lx - 4, y0 - 2, (topS.rx - topS.lx) + 8, 4);
+      bctx.fillStyle = "#162624";
+      bctx.fillRect(topS.lx - 2, y0 - 1, (topS.rx - topS.lx) + 4, 2);
+      bctx.fillStyle = "#183022";
+      bctx.fillRect(topS.lx - 4, y0 - 2, 4, 2);
+      bctx.fillRect(topS.rx + 1, y0 - 2, 4, 2);
+
+      // Wet dark timber support pilings flanking the outer deck edges in the river water
+      [0.24, 0.56, 0.84].forEach((pt) => {
+        const py = Math.round(lerp(y0, y1, pt));
+        const s = spanInfo(py);
+        const drop = Math.round(lerp(7, 10, pt));
+        [s.lx - 2, s.rx + 1].forEach((px) => {
+          const bot = Math.min(PH - 1, py + drop);
+          bctx.fillStyle = "#080f12";
+          bctx.fillRect(px - 1, py, 4, bot - py);
+          bctx.fillStyle = "#152021";
+          bctx.fillRect(px, py, 2, Math.max(1, bot - py - 3));
+          bctx.fillStyle = "#060e14";
+          bctx.fillRect(px - 1, bot - 3, 4, 3); // dark wet waterline
+          bctx.fillStyle = "#1f4a60";
+          bctx.fillRect(px - 3, bot, 8, 1); // faint moonlit water ripple ring
+        });
+      });
+
+      // Soft nocturnal cast shadow on the water flanking the bridge
+      for (let y = y0 + 2; y <= y1; y++) {
+        const s = spanInfo(y);
+        bctx.fillStyle = "rgba(3, 8, 13, 0.54)";
+        bctx.fillRect(s.lx - 4, y, 4, 1);
+        bctx.fillRect(s.rx + 1, y, 5, 1);
+      }
+
+      // Perspective weathered nocturnal timber planks stepping wider toward the bottom edge
+      let curY = y0;
+      let plankIdx = 0;
+      while (curY <= y1) {
+        const t = (curY - y0) / (y1 - y0);
+        const plankH = t < 0.35 ? 2 : t < 0.72 ? 3 : 4;
+        const endY = Math.min(y1, curY + plankH - 1);
+        const tone = plankIdx % 3 === 0 ? "#182120" : plankIdx % 3 === 1 ? "#131b1a" : "#1d2725";
+
+        for (let y = curY; y <= endY; y++) {
+          const s = spanInfo(y);
+          // Outer shadowed timber curb beams
+          bctx.fillStyle = "#0b1212";
+          bctx.fillRect(s.lx - 1, y, 3, 1);
+          bctx.fillRect(s.rx - 1, y, 3, 1);
+          // Moonlit curb edge glint
+          bctx.fillStyle = "#223336";
+          bctx.fillRect(s.rx, y, 1, 1);
+
+          // Inner weathered horizontal plank (cool moonlit upper edge, dark seam below)
+          const innerW = (s.rx - s.lx) - 3;
+          bctx.fillStyle = (y === endY && y < y1) ? "#090f0f" : (y === curY ? "#27383a" : tone);
+          bctx.fillRect(s.lx + 2, y, innerW, 1);
+
+          // Subtle damp night moss & wood grain speckles along outer plank edges
+          if (y !== endY && hash(plankIdx * 41 + y * 13) > 0.62) {
+            bctx.fillStyle = "#13291c";
+            bctx.fillRect(s.lx + 2, y, 3, 1);
+          }
+          if (y !== endY && hash(plankIdx * 29 + y * 17) > 0.66) {
+            bctx.fillStyle = "#13291c";
+            bctx.fillRect(s.rx - 4, y, 3, 1);
+          }
+        }
+        curY = endY + 1;
+        plankIdx++;
+      }
+
+      // Opposite riverbank moss & dark stones where the bridge meets the bottom of the screen
+      const botS = spanInfo(y1);
+      bctx.fillStyle = "#08140e";
+      bctx.fillRect(botS.lx - 11, PH - 4, 11, 4);
+      bctx.fillRect(botS.rx + 1, PH - 4, 12, 4);
+      bctx.fillStyle = "#12261a";
+      bctx.fillRect(botS.lx - 8, PH - 5, 7, 2);
+      bctx.fillRect(botS.rx + 2, PH - 5, 8, 2);
+      bctx.fillStyle = "#1a3524";
+      bctx.fillRect(botS.lx - 5, PH - 5, 3, 1);
+      bctx.fillRect(botS.rx + 3, PH - 5, 4, 1);
+
+      // Perspective nocturnal timber handrail posts & moonlit rails along both sides
+      const postTs = [0.04, 0.36, 0.68, 0.96];
+      const leftPosts = [];
+      const rightPosts = [];
+      postTs.forEach((pt) => {
+        const py = Math.round(lerp(y0, y1, pt));
+        const s = spanInfo(py);
+        const ph = Math.round(lerp(7, 14, pt));
+        const pw = pt > 0.6 ? 3 : 2;
+        leftPosts.push({ x: s.lx, y: py, top: py - ph, mid: py - Math.round(ph * 0.52), pw });
+        rightPosts.push({ x: s.rx, y: py, top: py - ph, mid: py - Math.round(ph * 0.52), pw });
+      });
+
+      [leftPosts, rightPosts].forEach((posts) => {
+        for (let i = 0; i < posts.length - 1; i++) {
+          const a = posts[i], b = posts[i + 1];
+          // Mid timber rail
+          drawSeg(bctx, a.x, a.mid, b.x, b.mid, "#131c1b");
+          // Top handrail + cool moonlit edge highlight
+          drawSeg(bctx, a.x, a.top + 1, b.x, b.top + 1, "#1c2a2b");
+          drawSeg(bctx, a.x, a.top, b.x, b.top, "#334d54");
+        }
+        posts.forEach((p) => {
+          bctx.fillStyle = "#0a1010";
+          bctx.fillRect(p.x - 1, p.top, p.pw + 1, p.y - p.top + 1);
+          bctx.fillStyle = "#1a2626";
+          bctx.fillRect(p.x, p.top + 1, p.pw - 1, p.y - p.top);
+          // Cool moonlit post cap
+          bctx.fillStyle = "#3a565e";
+          bctx.fillRect(p.x - 1, p.top, p.pw + 1, 1);
+          // Damp moss touch at base of post
+          bctx.fillStyle = "#142b1d";
+          bctx.fillRect(p.x - 1, p.y - 1, p.pw, 2);
+        });
+      });
+    })();
+
+    // Camp props (drawn onto staticBuf in the open clearing y = 224..274)
+    // Olive-drab poacher A-frame tent (back-right of clearing: x: 368..426, y: 216..254)
+    [
+      [386, 216, 24, 4, "#0f170c"],
+      [380, 220, 36, 5, "#0f170c"],
+      [373, 225, 50, 9, "#0d140a"],
+      [368, 234, 60, 20, "#0b1109"],
+      [388, 218, 20, 4, "#273319"],
+      [382, 222, 26, 5, "#212b15"],
+      [375, 226, 33, 9, "#1c2512"],
+      [370, 235, 38, 17, "#171f0f"],
+      [408, 222, 7, 5,  "#11180b"],
+      [408, 227, 13, 9, "#0e1409"],
+      [408, 236, 18, 16, "#0b1007"],
+      [410, 235, 11, 17, "#060907"],
+      [412, 240, 6, 11, "rgba(217, 119, 6, 0.22)"],
+      [396, 213, 3, 4, "#4f3622"],
+      [362, 250, 2, 4, "#42301f"],
+      [430, 250, 2, 4, "#42301f"]
+    ].forEach(([x, y, w, h, col]) => { sctx.fillStyle = col; sctx.fillRect(x, y, w, h); });
+    sctx.fillStyle = "#5c4a26"; sctx.fillRect(370, 235, 2, 17); sctx.fillRect(375, 226, 2, 9);
+
+    // Campfire stone ring, ember pit & charred logs (campX = 314, campY = 266)
+    [
+      [-14, 2, 5, 3, "#334155"], [-9, 4, 6, 3, "#475569"], [-2, 5, 6, 3, "#334155"],
+      [5, 4, 6, 3, "#475569"],   [10, 2, 5, 3, "#334155"], [-11, -2, 4, 3, "#1e293b"],
+      [8, -2, 4, 3, "#1e293b"]
+    ].forEach(([dx, dy, w, h, col]) => {
+      sctx.fillStyle = col;
+      sctx.fillRect(campX + dx, campY + dy, w, h);
+    });
+    sctx.fillStyle = "#7f1d1d"; sctx.fillRect(campX - 8, campY, 16, 4);
+    sctx.fillStyle = "#3b2314"; sctx.fillRect(campX - 10, campY - 1, 20, 4);
+    sctx.fillStyle = "#5b371e"; sctx.fillRect(campX - 7, campY - 3, 14, 3);
+
+    // Distant perimeter boulder & clearing ferns (non-cover background props)
+    sctx.fillStyle = "#0f161a"; sctx.fillRect(176, 268, 19, 11);
+    sctx.fillStyle = "#1b262c"; sctx.fillRect(177, 269, 17, 9);
+    sctx.fillStyle = "#293840"; sctx.fillRect(178, 269, 13, 3);
+    sctx.fillStyle = "#384b54"; sctx.fillRect(179, 269, 4, 1);
+
+    [[148, 274], [198, 270], [414, 274], [462, 282]].forEach(([fx, fy]) => {
+      drawFernCluster(sctx, fx, fy, "#050e09", "#0c1e14", "#153021");
+    });
+
+    /* Cover blocks drawn dynamically around poachers so they can sit ON or hide BEHIND them */
+    function drawCoverProp(g, prop) {
+      if (prop === "leftRock") {
+        [
+          [204, 258, 18, 11], [224, 266, 12, 8]
+        ].forEach(([bx, by, bw, bh]) => {
+          g.fillStyle = "#0f161a"; g.fillRect(bx, by, bw, bh);
+          g.fillStyle = "#1b262c"; g.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
+          g.fillStyle = "#293840"; g.fillRect(bx + 2, by + 1, bw - 6, 3);
+          g.fillStyle = "#384b54"; g.fillRect(bx + 3, by + 1, Math.max(3, bw >> 2), 1);
+        });
+      } else if (prop === "log") {
+        g.fillStyle = "rgba(0,0,0,0.45)"; g.fillRect(250, 263, 40, 3);
+        g.fillStyle = "#2b1c11"; g.fillRect(252, 255, 36, 9);
+        g.fillStyle = "#452f1d"; g.fillRect(253, 256, 34, 7);
+        g.fillStyle = "#66472c"; g.fillRect(254, 256, 31, 2);
+        g.fillStyle = "#855e3c"; g.fillRect(284, 257, 3, 6);
+        g.fillStyle = "#1f4026"; g.fillRect(258, 256, 6, 2);
+      } else if (prop === "crates") {
+        g.fillStyle = "rgba(0,0,0,0.45)"; g.fillRect(344, 266, 40, 3);
+        g.fillStyle = "#1e2612"; g.fillRect(346, 250, 21, 17);
+        g.fillStyle = "#37431f"; g.fillRect(347, 251, 19, 15);
+        g.fillStyle = "#4d5c2a"; g.fillRect(347, 251, 19, 3);
+        g.fillStyle = "#232c13"; g.fillRect(347, 258, 19, 3);
+        g.fillStyle = "#0e1d2e"; g.fillRect(368, 255, 16, 12);
+        g.fillStyle = "#18334f"; g.fillRect(369, 256, 14, 10);
+        g.fillStyle = "#27517a"; g.fillRect(369, 256, 14, 2);
+      } else if (prop === "rightRock") {
+        g.fillStyle = "#0f161a"; g.fillRect(428, 258, 18, 12);
+        g.fillStyle = "#1b262c"; g.fillRect(429, 259, 16, 10);
+        g.fillStyle = "#293840"; g.fillRect(430, 259, 12, 3);
+        g.fillStyle = "#384b54"; g.fillRect(431, 259, 4, 1);
+      }
     }
 
     /* =========================================================================
-       2. HIGH-DETAIL SPRITE RENDERERS (Exact 1200x675 scale with dark outlines)
+       2. PIXEL CHARACTERS (Natural Poachers + Grounded Ranger Silhouettes)
+       ========================================================================= */
+
+    function drawCampPoacher(g, x, y, kind, dir, pose, alertMark, tSec) {
+      g.save();
+      const breathe = Math.floor(tSec * 2 + x * 0.1) % 2;
+      g.translate(Math.round(x), Math.round(y));
+      if (dir < 0) g.scale(-1, 1);
+
+      // Soft ground contact shadow strictly beneath character (suppressed mid-jump)
+      if (pose !== "jump") {
+        g.fillStyle = "rgba(0,0,0,0.36)";
+        g.fillRect(pose === "prone" ? -9 : -5, -1, pose === "prone" ? 17 : 10, 2);
+      }
+
+      if (pose === "prone") {
+        // Lying flat horizontally behind nearest log or boulder
+        if (kind === "hunter") {
+          g.fillStyle = "#2b394a"; g.fillRect(-10, -3, 7, 3);
+          g.fillStyle = "#3b2618"; g.fillRect(-11, -3, 2, 3);
+          g.fillStyle = "#5e3e27"; g.fillRect(-4, -5, 8, 4);
+          g.fillStyle = "#c96a22"; g.fillRect(2, -5, 2, 3);
+          g.fillStyle = "#991b1b"; g.fillRect(3, -5, 2, 2);
+          g.fillStyle = "#d9a06c"; g.fillRect(4, -5, 4, 3);
+          g.fillStyle = "#334155"; g.fillRect(3, -7, 5, 2);
+        } else {
+          // Saboteur lying prone behind right boulder
+          g.fillStyle = "#26303d"; g.fillRect(-10, -3, 7, 3);
+          g.fillStyle = "#1c2229"; g.fillRect(-11, -3, 2, 3);
+          g.fillStyle = "#384354"; g.fillRect(-4, -5, 8, 4);
+          g.fillStyle = "#2c3645"; g.fillRect(-3, -6, 4, 2);
+          g.fillStyle = "#2d3748"; g.fillRect(3, -6, 5, 4);
+          g.fillStyle = "#ef4444"; g.fillRect(6, -5, 2, 1);
+        }
+      } else if (pose === "jump") {
+        // Dynamic mid-air dive/leap toward nearest cover block
+        const coatCol = kind === "scout" ? "#6d472b" : kind === "saboteur" ? "#384354" : "#5e3e27";
+        const hatCol = kind === "scout" ? "#4e3b2a" : "#2d3748";
+        g.fillStyle = "#2c3b4a"; g.fillRect(-7, -4, 5, 3); g.fillRect(-5, -2, 4, 2);
+        g.fillStyle = coatCol; g.fillRect(-3, -9, 7, 6);
+        g.fillStyle = "#dca674"; g.fillRect(4, -7, 3, 2); // reaching arm
+        g.fillStyle = "#dca674"; g.fillRect(2, -12, 4, 3);
+        g.fillStyle = hatCol; g.fillRect(0, -14, 7, 2);
+        if (kind === "saboteur") {
+          g.fillStyle = "#ef4444"; g.fillRect(5, -11, 2, 1);
+        }
+      } else if (pose === "crouch") {
+        // Tight low crouch tucked behind boulder or supply crate
+        if (kind === "scout") {
+          g.fillStyle = "#2c3b4a"; g.fillRect(-4, -4, 7, 4);
+          g.fillStyle = "#3b271a"; g.fillRect(-4, -2, 3, 2); g.fillRect(1, -2, 3, 2);
+          g.fillStyle = "#6d472b"; g.fillRect(-4, -9, 8, 6);
+          g.fillStyle = "#c96a22"; g.fillRect(3, -8, 1, 4);
+          g.fillStyle = "#dca674"; g.fillRect(-2, -12, 5, 3);
+          g.fillStyle = "#4e3b2a"; g.fillRect(-6, -13, 12, 2);
+          g.fillStyle = "#695039"; g.fillRect(-4, -15, 8, 2);
+        } else if (kind === "porter") {
+          g.fillStyle = "#2e3c4c"; g.fillRect(-4, -4, 8, 4);
+          g.fillStyle = "#3d5233"; g.fillRect(-5, -10, 10, 7);
+          g.fillStyle = "#546e46"; g.fillRect(-3, -9, 6, 4);
+          g.fillStyle = "#dca674"; g.fillRect(-2, -12, 5, 3);
+          g.fillStyle = "#475569"; g.fillRect(-3, -15, 7, 3);
+          g.fillStyle = "#38bdf8"; g.fillRect(2, -13, 2, 1);
+        } else {
+          g.fillStyle = "#26303d"; g.fillRect(-4, -4, 8, 4);
+          g.fillStyle = "#384354"; g.fillRect(-4, -9, 8, 6);
+          g.fillStyle = "#2d3748"; g.fillRect(-3, -13, 6, 4);
+          g.fillStyle = "#ef4444"; g.fillRect(1, -12, 2, 2);
+        }
+      } else if (kind === "hunter") {
+        // Seated naturally on the mossy log warming hands over the campfire
+        const handBob = Math.round(Math.sin(tSec * 4.5) * 1);
+        g.fillStyle = "#2b394a";
+        g.fillRect(-4, -7, 7, 3);
+        g.fillRect(1, -5, 3, 4);
+        g.fillRect(-3, -4, 3, 3);
+        g.fillStyle = "#3b2618";
+        g.fillRect(1, -2, 4, 2);
+        g.fillRect(-3, -2, 3, 2);
+        g.fillStyle = "#5e3e27"; g.fillRect(-4, -13 + breathe, 7, 7);
+        g.fillStyle = "#7a5132"; g.fillRect(-3, -12 + breathe, 4, 5);
+        g.fillStyle = "#c96a22"; g.fillRect(2, -13 + breathe, 2, 6);
+        g.fillStyle = "#6e482c"; g.fillRect(3, -12 + breathe, 3, 2);
+        g.fillStyle = "#eab37c"; g.fillRect(5, -11 + handBob, 3, 2);
+        g.fillStyle = "#fde68a"; g.fillRect(7, -11 + handBob, 1, 2);
+        g.fillStyle = "#991b1b"; g.fillRect(-2, -14 + breathe, 5, 2);
+        g.fillStyle = "#d9a06c"; g.fillRect(-2, -18 + breathe, 5, 4);
+        g.fillStyle = "#f2c699"; g.fillRect(2, -17 + breathe, 1, 3);
+        g.fillStyle = "#334155"; g.fillRect(-3, -20 + breathe, 6, 3);
+        g.fillStyle = "#475569"; g.fillRect(-3, -18 + breathe, 6, 1);
+      } else if (kind === "porter") {
+        // Heavy armored porter resting beside the supply crate, facing fire (+x)
+        g.fillStyle = "#2e3c4c";
+        g.fillRect(-4, -7, 3, 6);
+        g.fillRect(1, -7, 3, 6);
+        g.fillStyle = "#261d17";
+        g.fillRect(-4, -2, 4, 2);
+        g.fillRect(1, -2, 4, 2);
+        g.fillStyle = "#2f3d28"; g.fillRect(-6, -14 + breathe, 2, 7);
+        g.fillStyle = "#5c432b"; g.fillRect(-6, -12 + breathe, 2, 1);
+        g.fillStyle = "#3d5233"; g.fillRect(-4, -15 + breathe, 9, 9);
+        g.fillStyle = "#546e46"; g.fillRect(-3, -14 + breathe, 6, 5);
+        g.fillStyle = "#c2661d"; g.fillRect(4, -15 + breathe, 1, 8);
+        g.fillStyle = "#455c39"; g.fillRect(4, -12 + breathe, 2, 4);
+        g.fillStyle = "#dca674"; g.fillRect(4, -8 + breathe, 2, 2);
+        g.fillStyle = "#dca674"; g.fillRect(-2, -18 + breathe, 5, 3);
+        g.fillStyle = "#475569"; g.fillRect(-3, -21 + breathe, 7, 4);
+        g.fillStyle = "#64748b"; g.fillRect(-2, -21 + breathe, 4, 1);
+        g.fillStyle = "#38bdf8"; g.fillRect(2, -19 + breathe, 2, 1);
+      } else if (kind === "saboteur") {
+        // Crouched near radio crate, facing fire (+x)
+        const h = 15;
+        g.fillStyle = "#26303d";
+        g.fillRect(-4, -5, 3, 4);
+        g.fillRect(1, -5, 4, 4);
+        g.fillStyle = "#1c2229";
+        g.fillRect(-4, -2, 4, 2);
+        g.fillRect(1, -2, 4, 2);
+        g.fillStyle = "#2c3645"; g.fillRect(-6, -h + 4, 2, 6);
+        g.fillStyle = "#64748b"; g.fillRect(-6, -h - 1, 1, 5);
+        g.fillStyle = "#384354"; g.fillRect(-4, -h + 4, 8, h - 8);
+        g.fillStyle = "#c96a22"; g.fillRect(3, -h + 5, 1, h - 9);
+        g.fillStyle = "#384354"; g.fillRect(3, -h + 7, 3, 2);
+        g.fillStyle = "#d49b6a"; g.fillRect(5, -h + 7, 2, 2);
+        g.fillStyle = "#2d3748"; g.fillRect(-3, -h, 6, 5);
+        g.fillStyle = "#d49b6a"; g.fillRect(0, -h + 3, 3, 2);
+        g.fillStyle = "#ef4444"; g.fillRect(1, -h + 1, 2, 2);
+      } else if (kind === "scout") {
+        // Standing perimeter lookout by boulder, facing fire (+x)
+        const h = 19;
+        g.fillStyle = "#2c3b4a";
+        g.fillRect(-4, -6, 3, 5);
+        g.fillRect(1, -6, 3, 5);
+        g.fillStyle = "#3b271a";
+        g.fillRect(-4, -2, 3, 2);
+        g.fillRect(1, -2, 4, 2);
+        g.fillStyle = "#435737"; g.fillRect(-4, -h + 6, 8, h - 11);
+        g.fillStyle = "#6d472b"; g.fillRect(-3, -h + 6, 6, h - 12);
+        g.fillStyle = "#c96a22"; g.fillRect(3, -h + 6, 1, h - 11);
+        g.fillStyle = "#553a26"; g.fillRect(-5, -h + 7, 1, 4);
+        g.fillRect(3, -h + 7, 2, 4);
+        g.fillStyle = "#dca674"; g.fillRect(-2, -h + 2, 5, 4);
+        g.fillStyle = "#f2c699"; g.fillRect(2, -h + 3, 1, 3);
+        g.fillStyle = "#4e3b2a"; g.fillRect(-6, -h + 1, 12, 2);
+        g.fillStyle = "#695039"; g.fillRect(-4, -h - 1, 8, 2);
+      }
+
+      g.restore();
+
+      if (alertMark) {
+        const markH = pose === "prone" ? 11 : pose === "crouch" ? 18 : 24;
+        const ax = Math.round(x), ay = Math.round(y - markH);
+        g.fillStyle = "#0b1411";
+        g.fillRect(ax - 3, ay - 9, 7, 10);
+        g.fillStyle = alertMark === "!" ? "#fbbf24" : "#bae6fd";
+        if (alertMark === "!") {
+          g.fillRect(ax, ay - 7, 1, 4);
+          g.fillRect(ax, ay - 2, 1, 1);
+        } else {
+          g.fillRect(ax - 1, ay - 7, 3, 1);
+          g.fillRect(ax + 1, ay - 6, 1, 2);
+          g.fillRect(ax, ay - 4, 1, 1);
+          g.fillRect(ax, ay - 2, 1, 1);
+        }
+      }
+    }
+
+    function getRangerTip(x, y, facing, walkPhase, crouch, aimRad) {
+      const bob = walkPhase ? Math.abs(Math.sin(walkPhase)) * -1.0 : 0;
+      const rx = Math.round(x), ry = Math.round(y + bob + (crouch ? 3 : 0));
+      const shX = rx + facing * 3;
+      const shY = ry - (crouch ? 13 : 16);
+      const tx = Math.round(shX + Math.cos(aimRad) * 7);
+      const ty = Math.round(shY + Math.sin(aimRad) * 7);
+      return { rx, ry, shX, shY, tx, ty };
+    }
+
+    /* Grounded Dark Silhouette of a Reserve Ranger/Police searching from behind the trees */
+    function drawRangerShadow(g, x, y, facing, walkPhase, crouch, aimRad, spottedCue) {
+      const { rx, ry, shX, shY, tx, ty } = getRangerTip(x, y, facing, walkPhase, crouch, aimRad);
+      const cOff = crouch ? 2 : 0;
+
+      g.save();
+      g.translate(rx, ry);
+      if (facing < 0) g.scale(-1, 1);
+
+      const legSwing = walkPhase ? Math.round(Math.sin(walkPhase) * 3) : 0;
+
+      // Ground shadow under boots
+      g.fillStyle = "rgba(0,0,0,0.42)";
+      g.fillRect(-5, -1, 10, 2);
+
+      // Deep dark ranger silhouette with separated legs
+      g.fillStyle = "#060c0b";
+      g.fillRect(-4 - legSwing, -8, 3, 8);
+      g.fillRect(1 + legSwing, -8, 3, 8);
+      // Flared ranger coat
+      g.fillRect(-5, -18 + cOff, 10, 11 - cOff);
+      g.fillRect(-4, -20 + cOff, 8, 3);
+      // Head
+      g.fillRect(-3, -24 + cOff, 6, 5);
+      // Campaign Ranger hat
+      g.fillRect(-7, -26 + cOff, 14, 2);
+      g.fillRect(-4, -29 + cOff, 8, 3);
+      g.fillRect(-2, -30 + cOff, 4, 1);
+
+      // Cool moonlight rim edge so the silhouette reads cleanly against dark forest bark
+      g.fillStyle = "#2b4f56";
+      g.fillRect(-7, -26 + cOff, 14, 1);
+      g.fillRect(-4, -29 + cOff, 3, 1);
+      g.fillRect(-5, -18 + cOff, 1, 7);
+      g.fillStyle = "#487c85";
+      g.fillRect(-6, -26 + cOff, 3, 1);
+
+      g.restore();
+
+      // Articulated arm + flashlight pointing toward aimRad
+      const steps = 7;
+      g.fillStyle = "#081010";
+      for (let i = 0; i <= steps; i++) {
+        const px = Math.round(lerp(shX, tx, i / steps));
+        const py = Math.round(lerp(shY, ty, i / steps));
+        g.fillRect(px - 1, py - 1, 2, 2);
+      }
+      g.fillStyle = "#fef9c3";
+      g.fillRect(tx, ty, 2, 2);
+
+      if (spottedCue) {
+        g.fillStyle = "#070e10";
+        g.fillRect(rx - 3, ry - 40, 7, 10);
+        g.fillStyle = "#5eead4";
+        g.fillRect(rx - 1, ry - 38, 3, 1);
+        g.fillRect(rx + 1, ry - 37, 1, 2);
+        g.fillRect(rx, ry - 35, 1, 1);
+        g.fillRect(rx, ry - 33, 1, 1);
+      }
+    }
+
+    /* Nocturnal Wildlife Silhouettes (mostly deep shadow with faint moonlit edge & eyeshine) */
+    function drawShadowStag(g, x, y, dir, tSec, alerted) {
+      g.save();
+      g.translate(Math.round(x), Math.round(y));
+      if (dir < 0) g.scale(-1, 1);
+
+      const graze = !alerted && Math.sin(tSec * 0.52) > 0.25;
+      const headY = graze ? -12 : -18;
+      const headX = graze ? 8 : 6;
+
+      g.fillStyle = "rgba(0,0,0,0.4)";
+      g.fillRect(-7, -1, 14, 2);
+
+      // Pure shadow body & slender legs
+      g.fillStyle = "#030606";
+      g.fillRect(-5, -8, 1, 8);
+      g.fillRect(-2, -8, 1, 7);
+      g.fillRect(3, -8, 1, 8);
+      g.fillRect(5, -8, 1, 7);
+      g.fillRect(-6, -13, 13, 5);
+      // Neck & head
+      if (graze) {
+        g.fillRect(5, -14, 4, 4);
+        g.fillRect(7, -12, 5, 3);
+      } else {
+        g.fillRect(4, -18, 3, 6);
+        g.fillRect(headX, headY, 5, 3);
+        g.fillRect(headX + 4, headY + 1, 2, 1); // muzzle
+      }
+      // Ears & branching antlers
+      g.fillRect(headX, headY - 2, 1, 2);
+      g.fillRect(headX + 1, headY - 6, 1, 5);
+      g.fillRect(headX - 1, headY - 5, 2, 1);
+      g.fillRect(headX + 2, headY - 4, 2, 1);
+      g.fillRect(headX + 2, headY - 7, 1, 2);
+      // Tail
+      g.fillRect(-7, -13, 1, 2);
+
+      // Subtle cool moonlit hairline rim
+      g.fillStyle = "#2b565e";
+      g.fillRect(-6, -13, 11, 1);
+      g.fillRect(headX + 1, headY - 6, 1, 1);
+      if (!graze && Math.sin(tSec * 1.1) > -0.6) {
+        g.fillStyle = alerted ? "#99f6e4" : "#5eead4";
+        g.fillRect(headX + 3, headY + 1, 1, 1);
+      }
+      g.restore();
+    }
+
+    function drawShadowDoe(g, x, y, dir, tSec) {
+      g.save();
+      g.translate(Math.round(x), Math.round(y));
+      if (dir < 0) g.scale(-1, 1);
+
+      const earTwitch = Math.sin(tSec * 2.3) > 0.86 ? 1 : 0;
+      g.fillStyle = "rgba(0,0,0,0.35)";
+      g.fillRect(-5, -1, 10, 2);
+
+      g.fillStyle = "#030606";
+      g.fillRect(-4, -6, 1, 6);
+      g.fillRect(-2, -6, 1, 5);
+      g.fillRect(2, -6, 1, 6);
+      g.fillRect(4, -6, 1, 5);
+      g.fillRect(-5, -10, 10, 4);
+      g.fillRect(3, -14, 2, 5);
+      g.fillRect(4, -15, 4, 2);
+      g.fillRect(3, -17 - earTwitch, 1, 2);
+
+      g.fillStyle = "#284f57";
+      g.fillRect(-5, -10, 8, 1);
+      g.restore();
+    }
+
+    function drawShadowWolf(g, x, y, dir, walkPhase, tSec) {
+      g.save();
+      g.translate(Math.round(x), Math.round(y));
+      if (dir < 0) g.scale(-1, 1);
+
+      const stride = Math.round(Math.sin(walkPhase) * 1.5);
+      g.fillStyle = "rgba(0,0,0,0.4)";
+      g.fillRect(-6, -1, 12, 2);
+
+      g.fillStyle = "#030606";
+      // Stalking legs
+      g.fillRect(-5 + stride, -4, 1, 4);
+      g.fillRect(-2 - stride, -4, 1, 4);
+      g.fillRect(2 - stride, -4, 1, 4);
+      g.fillRect(4 + stride, -4, 1, 4);
+      // Sleek crouched wolf/fox torso
+      g.fillRect(-5, -8, 10, 4);
+      g.fillRect(4, -9, 3, 4);
+      // Pointed muzzle & alert ears
+      g.fillRect(6, -9, 3, 2);
+      g.fillRect(4, -11, 1, 2);
+      g.fillRect(6, -11, 1, 2);
+      // Bushy tail trailing low
+      const tailBob = Math.round(Math.sin(tSec * 3.1) * 1);
+      g.fillRect(-9, -7 + tailBob, 4, 2);
+      g.fillRect(-10, -6 + tailBob, 2, 1);
+
+      // Moonlit spine rim & amber eye glint
+      g.fillStyle = "#284f57";
+      g.fillRect(-5, -8, 9, 1);
+      if (Math.sin(tSec * 1.4 + 0.5) > -0.7) {
+        g.fillStyle = "#fbbf24";
+        g.fillRect(6, -9, 1, 1);
+      }
+      g.restore();
+    }
+
+    function drawShadowOwl(g, x, y, tSec) {
+      const rx = Math.round(x), ry = Math.round(y);
+      g.fillStyle = "#030606";
+      g.fillRect(rx - 3, ry - 7, 6, 7);
+      g.fillRect(rx - 1, ry, 2, 2);
+      g.fillRect(rx - 3, ry - 9, 2, 2);
+      g.fillRect(rx + 1, ry - 9, 2, 2);
+      g.fillStyle = "#2b565e";
+      g.fillRect(rx - 2, ry - 7, 4, 1);
+      const blink = Math.sin(tSec * 0.9) > 0.92;
+      if (!blink) {
+        g.fillStyle = "#fde68a";
+        g.fillRect(rx - 2, ry - 6, 1, 1);
+        g.fillRect(rx + 1, ry - 6, 1, 1);
+      }
+    }
+
+    /* Hovering Recon Drone patrolling the upper midnight sky */
+    function drawHoverDrone(g, x, y, vx, tSec) {
+      const rx = Math.round(x), ry = Math.round(y);
+      const tilt = vx > 0.35 ? 1 : vx < -0.35 ? -1 : 0;
+      const spin = Math.floor(tSec * 28) % 3;
+
+      g.save();
+      g.translate(rx, ry);
+
+      // Rear inner rotor arms & spinning blurs for depth
+      g.fillStyle = "#111b27";
+      g.fillRect(-5, -2 - (tilt > 0 ? 1 : 0), 3, 1);
+      g.fillRect(2, -2 + (tilt < 0 ? 1 : 0), 3, 1);
+
+      // Main left & right rotor outrigger arms
+      const lArmY = -1 - tilt;
+      const rArmY = -1 + tilt;
+      g.fillStyle = "#0c141d";
+      g.fillRect(-10, lArmY, 5, 2);
+      g.fillRect(5, rArmY, 5, 2);
+      g.fillStyle = "#334155";
+      g.fillRect(-10, lArmY - 1, 2, 2); // left motor hub
+      g.fillRect(8, rArmY - 1, 2, 2);   // right motor hub
+
+      // Rapidly spinning pixel rotor blurs
+      const bladeW = spin === 0 ? 7 : spin === 1 ? 5 : 9;
+      const halfB = bladeW >> 1;
+      g.fillStyle = "rgba(186, 230, 253, 0.55)";
+      g.fillRect(-9 - halfB, lArmY - 2, bladeW, 1);
+      g.fillRect(9 - halfB, rArmY - 2, bladeW, 1);
+      g.fillStyle = "rgba(148, 163, 184, 0.36)";
+      g.fillRect(-4 - (halfB >> 1), lArmY - 3, Math.max(3, bladeW - 2), 1);
+      g.fillRect(4 - (halfB >> 1), rArmY - 3, Math.max(3, bladeW - 2), 1);
+
+      // Sleek armored drone chassis & moonlit top trim
+      g.fillStyle = "#080f18";
+      g.fillRect(-6, -2, 12, 4);
+      g.fillStyle = "#1e293b";
+      g.fillRect(-5, -2, 10, 3);
+      g.fillStyle = "#475569";
+      g.fillRect(-4, -2, 8, 1);
+      // Top GPS mast dome
+      g.fillStyle = "#334155";
+      g.fillRect(-1, -4, 2, 2);
+
+      // Landing skids & underside optical gimbal pod
+      g.fillStyle = "#0f172a";
+      g.fillRect(-5, 2, 1, 2);
+      g.fillRect(4, 2, 1, 2);
+      g.fillRect(-2, 2, 4, 2);
+      // Glowing cyan night-vision camera lens
+      g.fillStyle = "#5eead4";
+      g.fillRect(-1, 3, 2, 1);
+
+      // Port (red) & starboard (green) navigation strobes + blinking belly beacon
+      const navOn = Math.sin(tSec * 5.2) > -0.25;
+      if (navOn) {
+        g.fillStyle = "#ef4444";
+        g.fillRect(-10, lArmY + 1, 1, 1);
+        g.fillStyle = "#22c55e";
+        g.fillRect(9, rArmY + 1, 1, 1);
+      }
+      if (Math.floor(tSec * 3.0) % 4 === 0) {
+        g.fillStyle = "#bae6fd";
+        g.fillRect(0, -4, 1, 1);
+      }
+
+      g.restore();
+    }
+
+    /* =========================================================================
+       3. VOLUMETRIC BAYER-DITHERED FLASHLIGHT CONES & CAMPFIRE GLOW
        ========================================================================= */
     const particles = [];
-    let accSmoke = 0, accSplash = 0, accDust = 0;
-    const addParticle = (p) => { if (particles.length < 140) particles.push(p); };
+    let accSmoke = 0, accEmber = 0;
 
-    function drawAcaciaTree(g, tSec) {
-      const sway = Math.sin(tSec * 1.1) * 1.4;
-      g.fillStyle = "rgba(0,0,0,0.28)"; g.fillRect(66, 534, 40, 6);
-      g.fillStyle = "#3b2b1c"; g.fillRect(72, 530, 28, 6);
-      g.fillStyle = "#4d3926"; g.fillRect(80, 470, 12, 64);
-      g.fillStyle = "#6b5036"; g.fillRect(80, 472, 4, 58);
-      g.save();
-      g.translate(86, 470);
-      g.rotate((sway * Math.PI) / 180);
-      g.fillStyle = "#4d3926"; g.fillRect(-24, -6, 22, 6); g.fillRect(2, -8, 24, 6);
-      g.fillStyle = "#234731"; g.fillRect(-60, -16, 120, 10);
-      g.fillStyle = "#2c593d"; g.fillRect(-50, -24, 100, 8);
-      g.fillStyle = "#3c7350"; g.fillRect(-54, -28, 48, 10); g.fillRect(2, -30, 48, 10); g.fillRect(-36, -36, 72, 10);
-      g.fillStyle = "#4e8a62"; g.fillRect(-30, -42, 56, 8);
-      g.fillStyle = "#78b258"; g.fillRect(-48, -32, 24, 4); g.fillRect(10, -34, 24, 4);
-      g.restore();
+    // Persistent cover-hiding state for each poacher around the campfire
+    const hideState = {
+      scout:    { t: 0, hold: 0, diving: false },
+      hunter:   { t: 0, hold: 0, diving: false },
+      porter:   { t: 0, hold: 0, diving: false },
+      saboteur: { t: 0, hold: 0, diving: false }
+    };
+    function updateHideState(st, danger, dt) {
+      if (danger) {
+        st.hold = 1.4;
+        if (st.t < 1) {
+          st.diving = true;
+          st.t = Math.min(1, st.t + (dt || 0.016) * 4.4);
+        } else {
+          st.diving = false;
+        }
+      } else {
+        st.hold = Math.max(0, st.hold - (dt || 0));
+        if (st.hold <= 0 && st.t > 0) {
+          st.diving = false;
+          st.t = Math.max(0, st.t - (dt || 0.016) * 1.35);
+        }
+      }
+      return st.t;
     }
 
-    function drawRhino(g, tSec) {
-      const x = 500, y = 515;
-      const ear = Math.sin(tSec * 2.2) > 0.68 ? -2 : 0;
-      const dip = Math.sin(tSec * 0.9) > 0.35 ? 2 : 0;
-      const tail = Math.sin(tSec * 3.1) > 0.4 ? -2 : 0;
-      g.fillStyle = "rgba(0,0,0,0.32)"; g.fillRect(x + 5, y + 37, 46, 5);
-      g.fillStyle = "#334155"; g.fillRect(x + 6, y + 14 + tail, 4, 6);
-      g.fillStyle = "#252f3d"; g.fillRect(x + 19, y + 29, 6, 10); g.fillRect(x + 29, y + 29, 6, 10);
-      g.fillStyle = "#475569"; g.fillRect(x + 10, y + 10, 35, 20);
-      g.fillStyle = "#64748b"; g.fillRect(x + 15, y + 5, 25, 5);
-      g.fillStyle = "#334155"; g.fillRect(x + 10, y + 25, 35, 5); g.fillRect(x + 10, y + 30, 8, 10); g.fillRect(x + 35, y + 30, 8, 10);
-      g.fillStyle = "#334155"; g.fillRect(x + 42, y + 7 + ear, 5, 6);
-      g.fillStyle = "#475569"; g.fillRect(x + 45, y + 13 + dip, 12, 12);
-      g.fillStyle = "#0f172a"; g.fillRect(x + 49, y + 15 + dip, 3, 3);
-      g.fillStyle = "#cbd5e1"; g.fillRect(x + 55, y + 8 + dip, 5, 8);
-      g.fillStyle = "#f1f5f9"; g.fillRect(x + 59, y + 3 + dip, 4, 7);
+    const pointer = { active: false, x: 300, y: 240, lastMove: 0 };
+    const droneState = {
+      x: lerp(128, 412, 0.5 + 0.5 * Math.sin(2.4 * 0.24)),
+      y: 72,
+      vx: 0
+    };
+    function clientToPixel(e) {
+      const rect = homeCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const scale = Math.max(rect.width / OUT_W, rect.height / OUT_H);
+      const renW = OUT_W * scale, renH = OUT_H * scale;
+      const offX = (rect.width - renW) * 0.5, offY = (rect.height - renH) * 0.5;
+      const cx = (e.clientX - rect.left - offX) / scale;
+      const cy = (e.clientY - rect.top - offY) / scale;
+      pointer.x = clamp((cx / OUT_W) * PW, 0, PW);
+      pointer.y = clamp((cy / OUT_H) * PH, 0, PH);
+      pointer.active = true;
+      pointer.lastMove = performance.now();
     }
+    homeEl.addEventListener("mousemove", clientToPixel);
+    homeEl.addEventListener("mouseleave", () => { pointer.active = false; });
 
-    function drawElephant(g, tSec) {
-      const x = 655, y = 500;
-      const trunkOff = Math.sin(tSec * 1.45) * 3;
-      const earFlap = Math.sin(tSec * 1.9) > 0.5 ? 2 : 0;
-      g.fillStyle = "rgba(0,0,0,0.32)"; g.fillRect(x + 10, y + 48, 48, 5);
-      g.fillStyle = "#2d3643"; g.fillRect(x + 54, y + 16, 4, 10);
-      g.fillStyle = "#3b4656"; g.fillRect(x + 15, y + 10, 40, 28);
-      g.fillStyle = "#526278"; g.fillRect(x + 20, y + 5, 30, 5);
-      g.fillStyle = "#2d3643"; g.fillRect(x + 17, y + 38, 9, 13); g.fillRect(x + 44, y + 38, 9, 13);
-      g.fillStyle = "#252d38"; g.fillRect(x + 33, y + 38, 8, 13);
-      g.fillStyle = "#424e5f"; g.fillRect(x + 3, y + 12, 16, 18);
-      g.fillStyle = "#0f172a"; g.fillRect(x + 8, y + 16, 3, 3);
-      g.fillStyle = "#516075"; g.fillRect(x + 15 + earFlap, y + 12, 12, 16);
-      g.fillStyle = "#e2e8f0"; g.fillRect(x - 4, y + 28, 10, 4);
-      g.fillStyle = "#424e5f";
-      g.fillRect(Math.round(x - 2 + trunkOff), y + 22, 6, 16);
-      g.fillRect(Math.round(x - 5 + trunkOff * 1.3), y + 36, 6, 6);
-    }
+    // Pre-bake 3 crisp Bayer-dithered campfire glow frames
+    const glowFrames = [0.88, 0.96, 1.04].map((scale) => {
+      const c = document.createElement("canvas");
+      c.width = 188;
+      c.height = 104;
+      const g = c.getContext("2d");
+      const glowR = 86 * scale;
+      for (let dy = -62; dy <= 40; dy++) {
+        for (let dx = -92; dx <= 92; dx++) {
+          const d = Math.hypot(dx * 0.92, dy * 1.38);
+          if (d > glowR) continue;
+          const power = (1 - d / glowR) * 0.68;
+          if (bayerHit(campX + dx, campY + dy, power)) {
+            g.fillStyle = power > 0.42
+              ? "rgba(253, 224, 71, 0.24)"
+              : power > 0.22
+              ? "rgba(249, 115, 22, 0.18)"
+              : "rgba(217, 119, 6, 0.10)";
+            g.fillRect(dx + 94, dy + 64, 1, 1);
+          }
+        }
+      }
+      return c;
+    });
 
-    function drawPoacherScout(g, x, y, walkT, trapped) {
-      g.save();
-      const bob = trapped ? 0 : Math.abs(Math.sin(walkT * Math.PI * 2)) * -3;
-      g.translate(x, y + bob);
-      g.scale(0.66, 0.66);
-      g.translate(-12, -45);
+    function drawPixelFlashlightBeam(data, ox, oy, angle, length, spread, intensity, tint) {
+      const cosA = Math.cos(angle), sinA = Math.sin(angle);
+      const minX = clamp(Math.floor(Math.min(ox, ox + Math.cos(angle - spread) * length, ox + Math.cos(angle + spread) * length) - 2), 0, PW - 1);
+      const maxX = clamp(Math.ceil(Math.max(ox, ox + Math.cos(angle - spread) * length, ox + Math.cos(angle + spread) * length) + 2), 0, PW - 1);
+      const minY = clamp(Math.floor(Math.min(oy, oy + Math.sin(angle - spread) * length, oy + Math.sin(angle + spread) * length) - 2), 0, PH - 1);
+      const maxY = clamp(Math.ceil(Math.max(oy, oy + Math.sin(angle - spread) * length, oy + Math.sin(angle + spread) * length) + 2), 0, PH - 1);
 
-      const swing = trapped ? 0 : Math.sin(walkT * Math.PI * 2) * 3.5;
-      g.fillStyle = "rgba(0,0,0,0.34)"; g.fillRect(0, 42 - bob, 24, 5);
-      // Back & front legs
-      g.fillStyle = "#1e293b"; g.fillRect(Math.round(13 + swing), 33, 5, 6);
-      g.fillStyle = "#111827"; g.fillRect(Math.round(13 + swing), 39, 6, 4);
-      g.fillStyle = "#334155"; g.fillRect(Math.round(6 - swing), 33, 5, 6);
-      g.fillStyle = "#1f2937"; g.fillRect(Math.round(6 - swing), 39, 6, 4);
-      // Backpack & torso
-      g.fillStyle = "#18201e"; g.fillRect(-5, 13, 12, 21); g.fillRect(2, 10, 19, 26);
-      g.fillStyle = "#4d612a"; g.fillRect(-3, 15, 8, 17);
-      g.fillStyle = "#6b4226"; g.fillRect(4, 12, 15, 22);
-      g.fillStyle = "#291d12"; g.fillRect(4, 29, 15, 3);
-      // Arm
-      g.fillStyle = "#7d4f2f"; g.fillRect(Math.round(7 + swing * 0.7), 16, 5, 9);
-      g.fillStyle = "#d4a373"; g.fillRect(Math.round(8 + swing * 0.7), 25, 4, 3);
-      // Head, bandana & ranger hat
-      g.fillStyle = "#18201e"; g.fillRect(3, -1, 17, 15);
-      g.fillStyle = "#d4a373"; g.fillRect(5, 1, 13, 11);
-      g.fillStyle = "#991b1b"; g.fillRect(6, 8, 11, 4);
-      g.fillStyle = "#18201e"; g.fillRect(0, -3, 23, 6);
-      g.fillStyle = "#334155"; g.fillRect(1, -2, 21, 4);
-      g.fillStyle = "#475569"; g.fillRect(5, -6, 12, 4);
-      g.restore();
+      for (let py = minY; py <= maxY; py++) {
+        const dy = py - oy;
+        const rowOff = py * PW;
+        for (let px = minX; px <= maxX; px++) {
+          const dx = px - ox;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 3 || dist > length) continue;
+          const dot = (dx / dist) * cosA + (dy / dist) * sinA;
+          const ang = Math.acos(clamp(dot, -1, 1));
+          if (ang > spread) continue;
 
-      if (trapped) {
-        g.save();
-        g.translate(x, y - 6);
-        g.fillStyle = "rgba(56, 189, 248, 0.34)";
-        g.fillRect(-13, -24, 26, 34);
-        g.strokeStyle = "#5eead4";
-        g.lineWidth = 2.5;
-        g.strokeRect(-13, -24, 26, 34);
-        g.fillStyle = "#5eead4";
-        g.fillRect(-12, -15, 24, 2);
-        g.fillRect(-12, -6, 24, 2);
-        g.fillRect(-12, 2, 24, 2);
-        g.fillRect(-5, -23, 2, 32);
-        g.fillRect(3, -23, 2, 32);
-        g.restore();
+          const radial = 1 - dist / length;
+          const edge = 1 - ang / spread;
+          const power = radial * Math.pow(edge, 0.72) * intensity;
+          if (power <= 0.04) continue;
+
+          if (bayerHit(px, py, power * 0.85)) {
+            const idx = (rowOff + px) * 4;
+            let r, gr, b, a;
+            if (tint === "cyan") {
+              if (power > 0.42) {
+                r = 153; gr = 246; b = 228; a = 44;
+              } else if (power > 0.20) {
+                r = 94; gr = 234; b = 212; a = 30;
+              } else {
+                r = 45; gr = 212; b = 191; a = 18;
+              }
+            } else if (tint === "amber") {
+              if (power > 0.36) {
+                r = 254; gr = 240; b = 138; a = 36;
+              } else if (power > 0.16) {
+                r = 251; gr = 191; b = 36; a = 24;
+              } else {
+                r = 217; gr = 119; b = 6; a = 14;
+              }
+            } else {
+              if (power > 0.54) {
+                r = 254; gr = 249; b = 195; a = 54;
+              } else if (power > 0.25) {
+                r = 186; gr = 230; b = 253; a = 36;
+              } else {
+                r = 125; gr = 211; b = 252; a = 20;
+              }
+            }
+            if (a > data[idx + 3]) {
+              data[idx] = r;
+              data[idx + 1] = gr;
+              data[idx + 2] = b;
+              data[idx + 3] = a;
+            }
+          }
+        }
       }
     }
 
-    function drawPoacherHeavy(g, x, y, walkT, downed) {
-      if (downed) {
-        g.save();
-        g.translate(x, y);
-        g.scale(0.66, 0.66);
-        g.fillStyle = "rgba(0,0,0,0.34)"; g.fillRect(-24, -3, 48, 6);
-        g.fillStyle = "#111827"; g.fillRect(-22, -9, 12, 5);
-        g.fillStyle = "#1f2937"; g.fillRect(-20, -6, 12, 5);
-        g.fillStyle = "#18201e"; g.fillRect(-19, -15, 10, 2);
-        g.fillStyle = "#ef4444"; g.fillRect(-21, -15, 2, 2);
-        g.fillStyle = "#18201e"; g.fillRect(-11, -19, 20, 11); g.fillRect(-12, -13, 26, 16); g.fillRect(9, -13, 15, 15);
-        g.fillStyle = "#36492c"; g.fillRect(-9, -17, 16, 7);
-        g.fillStyle = "#3f5335"; g.fillRect(-10, -11, 22, 12);
-        g.fillStyle = "#2b3a24"; g.fillRect(-4, -9, 10, 8);
-        g.fillStyle = "#4b613f"; g.fillRect(-2, -5, 11, 4);
-        g.fillStyle = "#1f2937"; g.fillRect(11, -11, 11, 11);
-        g.fillStyle = "#38bdf8"; g.fillRect(15, -10, 4, 5);
-        g.restore();
-        return;
-      }
-
-      g.save();
-      const bob = Math.abs(Math.sin(walkT * Math.PI * 2)) * -3;
-      const swing = Math.sin(walkT * Math.PI * 2) * 3.5;
-      g.translate(x, y + bob);
-      g.scale(0.66, 0.66);
-      g.translate(-14, -49);
-      g.fillStyle = "rgba(0,0,0,0.36)"; g.fillRect(0, 46 - bob, 28, 5);
-      g.fillStyle = "#111827"; g.fillRect(Math.round(15 + swing), 37, 6, 10);
-      g.fillStyle = "#1f2937"; g.fillRect(Math.round(6 - swing), 37, 6, 10);
-      g.fillStyle = "#18201e"; g.fillRect(-3, 4, 2, 11);
-      g.fillStyle = "#ef4444"; g.fillRect(-3, 3, 2, 2);
-      g.fillStyle = "#18201e"; g.fillRect(-7, 13, 15, 24); g.fillRect(2, 10, 22, 29);
-      g.fillStyle = "#36492c"; g.fillRect(-5, 15, 11, 20);
-      g.fillStyle = "#3f5335"; g.fillRect(4, 12, 18, 25);
-      g.fillStyle = "#2b3a24"; g.fillRect(7, 15, 12, 10);
-      g.fillStyle = "#4b613f"; g.fillRect(Math.round(9 + swing * 0.6), 16, 5, 11);
-      g.fillStyle = "#18201e"; g.fillRect(4, -2, 18, 16);
-      g.fillStyle = "#1f2937"; g.fillRect(6, 0, 14, 12);
-      g.fillStyle = "#38bdf8"; g.fillRect(13, 4, 7, 3);
-      g.restore();
-    }
-
-    function drawPoacherRunner(g, x, y, walkT) {
-      g.save();
-      const bob = Math.abs(Math.sin(walkT * Math.PI * 2)) * -3.5;
-      const swing = Math.sin(walkT * Math.PI * 2) * 4;
-      g.translate(x, y + bob);
-      g.scale(0.66, 0.66);
-      g.translate(-11, -43);
-      g.fillStyle = "rgba(0,0,0,0.32)"; g.fillRect(0, 40 - bob, 22, 4);
-      g.fillStyle = "#1e293b"; g.fillRect(Math.round(13 + swing), 32, 4, 9);
-      g.fillStyle = "#334155"; g.fillRect(Math.round(5 - swing), 32, 4, 9);
-      g.fillStyle = "#18201e"; g.fillRect(-4, 11, 12, 21); g.fillRect(2, 9, 18, 25);
-      g.fillStyle = "#556b2f"; g.fillRect(-2, 13, 8, 17);
-      g.fillStyle = "#7c4d2d"; g.fillRect(4, 11, 14, 21);
-      g.fillStyle = "#334155"; g.fillRect(9, 12, 5, 19);
-      g.fillStyle = "#475569"; g.fillRect(Math.round(7 + swing * 0.7), 15, 4, 10);
-      g.fillStyle = "#d4a373"; g.fillRect(Math.round(7 + swing * 0.7), 23, 4, 3);
-      g.fillStyle = "#18201e"; g.fillRect(3, -1, 16, 14);
-      g.fillStyle = "#d4a373"; g.fillRect(5, 1, 12, 10);
-      g.fillStyle = "#374151"; g.fillRect(4, -3, 14, 6);
-      // Glowing runner headlamp beam
-      g.fillStyle = "rgba(254, 240, 138, 0.25)";
-      g.beginPath(); g.moveTo(18, 1); g.lineTo(54, -8); g.lineTo(54, 14); g.closePath(); g.fill();
-      g.fillStyle = "#fef08a"; g.fillRect(15, 0, 3, 3);
-      g.restore();
-    }
-
-    function drawRangerPatrol(g, x, y, walkT, dir) {
-      g.save();
-      const bob = Math.abs(Math.sin(walkT * Math.PI * 2)) * -2;
-      const swing = Math.sin(walkT * Math.PI * 2) * 3;
-      g.translate(x, y + bob);
-      g.scale(0.68 * dir, 0.68);
-      g.translate(-10, -40);
-      g.fillStyle = "rgba(0,0,0,0.28)"; g.fillRect(0, 37 - bob, 20, 4);
-      g.fillStyle = "#1e242b"; g.fillRect(Math.round(11 + swing), 30, 4, 8); g.fillRect(Math.round(5 - swing), 30, 4, 8);
-      g.fillStyle = "#13201e"; g.fillRect(3, 10, 14, 22);
-      g.fillStyle = "#1e4fa8"; g.fillRect(5, 12, 10, 18);
-      g.fillStyle = "#e6b94a"; g.fillRect(10, 15, 3, 4);
-      g.fillStyle = "#f2c9a0"; g.fillRect(6, 2, 8, 9);
-      g.fillStyle = "#14306b"; g.fillRect(4, -2, 13, 5);
-      g.fillStyle = "#e6b94a"; g.fillRect(8, 0, 5, 2);
-      g.restore();
-    }
-
-    function drawTruck(g, tSec) {
-      const x = 1045, y = 535 + Math.sin(tSec * 14) * 0.7;
-      g.save();
-      g.translate(x, y);
-      g.fillStyle = "rgba(0,0,0,0.36)"; g.fillRect(-3, 40 - (y - 535), 73, 6);
-      // Warm dusk headlight beam
-      const hGrad = g.createLinearGradient(2, 20, -90, 26);
-      hGrad.addColorStop(0, "rgba(254, 240, 138, 0.56)");
-      hGrad.addColorStop(1, "rgba(254, 240, 138, 0)");
-      g.fillStyle = hGrad;
-      g.beginPath(); g.moveTo(2, 12); g.lineTo(-92, 22); g.lineTo(-92, 44); g.lineTo(2, 26); g.closePath(); g.fill();
-
-      // Roof rack gear & spare tire
-      g.fillStyle = "#0f172a"; g.fillRect(36, -4, 18, 8);
-      g.fillStyle = "#4d612a"; g.fillRect(38, -2, 14, 5);
-      g.fillStyle = "#1e293b"; g.fillRect(25, 2, 35, 3);
-      g.fillStyle = "#0f172a"; g.fillRect(64, 13, 9, 17);
-      g.fillStyle = "#1e293b"; g.fillRect(66, 15, 5, 13);
-      // Chassis + cab
-      g.fillStyle = "#0f172a"; g.fillRect(14, 2, 50, 14); g.fillRect(-2, 11, 70, 28);
-      g.fillStyle = "#333d4d"; g.fillRect(16, 4, 46, 11);
-      g.fillStyle = "#2b3340"; g.fillRect(0, 13, 66, 24);
-      g.fillStyle = "#1b212b"; g.fillRect(2, 29, 62, 5);
-      g.fillStyle = "#94a3b8"; g.fillRect(17, 7, 16, 9);
-      g.fillStyle = "#64748b"; g.fillRect(26, 7, 7, 9);
-      g.fillStyle = "#475569"; g.fillRect(37, 8, 20, 8);
-      // Flashing amber/cyan roof light
-      g.fillStyle = Math.floor(tSec * 4) % 2 ? "#fbbf24" : "#38bdf8";
-      g.fillRect(20, 0, 8, 3);
-      // Lights & lug-nut wheels
-      g.fillStyle = "#fef08a"; g.fillRect(0, 20, 4, 5);
-      g.fillStyle = "#ef4444"; g.fillRect(62, 20, 4, 5);
-      g.fillStyle = "#0f172a"; g.fillRect(10, 32, 14, 13); g.fillRect(43, 32, 14, 13);
-      g.fillStyle = "#64748b"; g.fillRect(14, 36, 6, 5); g.fillRect(47, 36, 6, 5);
-      g.restore();
+    function pointInBeam(px, py, ox, oy, angle, length, spread) {
+      const dx = px - ox, dy = py - oy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 3 || dist > length) return false;
+      const dot = (dx / dist) * Math.cos(angle) + (dy / dist) * Math.sin(angle);
+      return Math.acos(clamp(dot, -1, 1)) <= spread;
     }
 
     /* =========================================================================
-       3. 60FPS RENDER LOOP
+       4. FRAME RENDERER (60FPS PIXEL SCENE)
        ========================================================================= */
     function renderFrame(tSec, dtSec, targetCanvas, emitParticles) {
       if (!targetCanvas) return;
-      const g = targetCanvas.getContext("2d");
-      g.imageSmoothingEnabled = false;
-      g.drawImage(groundBuf, 0, 0);
 
-      // 1. Twinkling pixel stars
+      pctx.imageSmoothingEnabled = false;
+      pctx.drawImage(staticBuf, 0, 0);
+
+      // 1. Twinkling pixel stars across darker midnight sky
       [
-        [145, 45, 1.3], [295, 30, 2.1], [465, 65, 1.6], [640, 35, 2.4],
-        [965, 50, 1.8], [1110, 70, 1.5], [215, 92, 2.0], [1035, 96, 1.4]
+        [52, 22, 1.4], [122, 36, 2.0], [202, 16, 1.7], [268, 44, 2.3],
+        [348, 24, 1.5], [414, 42, 1.9], [548, 28, 2.2], [86, 62, 1.3],
+        [228, 68, 2.1], [382, 66, 1.6], [574, 72, 1.8], [312, 34, 1.2],
+        [164, 52, 1.5], [292, 18, 1.9], [442, 20, 2.4], [520, 48, 1.6]
       ].forEach(([sx, sy, sp], idx) => {
-        const tw = 0.25 + 0.72 * (0.5 + 0.5 * Math.sin(tSec * sp + idx));
-        g.fillStyle = `rgba(217, 242, 236, ${tw.toFixed(2)})`;
-        g.fillRect(sx, sy, 5, 5);
+        const tw = 0.18 + 0.72 * (0.5 + 0.5 * Math.sin(tSec * sp + idx * 1.7));
+        pctx.fillStyle = `rgba(214, 236, 255, ${tw.toFixed(2)})`;
+        pctx.fillRect(sx, sy, idx % 4 === 0 ? 2 : 1, 1);
       });
 
-      // 2. Drifting multi-layer pixel clouds
+      // 2. Drifting faint night clouds & flitting shadow bats in the upper sky
       [
-        { y: 55, w: 140, sp: 16, off: 60, a: 0.22 },
-        { y: 95, w: 110, sp: 24, off: 540, a: 0.16 },
-        { y: 140, w: 155, sp: 12, off: 980, a: 0.14 }
+        { y: 38, w: 68, sp: 6.5, off: 60, a: 0.06 },
+        { y: 64, w: 54, sp: 9.0, off: 320, a: 0.05 }
       ].forEach((c) => {
-        const cx = Math.round(((tSec * c.sp + c.off) % (W + 300)) - 180);
-        g.fillStyle = `rgba(217, 242, 236, ${c.a})`;
-        g.fillRect(cx, c.y, c.w, 15);
-        g.fillRect(cx + 20, c.y - 10, c.w - 45, 10);
-        g.fillRect(cx + 55, c.y - 20, Math.max(30, c.w - 95), 10);
+        const cx = Math.round(((tSec * c.sp + c.off) % (PW + 150)) - 90);
+        pctx.fillStyle = `rgba(148, 197, 232, ${c.a})`;
+        pctx.fillRect(cx, c.y, c.w, 4);
+        pctx.fillRect(cx + 12, c.y - 3, c.w - 24, 3);
+      });
+      [
+        { x0: 190, y0: 92, sp: 16, flap: 11, amp: 5 },
+        { x0: 360, y0: 54, sp: -13, flap: 9, amp: 4 }
+      ].forEach((b) => {
+        const bx = Math.round(((b.x0 + tSec * b.sp) % PW + PW) % PW);
+        const by = Math.round(b.y0 + Math.sin(tSec * 1.8 + b.x0) * b.amp);
+        const up = Math.sin(tSec * b.flap) > 0;
+        pctx.fillStyle = "#03070b";
+        pctx.fillRect(bx, by, 2, 1);
+        pctx.fillRect(bx - 2, up ? by - 1 : by + 1, 2, 1);
+        pctx.fillRect(bx + 2, up ? by - 1 : by + 1, 2, 1);
       });
 
-      // 3. Flapping distant dusk birds
-      for (let b = 0; b < 3; b++) {
-        const u = ((tSec * 0.036 - b * 0.025) % 1 + 1) % 1;
-        const bx = Math.round(lerp(460, 1120, u));
-        const by = Math.round(270 - Math.sin(u * Math.PI) * 55 + b * 14);
-        const wing = Math.floor(tSec * 6.5 + b) % 2;
-        g.fillStyle = "#1b2b2a";
-        g.fillRect(bx - 5, by, 5, 5);
-        g.fillRect(bx - 10, by - (wing ? 5 : 0), 5, 5);
-        g.fillRect(bx, by - (wing ? 5 : 0), 5, 5);
+      // 3. Mountain Watch Tower warm cabin glow, lookout silhouette & blinking roof beacon (at 310, 138)
+      const wtX = 310, wtY = 138;
+      pctx.fillStyle = "rgba(251, 191, 36, 0.24)";
+      pctx.fillRect(wtX - 5, wtY - 25, 10, 5);
+      pctx.fillStyle = "#f59e0b";
+      pctx.fillRect(wtX - 4, wtY - 24, 8, 3);
+      pctx.fillStyle = "#fde68a";
+      pctx.fillRect(wtX - 3, wtY - 24, 6, 2);
+      // Tiny ranger lookout silhouette shifting inside the watch cabin window
+      const wtShift = Math.sin(tSec * 0.55) > 0.3 ? 1 : -1;
+      pctx.fillStyle = "#0a1217";
+      pctx.fillRect(wtX + wtShift, wtY - 24, 2, 3);
+      // Blinking red radio mast beacon at peak
+      if (Math.floor(tSec * 1.6) % 3 === 0) {
+        pctx.fillStyle = "rgba(239, 68, 68, 0.35)";
+        pctx.fillRect(wtX - 1, wtY - 40, 3, 3);
+        pctx.fillStyle = "#ef4444";
+        pctx.fillRect(wtX, wtY - 39, 1, 2);
       }
 
-      // 4. Waterhole animated ripples + Rhino & Elephant + trunk water spray
-      for (let r = 0; r < 2; r++) {
-        const rp = (tSec * 0.42 + r * 0.5) % 1;
-        const rw = Math.round(52 + rp * 54), rh = Math.round(16 + rp * 20);
-        g.strokeStyle = `rgba(191, 232, 255, ${(0.72 * (1 - rp)).toFixed(2)})`;
-        g.lineWidth = 3;
-        g.strokeRect(whX - (rw >> 1) + 10, whY - (rh >> 1), rw, rh);
+      // 4. Foreground river animated water currents, campfire reflection, & moonlight shimmer
+      for (let i = 0; i < 20; i++) {
+        const rx = Math.round(((hash(i * 17) * PW + tSec * (8 + (i % 4) * 3)) % (PW + 24)) - 12);
+        const ry = 309 + (i % 6) * 4 + (i % 2);
+        const rw = 6 + (i % 4) * 3;
+        pctx.fillStyle = (i % 3 === 0) ? "rgba(125, 198, 232, 0.20)" : "rgba(56, 118, 150, 0.24)";
+        pctx.fillRect(rx, ry, rw, 1);
       }
-      drawRhino(g, tSec);
-      drawElephant(g, tSec);
-      if (emitParticles) {
-        accSplash += dtSec;
-        if (Math.sin(tSec * 1.45) < -0.4 && accSplash > 0.06) {
-          accSplash = 0;
-          addParticle({
-            kind: "splash",
-            x: 650,
-            y: 538,
-            vx: -28 - Math.random() * 32,
-            vy: -38 - Math.random() * 26,
-            life: 0,
-            max: 0.55
-          });
+      // Shimmering campfire glow reflected on the front river water
+      for (let ry = 310; ry <= 333; ry += 3) {
+        const sway = Math.round(Math.sin(tSec * 6.5 + ry * 0.7) * 3);
+        const span = Math.max(4, 22 - Math.abs(ry - 319));
+        pctx.fillStyle = (ry % 6 === 1) ? "rgba(253, 224, 71, 0.20)" : "rgba(249, 115, 22, 0.22)";
+        pctx.fillRect(campX - (span >> 1) + sway, ry, span, 1);
+      }
+      // Shimmering crescent moon glint on the right river channel
+      for (let ry = 309; ry <= 334; ry += 4) {
+        const sway = Math.round(Math.cos(tSec * 3.8 + ry) * 2);
+        const span = 8 + ((ry * 3) % 7);
+        pctx.fillStyle = "rgba(186, 230, 253, 0.24)";
+        pctx.fillRect(moonX - (span >> 1) + sway, ry, span, 1);
+      }
+
+      // 5. Compute Grounded Rangers patrolling & peering from behind the tall trees
+      const now = performance.now();
+      const usePointer = pointer.active && (now - pointer.lastMove) < 4000;
+
+      // Ranger 1: Left-woods patrol grounded at y=228 behind tall pines (x=82, 126, 170)
+      const r1WalkT = tSec * 0.42;
+      const r1X = lerp(76, 144, 0.5 + 0.5 * Math.sin(r1WalkT));
+      const r1Y = 228;
+      const r1Facing = Math.cos(r1WalkT) >= 0 ? 1 : -1;
+      const r1WalkPhase = Math.sin(r1WalkT) * 6;
+      const r1Aim = 0.22 + Math.sin(tSec * 0.92) * 0.28;
+
+      // Ranger 2: Back-left lookout tucked behind tall pine at x=170 (grounded y=222)
+      const r2Peek = 0.5 + 0.5 * Math.sin(tSec * 0.68 + 1.1);
+      const r2X = lerp(176, 196, r2Peek);
+      const r2Y = 222;
+      const r2Aim = 0.28 + Math.sin(tSec * 1.12 + 0.8) * 0.26;
+
+      // Ranger 3: Back-right lookout peeking from behind tall pine at x=446 (grounded y=224)
+      const r3Peek = 0.5 + 0.5 * Math.sin(tSec * 0.62 + 2.4);
+      const r3X = lerp(448, 464, r3Peek);
+      const r3Y = 224;
+      const r3Aim = Math.PI - 0.24 + Math.sin(tSec * 0.96 + 2.0) * 0.24;
+
+      // Ranger 4: Right-woods patrol grounded at y=230 behind tall pines (x=492, 536)
+      const r4WalkT = tSec * 0.48 + 1.8;
+      const r4X = lerp(496, 552, 0.5 + 0.5 * Math.sin(r4WalkT));
+      const r4Y = 230;
+      const r4Facing = Math.cos(r4WalkT) >= 0 ? 1 : -1;
+      const r4WalkPhase = Math.sin(r4WalkT) * 5;
+      const r4Aim = Math.PI - 0.16 + Math.sin(tSec * 0.85) * 0.24;
+
+      // Hovering Drone: patrols the upper sky or smoothly follows the pointer arrow
+      const dronePatrolLoop = tSec * 0.24;
+      const droneTargetX = usePointer
+        ? clamp(pointer.x, 24, PW - 24)
+        : lerp(128, 412, 0.5 + 0.5 * Math.sin(dronePatrolLoop));
+      const droneTargetY = usePointer
+        ? clamp(pointer.y - 26, 26, 136)
+        : 72;
+      if (dtSec > 0) {
+        const followRate = 1 - Math.exp(-dtSec * 4.2);
+        const prevX = droneState.x;
+        droneState.x = lerp(droneState.x, droneTargetX, followRate);
+        droneState.y = lerp(droneState.y, droneTargetY, followRate);
+        droneState.vx = clamp(((droneState.x - prevX) / Math.max(0.008, dtSec)) / 90, -1.2, 1.2);
+      }
+      const droneX = droneState.x;
+      const droneY = droneState.y + Math.sin(tSec * 2.6) * 2.2 + Math.cos(tSec * 1.3) * 1.0;
+      const droneVx = dtSec > 0 ? droneState.vx : Math.cos(dronePatrolLoop);
+      let droneAim, droneBeamLen;
+      if (usePointer) {
+        const ddx = pointer.x - droneX;
+        const ddy = Math.max(18, pointer.y - (droneY + 4));
+        droneAim = Math.atan2(ddy, ddx);
+        droneBeamLen = clamp(Math.hypot(ddx, ddy) + 28, 120, 245);
+      } else {
+        droneAim = Math.PI * 0.5 + Math.sin(tSec * 1.15) * 0.26 + clamp(-droneVx * 0.14, -0.16, 0.16);
+        droneBeamLen = 148;
+      }
+
+      const t1 = getRangerTip(r1X, r1Y, r1Facing, r1WalkPhase, false, r1Aim);
+      const t2 = getRangerTip(r2X, r2Y, 1, 0, true, r2Aim);
+      const t3 = getRangerTip(r3X, r3Y, -1, 0, true, r3Aim);
+      const t4 = getRangerTip(r4X, r4Y, r4Facing, r4WalkPhase, false, r4Aim);
+
+      const beams = [
+        { ox: t1.tx + 1, oy: t1.ty + 1, ang: r1Aim, len: 218, spr: 0.20, int: 0.92 },
+        { ox: t2.tx + 1, oy: t2.ty + 1, ang: r2Aim, len: 168, spr: 0.18, int: 0.88 },
+        { ox: t3.tx + 1, oy: t3.ty + 1, ang: r3Aim, len: 178, spr: 0.19, int: 0.90 },
+        { ox: t4.tx + 1, oy: t4.ty + 1, ang: r4Aim, len: 214, spr: 0.17, int: 0.78 }
+      ];
+      const droneBeam = {
+        ox: Math.round(droneX),
+        oy: Math.round(droneY + 4),
+        ang: droneAim,
+        len: droneBeamLen,
+        spr: 0.11,
+        int: 0.56
+      };
+      const allSpotBeams = usePointer ? beams.concat([droneBeam]) : beams;
+
+      const scoutLit = allSpotBeams.some(b => pointInBeam(236, 256, b.ox, b.oy, b.ang, b.len, b.spr + 0.02));
+      const hunterLit = allSpotBeams.some(b => pointInBeam(270, 252, b.ox, b.oy, b.ang, b.len, b.spr + 0.02));
+      const porterLit = allSpotBeams.some(b => pointInBeam(356, 252, b.ox, b.oy, b.ang, b.len, b.spr + 0.02));
+      const sabLit = allSpotBeams.some(b => pointInBeam(392, 258, b.ox, b.oy, b.ang, b.len, b.spr + 0.02));
+      const nearMiss = !scoutLit && allSpotBeams.some(b => pointInBeam(212, 256, b.ox, b.oy, b.ang, b.len, b.spr));
+
+      const dtStep = emitParticles ? dtSec : 0;
+      const sT = updateHideState(hideState.scout, scoutLit, dtStep);
+      const hT = updateHideState(hideState.hunter, hunterLit, dtStep);
+      const pT = updateHideState(hideState.porter, porterLit, dtStep);
+      const bT = updateHideState(hideState.saboteur, sabLit, dtStep);
+
+      // 6. Draw Grounded Ranger Shadows (BEHIND the tall midground trees)
+      drawRangerShadow(pctx, r1X, r1Y, r1Facing, r1WalkPhase, false, r1Aim, hunterLit || scoutLit);
+      drawRangerShadow(pctx, r2X, r2Y, 1, 0, true, r2Aim, nearMiss);
+      drawRangerShadow(pctx, r3X, r3Y, -1, 0, true, r3Aim, sabLit || porterLit);
+      drawRangerShadow(pctx, r4X, r4Y, r4Facing, r4WalkPhase, false, r4Aim, false);
+
+      // 7. Render Flashlight Beams, Mountain Watchtower Spotlight, & Hovering Drone Scan Cone
+      const towerAim = Math.PI * 0.5 + Math.sin(tSec * 0.42 + 0.6) * 0.68;
+
+      beamImg.data.fill(0);
+      for (const b of beams) {
+        drawPixelFlashlightBeam(beamImg.data, b.ox, b.oy, b.ang, b.len, b.spr, b.int);
+      }
+      // Distant watchtower ridge spotlight sweep
+      drawPixelFlashlightBeam(beamImg.data, wtX, wtY - 22, towerAim, 88, 0.10, 0.48, "amber");
+      // Hovering drone downward night-vision scan cone
+      drawPixelFlashlightBeam(beamImg.data, droneBeam.ox, droneBeam.oy, droneBeam.ang, droneBeam.len, droneBeam.spr, droneBeam.int, "cyan");
+
+      lctx.putImageData(beamImg, 0, 0);
+      pctx.save();
+      pctx.globalCompositeOperation = "lighter";
+      pctx.drawImage(litLayer, 0, 0);
+      pctx.restore();
+
+      // Draw Hovering Recon Drone in the upper sky (after additive beam so silhouette stays crisp)
+      drawHoverDrone(pctx, droneX, droneY, droneVx, tSec);
+
+      // 8. Draw Tall Midground Pines & Undergrowth IN FRONT of rangers & beam origins
+      //    plus the Shadow Owl perched on the tall pine branch
+      pctx.drawImage(midTreesBuf, 0, 0);
+      drawShadowOwl(pctx, 134, 194, tSec);
+
+      // 9. Campfire animated pixel glow across clearing (additive warmth)
+      const glowIdx = Math.floor(tSec * 9) % glowFrames.length;
+      pctx.save();
+      pctx.globalCompositeOperation = "lighter";
+      pctx.globalAlpha = 0.72;
+      pctx.drawImage(glowFrames[glowIdx], campX - 94, campY - 64);
+      pctx.restore();
+
+      // 10. Draw Poachers + Nearest Cover Blocks (enemies jump, crouch, or lie prone behind cover!)
+      const renderCampActor = (prop, hiddenBehind, drawActor) => {
+        if (hiddenBehind) {
+          drawActor();
+          drawCoverProp(pctx, prop);
+        } else {
+          drawCoverProp(pctx, prop);
+          drawActor();
         }
+      };
+
+      // Scout: jumps left onto & crouches low behind the left boulder
+      const scoutX = lerp(236, 213, sT);
+      const scoutArc = hideState.scout.diving && sT > 0.05 && sT < 0.85 ? Math.sin(sT * Math.PI) * 9 : 0;
+      const scoutY = lerp(266, 264, sT) - scoutArc;
+      const scoutPose = scoutArc > 2.2 ? "jump" : sT > 0.55 ? "crouch" : "idle";
+      renderCampActor("leftRock", sT > 0.52, () => {
+        drawCampPoacher(pctx, scoutX, scoutY, "scout", sT > 0.2 ? -1 : 1, scoutPose, scoutLit ? "!" : nearMiss ? "?" : null, tSec);
+      });
+
+      // Hunter: drops & lies flat prone behind the mossy log
+      const hunterX = lerp(270, 268, hT);
+      const hunterY = lerp(262, 259, hT);
+      const hunterPose = hT > 0.45 ? "prone" : hT > 0.15 ? "crouch" : "idle";
+      renderCampActor("log", hT > 0.4, () => {
+        drawCampPoacher(pctx, hunterX, hunterY, "hunter", 1, hunterPose, hunterLit ? "!" : null, tSec);
+      });
+
+      // Porter: ducks into tight low crouch behind the olive supply crate
+      const porterX = lerp(356, 356, pT);
+      const porterY = lerp(263, 259, pT);
+      const porterPose = pT > 0.35 ? "crouch" : "idle";
+      renderCampActor("crates", pT > 0.4, () => {
+        drawCampPoacher(pctx, porterX, porterY, "porter", -1, porterPose, porterLit ? "!" : null, tSec);
+      });
+
+      // Saboteur: leaps right & lies prone behind the right boulder
+      const sabX = lerp(392, 437, bT);
+      const sabArc = hideState.saboteur.diving && bT > 0.05 && bT < 0.85 ? Math.sin(bT * Math.PI) * 8 : 0;
+      const sabY = lerp(267, 263, bT) - sabArc;
+      const sabPose = sabArc > 2.2 ? "jump" : bT > 0.55 ? "prone" : bT > 0.25 ? "crouch" : "idle";
+      renderCampActor("rightRock", bT > 0.52, () => {
+        drawCampPoacher(pctx, sabX, sabY, "saboteur", bT > 0.2 ? 1 : -1, sabPose, sabLit ? "!" : null, tSec);
+      });
+
+      // Blinking amber-red radio indicator on poacher crate
+      if (Math.floor(tSec * 2.5) % 2 === 0) {
+        pctx.fillStyle = "#ef4444";
+        pctx.fillRect(372, 254, 2, 2);
       }
 
-      // 5. Flickering Poacher Campfire + smoke puffs & sparks
-      const flk = Math.floor(tSec * 12) % 3;
-      g.fillStyle = "#f59e0b"; g.fillRect(120, 588 - flk * 2, 6, 8 + flk * 2);
-      g.fillStyle = "#fef08a"; g.fillRect(122, 590 - (flk % 2) * 2, 3, 6);
+      // 11. Animated Pixel Campfire Flames (crisp layered tongues)
+      const f1 = Math.floor(tSec * 10) % 3;
+      const f2 = Math.floor(tSec * 14 + 1) % 3;
+      const f3 = Math.floor(tSec * 8 + 2) % 3;
+      pctx.fillStyle = "#dc2626";
+      pctx.fillRect(campX - 6, campY - 6 - f1, 13, 6 + f1);
+      pctx.fillRect(campX - 5, campY - 10 - f2, 10, 5);
+      pctx.fillRect(campX - 2 + (f1 - 1), campY - 15 - f3, 5, 5);
+      pctx.fillRect(campX + (f2 - 1), campY - 18 - f1, 2, 3);
+      pctx.fillStyle = "#f59e0b";
+      pctx.fillRect(campX - 4, campY - 5 - f2, 9, 5 + f2);
+      pctx.fillRect(campX - 3, campY - 9 - f1, 6, 4);
+      pctx.fillRect(campX - 1, campY - 12 - f2, 3, 3);
+      pctx.fillStyle = "#fef08a";
+      pctx.fillRect(campX - 3, campY - 3 - (f1 % 2), 6, 3 + (f1 % 2));
+      pctx.fillRect(campX - 2, campY - 6 - (f2 % 2), 4, 3);
+      pctx.fillStyle = "#ffffff";
+      pctx.fillRect(campX - 1, campY - 3, 2, 2);
+
+      // Rising campfire smoke puffs & drifting embers
       if (emitParticles) {
         accSmoke += dtSec;
-        if (accSmoke > 0.11) {
+        accEmber += dtSec;
+        if (accSmoke > 0.12) {
           accSmoke = 0;
-          addParticle({
+          particles.push({
             kind: "smoke",
-            x: 122 + (Math.random() - 0.5) * 4,
-            y: 584,
-            vx: 6 + Math.random() * 8,
-            vy: -26 - Math.random() * 14,
+            x: campX + (Math.random() - 0.5) * 6,
+            y: campY - 17,
+            vx: 4 + Math.random() * 6,
+            vy: -16 - Math.random() * 9,
             life: 0,
-            max: 1.5
+            max: 2.1
           });
-          if (Math.random() < 0.55) {
-            addParticle({
-              kind: "ember",
-              x: 123 + (Math.random() - 0.5) * 6,
-              y: 588,
-              vx: (Math.random() - 0.3) * 16,
-              vy: -38 - Math.random() * 18,
-              life: 0,
-              max: 0.8
-            });
-          }
         }
+        if (accEmber > 0.08) {
+          accEmber = 0;
+          particles.push({
+            kind: "ember",
+            x: campX + (Math.random() - 0.5) * 9,
+            y: campY - 9,
+            vx: (Math.random() - 0.4) * 14,
+            vy: -22 - Math.random() * 14,
+            life: 0,
+            max: 1.15
+          });
+        }
+        if (particles.length > 110) particles.splice(0, particles.length - 110);
       }
 
-      // 6. Lookout Tower searchlight sweep + pulsing beacon rings + swaying Acacia + Fence lights
-      g.save();
-      g.translate(214, 334);
-      g.rotate((Math.sin(tSec * 0.84) * 8 * Math.PI) / 180);
-      const coneGrad = g.createLinearGradient(0, 0, 446, 180);
-      coneGrad.addColorStop(0, "rgba(94, 234, 212, 0.36)");
-      coneGrad.addColorStop(0.65, "rgba(56, 189, 248, 0.14)");
-      coneGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
-      g.fillStyle = coneGrad;
-      g.beginPath(); g.moveTo(0, 0); g.lineTo(446, 136); g.lineTo(321, 284); g.closePath(); g.fill();
-      g.restore();
-
-      for (let b = 0; b < 2; b++) {
-        const bp = (tSec * 0.38 + b * 0.5) % 1;
-        const sz = Math.round(16 + bp * 54);
-        g.strokeStyle = b === 0
-          ? `rgba(251, 191, 36, ${(0.88 * (1 - bp)).toFixed(2)})`
-          : `rgba(94, 234, 212, ${(0.80 * (1 - bp)).toFixed(2)})`;
-        g.lineWidth = 3;
-        g.strokeRect(214 - (sz >> 1), 266 - (sz >> 1), sz, sz);
-      }
-      g.fillStyle = "#13201e"; g.fillRect(208, 260, 12, 12);
-      g.fillStyle = "#fbbf24"; g.fillRect(210, 262, 8, 8);
-
-      // Fence caution lights
-      g.fillStyle = Math.floor(tSec * 2) % 2 ? "#fbbf24" : "#78350f";
-      g.fillRect(270, 460, 5, 5); g.fillRect(470, 440, 5, 5);
-
-      drawAcaciaTree(g, tSec);
-
-      // Patrolling Reserve Ranger on the ridge
-      const rngOsc = Math.sin(tSec * 0.55);
-      const rngX = lerp(246, 326, 0.5 + 0.5 * rngOsc);
-      const rngDir = Math.cos(tSec * 0.55) >= 0 ? 1 : -1;
-      drawRangerPatrol(g, rngX, 544, tSec * 1.4, rngDir);
-
-      // 7. 15-SECOND MULTI-ACT CUTSCENE (Poachers, Net Launcher, Drone Lightning Zap)
-      const C = 15;
-      const pC = (tSec % C) / C;
-
-      // Poacher 1 (Scout): walks out at 0.015 -> netted at 0.583 -> fades at 0.71
-      if (pC >= 0.015 && pC < 0.71) {
-        const u = Math.min(pC, 0.583);
-        const [px, py] = sampleRoute(u);
-        const trapped = pC >= 0.583;
-        const wiggle = trapped && pC < 0.65 ? Math.sin(tSec * 36) * 2.5 : 0;
-        if (!trapped || pC < 0.68 || Math.floor(tSec * 14) % 2 === 0) {
-          drawPoacherScout(g, px + wiggle, py, tSec * 1.8, trapped);
-        }
-        if (trapped && pC < 0.69) {
-          const fy = py - 46 - (pC - 0.583) * 210;
-          g.fillStyle = "#0b1210"; g.fillRect(Math.round(px - 16), Math.round(fy - 13), 34, 16);
-          g.fillStyle = "#fde68a"; g.font = "bold 13px monospace";
-          g.fillText("+20", Math.round(px - 12), Math.round(fy));
-        }
-      }
-
-      // Poacher 2 (Heavy): walks from camp at pC=0.68 to u=7/9 (x=855) at pC=0.453, then zapped by drone!
-      {
-        const p2Rel = (pC - 0.68 + 1) % 1;
-        if (p2Rel <= 0.773) {
-          const u = (p2Rel / 0.773) * (7 / 9);
-          const [px, py] = sampleRoute(u);
-          drawPoacherHeavy(g, px, py, tSec * 1.6, false);
-        } else if (pC >= 0.453 && pC < 0.62) {
-          const [px, py] = sampleRoute(7 / 9);
-          if (pC < 0.58 || Math.floor(tSec * 14) % 2 === 0) {
-            drawPoacherHeavy(g, px, py, 0, true);
-          }
-          if (pC < 0.52) {
-            g.fillStyle = Math.floor(tSec * 22) % 2 ? "#fef08a" : "#22d3ee";
-            g.fillRect(Math.round(px - 8), Math.round(py - 20), 5, 4);
-            g.fillRect(Math.round(px + 6), Math.round(py - 16), 5, 4);
-            const fy = py - 38 - (pC - 0.453) * 210;
-            g.fillStyle = "#0b1210"; g.fillRect(Math.round(px - 16), Math.round(fy - 13), 34, 16);
-            g.fillStyle = "#5eead4"; g.font = "bold 13px monospace";
-            g.fillText("+35", Math.round(px - 12), Math.round(fy));
-          }
-        }
-      }
-
-      // Poacher 3 (Runner): fast sprinting runner kicking up dust
-      {
-        const p3 = (pC + 0.34) % 1;
-        if (p3 > 0.02 && p3 < 0.96) {
-          const [px, py] = sampleRoute(p3);
-          drawPoacherRunner(g, px, py, tSec * 2.4);
-          if (emitParticles) {
-            accDust += dtSec;
-            if (accDust > 0.14) {
-              accDust = 0;
-              addParticle({
-                kind: "dust",
-                x: px - 6,
-                y: py - 2,
-                vx: -18 - Math.random() * 14,
-                vy: -8 - Math.random() * 10,
-                life: 0,
-                max: 0.48
-              });
-            }
-          }
-        }
-      }
-
-      // Net Launcher Rotating Head + Recoil + Muzzle Flash + Flying Net Bolt + Catch/Miss Bursts
-      {
-        const [netBaseX, netBaseY] = sampleRoute(0.583);
-        const tgtX = Math.round(netBaseX), tgtY = Math.round(netBaseY - 18);
-        const shots = [0.080, 0.517, 0.780];
-        let recoilX = 0, recoilY = 0, angle = -0.17, flash = false;
-        shots.forEach((st) => {
-          const dt = pC - st;
-          if (dt >= -0.02 && dt < 0) angle = lerp(-0.17, -0.45, (dt + 0.02) / 0.02);
-          if (dt >= 0 && dt < 0.015) {
-            angle = -0.45;
-            recoilX = -4; recoilY = -1;
-            flash = dt < 0.008;
-          } else if (dt >= 0.015 && dt < 0.03) {
-            angle = lerp(-0.45, 0.24, (dt - 0.015) / 0.015);
-          }
-        });
-
-        g.save();
-        g.translate(344 + recoilX, 484 + recoilY);
-        // Sight + orange launcher housing
-        g.fillStyle = "#0f172a"; g.fillRect(10, -3, 18, 10);
-        g.fillStyle = "#1e293b"; g.fillRect(12, -1, 14, 6);
-        g.fillStyle = "#5eead4"; g.fillRect(21, 1, 4, 3);
-        g.fillStyle = "#0f172a"; g.fillRect(3, 1, 38, 24);
-        g.fillStyle = "#d97706"; g.fillRect(6, 4, 32, 18);
-        g.fillStyle = "#f59e0b"; g.fillRect(8, 6, 28, 3);
-        // Barrel
-        g.save();
-        g.translate(34, 14);
-        g.rotate(angle);
-        g.fillStyle = "#0f172a"; g.fillRect(-6, -7, 26, 14);
-        g.fillStyle = "#1e293b"; g.fillRect(-4, -5, 22, 10);
-        g.fillStyle = "#475569"; g.fillRect(-2, -4, 14, 3);
-        g.fillStyle = "#0f172a"; g.fillRect(12, -9, 10, 18);
-        g.fillStyle = "#fbbf24"; g.fillRect(14, -7, 6, 14);
-        if (flash) {
-          g.fillStyle = "#fef08a";
-          g.beginPath(); g.moveTo(21, 0); g.lineTo(42, -10); g.lineTo(35, 0); g.lineTo(42, 10); g.closePath(); g.fill();
-        }
-        g.restore();
-        g.fillStyle = "#0f172a"; g.fillRect(13, 10, 12, 8);
-        g.fillStyle = "#38bdf8"; g.fillRect(15, 12, 8, 4);
-        g.restore();
-
-        shots.forEach((st, idx) => {
-          const flyEnd = st + 0.067;
-          if (pC >= st && pC < flyEnd) {
-            const f = (pC - st) / 0.067;
-            const bx = lerp(395, tgtX, f);
-            const by = lerp(498, tgtY, f) - Math.sin(f * Math.PI) * 92;
-            g.fillStyle = "rgba(56, 189, 248, 0.38)";
-            g.fillRect(Math.round(bx) - 8, Math.round(by) - 8, 16, 16);
-            g.strokeStyle = "#38bdf8"; g.lineWidth = 2;
-            g.strokeRect(Math.round(bx) - 5, Math.round(by) - 5, 10, 10);
-            g.fillStyle = "#fef08a";
-            g.fillRect(Math.round(bx) - 4, Math.round(by) - 4, 8, 8);
-          }
-          if (idx !== 1 && pC >= flyEnd && pC < flyEnd + 0.05) {
-            const bf = (pC - flyEnd) / 0.05;
-            const r = Math.round(10 + bf * 22);
-            g.strokeStyle = `rgba(94, 234, 212, ${(1 - bf).toFixed(2)})`;
-            g.lineWidth = 2.5;
-            g.strokeRect(tgtX - r, tgtY - r, r * 2, r * 2);
-          }
-        });
-      }
-
-      // Surveillance Drone: original 15s keyframed flight, recharge bar, lock-on shift & 2-frame crackling bolt!
-      {
-        const kfNum = (t, times, vals) => {
-          if (t <= times[0]) return vals[0];
-          for (let i = 0; i < times.length - 1; i++) {
-            if (t <= times[i + 1]) {
-              const f = (t - times[i]) / Math.max(1e-5, times[i + 1] - times[i]);
-              return lerp(vals[i], vals[i + 1], f);
-            }
-          }
-          return vals[vals.length - 1];
-        };
-        const kfHex = (t, times, cols) => {
-          for (let i = 0; i < times.length - 1; i++) {
-            if (t <= times[i + 1]) {
-              const f = (t - times[i]) / Math.max(1e-5, times[i + 1] - times[i]);
-              const a = parseInt(cols[i].slice(1), 16), b = parseInt(cols[i + 1].slice(1), 16);
-              const r = Math.round(lerp((a >> 16) & 255, (b >> 16) & 255, f));
-              const gch = Math.round(lerp((a >> 8) & 255, (b >> 8) & 255, f));
-              const bl = Math.round(lerp(a & 255, b & 255, f));
-              return `rgb(${r},${gch},${bl})`;
-            }
-          }
-          return cols[cols.length - 1];
-        };
-
-        const posTimes = [0, 0.030, 0.100, 0.165, 0.250, 0.320, 0.365, 0.410, 0.453, 0.493, 0.720, 1];
-        const dx = kfNum(pC, posTimes, [785, 795, 845, 885, 835, 755, 785, 820, 855, 855, 820, 785]);
-        const dy = kfNum(pC, posTimes, [265, 263, 258, 256, 265, 268, 265, 261, 258, 260, 264, 265]);
-        const rx = Math.round(dx), ry = Math.round(dy);
-
-        g.save();
-        g.translate(rx, ry);
-
-        // Scanner Beam (dims while recharging, intensifies during 2s lock & shock)
-        const beamOp = kfNum(pC,
-          [0, 0.260, 0.285, 0.320, 0.453, 0.472, 0.560, 0.850, 1],
-          [0.32, 0.32, 0.85, 0.85, 1.0, 0.18, 0.18, 0.32, 0.32]);
-        const flicker = 0.78 + 0.22 * Math.sin(tSec * 2.6);
-        g.save();
-        g.globalAlpha = beamOp * flicker;
-        const dGrad = g.createLinearGradient(0, 16, 0, 295);
-        dGrad.addColorStop(0, "rgba(34, 211, 238, 0.50)");
-        dGrad.addColorStop(1, "rgba(34, 211, 238, 0.04)");
-        g.fillStyle = dGrad;
-        g.beginPath(); g.moveTo(0, 16); g.lineTo(-44, 295); g.lineTo(44, 295); g.closePath(); g.fill();
-        g.strokeStyle = "rgba(34, 211, 238, 0.85)";
-        g.lineWidth = 2; g.setLineDash([6, 6]);
-        g.beginPath(); g.moveTo(0, 18); g.lineTo(0, 286); g.stroke();
-        g.setLineDash([]);
-        g.restore();
-
-        // Target Lock Box (dashed rectangle on ground below drone)
-        const lockOp = kfNum(pC,
-          [0, 0.080, 0.170, 0.180, 0.315, 0.320, 0.435, 0.468, 0.472, 0.990, 1],
-          [0.55, 0.25, 0.55, 0, 0, 0.85, 0.95, 0.95, 0, 0, 0.55]);
-        if (lockOp > 0.02) {
-          const lockCol = kfHex(pC,
-            [0, 0.080, 0.175, 0.315, 0.355, 0.395, 0.435, 0.468, 1],
-            ["#64748b", "#fbbf24", "#64748b", "#22d3ee", "#fbbf24", "#f97316", "#fef08a", "#fef08a", "#64748b"]);
-          g.save();
-          g.globalAlpha = lockOp;
-          g.strokeStyle = lockCol;
-          g.lineWidth = 2;
-          g.setLineDash([6, 4]);
-          g.strokeRect(-14, 274, 28, 22);
-          g.setLineDash([]);
-          g.restore();
-        }
-
-        // 2-Frame Crackling Stepped Pixel Lightning Bolt (exact original geometry)
-        if (pC >= 0.451 && pC < 0.460) {
-          g.fillStyle = "rgba(56, 189, 248, 0.80)";
-          [
-            [-4, 18, 8, 36], [-4, 48, 18, 9], [6, 52, 8, 44], [-12, 90, 26, 9],
-            [-12, 94, 8, 48], [-12, 136, 28, 9], [8, 140, 8, 48], [-10, 182, 26, 9],
-            [-10, 186, 8, 52], [-10, 232, 18, 9], [0, 236, 8, 46]
-          ].forEach(([lx, ly, lw, lh]) => g.fillRect(lx, ly, lw, lh));
-          g.fillStyle = "#22d3ee";
-          [[14, 70, 7, 3], [-19, 116, 7, 3], [16, 164, 7, 3], [-17, 210, 7, 3]].forEach(([lx, ly, lw, lh]) => g.fillRect(lx, ly, lw, lh));
-          g.fillStyle = "#fef08a";
-          [
-            [-2, 18, 4, 35], [-2, 50, 14, 5], [8, 53, 4, 42], [-10, 92, 22, 5],
-            [-10, 95, 4, 46], [-10, 138, 24, 5], [10, 141, 4, 46], [-8, 184, 22, 5],
-            [-8, 187, 4, 50], [-8, 234, 14, 5], [2, 237, 4, 45]
-          ].forEach(([lx, ly, lw, lh]) => g.fillRect(lx, ly, lw, lh));
-        } else if (pC >= 0.460 && pC < 0.470) {
-          g.fillStyle = "rgba(56, 189, 248, 0.80)";
-          [
-            [-4, 18, 8, 38], [-14, 50, 18, 9], [-14, 54, 8, 46], [-14, 94, 26, 9],
-            [4, 98, 8, 46], [-16, 138, 28, 9], [-16, 142, 8, 48], [-16, 184, 26, 9],
-            [2, 188, 8, 50], [-8, 232, 18, 9], [-8, 236, 8, 46]
-          ].forEach(([lx, ly, lw, lh]) => g.fillRect(lx, ly, lw, lh));
-          g.fillStyle = "#22d3ee";
-          [[-21, 74, 7, 3], [12, 120, 7, 3], [-23, 166, 7, 3], [10, 214, 7, 3]].forEach(([lx, ly, lw, lh]) => g.fillRect(lx, ly, lw, lh));
-          g.fillStyle = "#fef08a";
-          [
-            [-2, 18, 4, 36], [-12, 52, 14, 5], [-12, 55, 4, 44], [-12, 96, 22, 5],
-            [6, 99, 4, 44], [-14, 140, 24, 5], [-14, 143, 4, 46], [-14, 186, 22, 5],
-            [4, 189, 4, 48], [-6, 234, 14, 5], [-6, 237, 4, 45]
-          ].forEach(([lx, ly, lw, lh]) => g.fillRect(lx, ly, lw, lh));
-        }
-
-        // Electric Stun Shock Impact burst at ground level
-        if (pC >= 0.452 && pC < 0.510) {
-          const impOp = kfNum(pC, [0.452, 0.455, 0.485, 0.510], [0, 1, 0.75, 0]);
-          g.save();
-          g.globalAlpha = impOp;
-          g.fillStyle = "rgba(34, 211, 238, 0.30)"; g.fillRect(-16, 274, 32, 22);
-          g.strokeStyle = "#38bdf8"; g.lineWidth = 2.5; g.strokeRect(-16, 274, 32, 22);
-          g.fillStyle = "rgba(254, 240, 138, 0.85)"; g.fillRect(-9, 279, 18, 12);
-          g.fillStyle = "#fef08a";
-          [[-22, 269], [16, 269], [-22, 297], [16, 297]].forEach(([sx, sy]) => g.fillRect(sx, sy, 6, 3));
-          g.fillStyle = "#22d3ee";
-          [[-25, 266], [21, 266], [-25, 300], [21, 300]].forEach(([sx, sy]) => g.fillRect(sx, sy, 4, 3));
-          g.restore();
-        }
-
-        // Drone Chassis, Dual Spinning Rotors, Capacitor Bar & Gimbal Optic
-        g.fillStyle = "#0f172a"; g.fillRect(-30, 4, 60, 5);
-        g.fillStyle = "#334155"; g.fillRect(-26, 5, 52, 2);
-        g.fillStyle = "#475569"; g.fillRect(-31, 1, 6, 5); g.fillRect(25, 1, 6, 5);
-        const rScale = 0.25 + 0.75 * Math.abs(Math.cos(tSec * Math.PI * 5));
-        const rW = Math.max(4, Math.round(28 * rScale));
-        g.fillStyle = "#cbd5e1";
-        g.fillRect(-29 - (rW >> 1), -2, rW, 4);
-        g.fillRect(29 - (rW >> 1), -2, rW, 4);
-        g.fillStyle = "#0f172a"; g.fillRect(-11, -3, 22, 8); g.fillRect(-15, 0, 30, 17);
-        g.fillStyle = "#475569"; g.fillRect(-9, -1, 18, 4);
-        g.fillStyle = "#1e293b"; g.fillRect(-13, 2, 26, 13);
-
-        // Capacitor Recharge Bar on Hull
-        const capW = Math.round(kfNum(pC,
-          [0, 0.175, 0.280, 0.320, 0.451, 0.470, 0.520, 1],
-          [10, 14, 18, 18, 18, 0, 0, 10]));
-        const capCol = kfHex(pC,
-          [0, 0.260, 0.280, 0.355, 0.395, 0.435, 0.470, 1],
-          ["#38bdf8", "#38bdf8", "#5eead4", "#fbbf24", "#f97316", "#fef08a", "#ef4444", "#38bdf8"]);
-        g.fillStyle = "#0f172a"; g.fillRect(-10, 5, 20, 4);
-        if (capW > 0) {
-          g.fillStyle = capCol;
-          g.fillRect(-9, 6, capW, 2);
-        }
-
-        // Camera Gimbal Optic
-        const opticCol = kfHex(pC,
-          [0, 0.120, 0.220, 0.320, 0.355, 0.395, 0.435, 0.468, 0.472, 0.650, 0.850, 1],
-          ["#475569", "#22d3ee", "#475569", "#22d3ee", "#fbbf24", "#f97316", "#fef08a", "#fef08a", "#334155", "#475569", "#22d3ee", "#475569"]);
-        g.fillStyle = "#0f172a"; g.fillRect(-6, 11, 12, 7);
-        g.fillStyle = opticCol; g.fillRect(-4, 12, 8, 5);
-        g.restore();
-      }
-
-      // 8. Parked Patrol Jeep
-      drawTruck(g, tSec);
-
-      // 9. Advance & draw micro particles (campfire smoke & sparks, elephant splashes, runner dust)
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         if (emitParticles) {
           p.life += dtSec;
-          if (p.kind === "splash") p.vy += 110 * dtSec;
           p.x += p.vx * dtSec;
           p.y += p.vy * dtSec;
+          if (p.kind === "ember") p.vx += Math.sin(tSec * 7 + i) * 9 * dtSec;
         }
         if (p.life >= p.max) { particles.splice(i, 1); continue; }
         const a = 1 - p.life / p.max;
-        if (p.kind === "smoke") g.fillStyle = `rgba(214, 226, 218, ${(a * 0.42).toFixed(2)})`;
-        else if (p.kind === "ember") g.fillStyle = `rgba(254, 240, 138, ${a.toFixed(2)})`;
-        else if (p.kind === "splash") g.fillStyle = `rgba(186, 230, 253, ${a.toFixed(2)})`;
-        else g.fillStyle = `rgba(196, 172, 132, ${(a * 0.65).toFixed(2)})`;
-        const sz = p.kind === "smoke" ? (p.life > 0.6 ? 6 : 4) : 3;
-        g.fillRect(Math.round(p.x), Math.round(p.y), sz, sz);
+        if (p.kind === "smoke") {
+          pctx.fillStyle = `rgba(148, 163, 184, ${(a * 0.26).toFixed(2)})`;
+          const sz = p.life > 1.0 ? 4 : p.life > 0.45 ? 3 : 2;
+          pctx.fillRect(Math.round(p.x), Math.round(p.y), sz, sz);
+        } else {
+          pctx.fillStyle = p.life < 0.45 ? `rgba(254, 240, 138, ${a.toFixed(2)})` : `rgba(249, 115, 22, ${a.toFixed(2)})`;
+          pctx.fillRect(Math.round(p.x), Math.round(p.y), p.life < 0.35 ? 2 : 1, 1);
+        }
       }
 
-      // 10. Warm pixel fireflies & dusk motes
+      // 12. Floating dust motes / fireflies (sparkle inside flashlight beams)
       [
-        [340, 470, 0.9, 0], [480, 410, 1.1, 2], [760, 450, 0.8, 1],
-        [950, 390, 1.2, 3], [235, 545, 1.0, 4], [615, 488, 0.75, 5]
+        [142, 218, 0.9, 0], [218, 214, 1.1, 2], [422, 208, 0.8, 1],
+        [496, 228, 1.2, 3], [286, 218, 0.7, 4], [366, 210, 1.0, 5],
+        [182, 236, 0.95, 6], [448, 226, 0.85, 7]
       ].forEach(([fx, fy, sp, off]) => {
-        const a = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(tSec * sp * 2 + off));
-        g.fillStyle = `rgba(253, 230, 138, ${a.toFixed(2)})`;
-        g.fillRect(
-          Math.round(fx + Math.sin(tSec * sp + off) * 16),
-          Math.round(fy + Math.cos(tSec * sp + off) * 14),
-          4, 4
-        );
+        const x = Math.round(fx + Math.sin(tSec * sp + off) * 7);
+        const y = Math.round(fy + Math.cos(tSec * sp + off) * 5);
+        const inBeam = beams.some(b => pointInBeam(x, y, b.ox, b.oy, b.ang, b.len, b.spr));
+        const a = inBeam ? 0.88 : 0.24 + 0.35 * (0.5 + 0.5 * Math.sin(tSec * sp * 2 + off));
+        pctx.fillStyle = inBeam ? `rgba(224, 242, 254, ${a.toFixed(2)})` : `rgba(253, 230, 138, ${a.toFixed(2)})`;
+        pctx.fillRect(x, y, inBeam ? 2 : 1, 1);
       });
+
+      // 13. Shadow wildlife along the grassy riverbank + left wooden bridge + foreground pines
+      const stagAlert = beams.some(b => pointInBeam(458, 286, b.ox, b.oy, b.ang, b.len, b.spr));
+      drawShadowStag(pctx, 458, 297, -1, tSec, stagAlert);
+      drawShadowDoe(pctx, 488, 296, -1, tSec);
+
+      const wolfWalk = tSec * 0.36;
+      const wolfX = lerp(178, 218, 0.5 + 0.5 * Math.sin(wolfWalk));
+      const wolfDir = Math.cos(wolfWalk) >= 0 ? 1 : -1;
+      drawShadowWolf(pctx, wolfX, 296, wolfDir, wolfWalk * 7, tSec);
+
+      // Draw left-side perspective wooden bridge approaching the opposite bank
+      pctx.drawImage(bridgeBuf, 0, 0);
+
+      pctx.drawImage(foreTreesBuf, 0, 0);
+      if (Math.sin(tSec * 0.9) > -0.4) {
+        pctx.fillStyle = "#2dd4bf";
+        pctx.fillRect(28, 292, 2, 1); pctx.fillRect(33, 292, 2, 1);
+      }
+      if (Math.sin(tSec * 0.7 + 2.2) > -0.3) {
+        pctx.fillStyle = "#fde68a";
+        pctx.fillRect(566, 296, 2, 1); pctx.fillRect(571, 296, 2, 1);
+      }
+
+      // Upscale 600x338 buffer cleanly 2x onto the 1200x676 display canvas
+      const g = targetCanvas.getContext("2d");
+      g.imageSmoothingEnabled = false;
+      g.drawImage(pxBuf, 0, 0, OUT_W, OUT_H);
     }
 
-    renderFrame(2.2, 0, homeCanvas, false);
+    renderFrame(2.4, 0, homeCanvas, false);
     const loadingEl = document.getElementById("loading");
     const syncLoadingCanvas = () => {
       const ldCanvas = loadingEl && loadingEl.querySelector("canvas.scene-bg");
-      if (ldCanvas) renderFrame(2.2, 0, ldCanvas, false);
+      if (ldCanvas) renderFrame(2.4, 0, ldCanvas, false);
     };
     syncLoadingCanvas();
     if (loadingEl) {
