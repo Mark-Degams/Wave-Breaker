@@ -232,12 +232,12 @@ function finishDay(rt) {
   if (broken) note += ` ${broken} fence${broken > 1 ? "s were" : " was"} cut through.`;
   if (sabotaged) note += ` Saboteurs destroyed ${sabotaged} patrol${sabotaged > 1 ? "s" : ""}.`;
   if (totalRepairCost()) note += ` Repairs would cost $${totalRepairCost()}.`;
-  if (fin.research.done) note += ` Research complete: ${RESEARCH[fin.research.done.id].name} ${fin.research.done.level}.`;
-  else if (fin.research.paused) note += " Research is paused: the Research center was lost.";
+  for (const d of fin.research.done) note += ` Research complete: ${RESEARCH[d.id].name} ${d.level}.`;
+  if (fin.research.paused) note += " Research is paused: the Research center was lost.";
   const summary = `Day ${state.wave}: ${fin.leaked}/${fin.total} poachers escaped` +
                   (fin.lost ? ` (${fin.lost} wildlife lost)` : "") + `. +$${fin.earned + (rt.bounty || 0)}.${note}`;
   FX.summary(fin, rt);
-  if (fin.research.done) FX.note("RESEARCH COMPLETE", `${RESEARCH[fin.research.done.id].name} ${fin.research.done.level}`, "adapt");
+  for (const d of fin.research.done) FX.note("RESEARCH COMPLETE", `${RESEARCH[d.id].name} ${d.level}`, "adapt");
   if (fin.adapt > 0) FX.note("THE POACHERS ADAPT", "Two clean days: the AI will plan deeper", "adapt");
   else if (fin.adapt < 0) FX.note("THE AI EASES OFF", "Heavy losses: it will plan less deep", "weather clear");
 
@@ -255,7 +255,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
-  if (loadingBusy || paused) return;
+  if (loadingBusy || paused || researchOpen()) return;
   if (state.phase === "run") { advanceBuilds(dt * simSpeed); advanceRepairs(dt * simSpeed); runFrame(dt); }
   else if (state.phase === "place" || state.phase === "setup") {
     const sdt = dt * simSpeed;
@@ -292,6 +292,7 @@ canvas.onmousemove = event => {
 };
 canvas.onmouseleave = () => { state.hover = null; if (state.phase !== "run") draw(); };
 document.onkeydown = event => {
+  if (researchOpen()) return;
   const def = TOWER_TYPES[state.selected];
   const key = event.key.toLowerCase();
   // pointing at a built tranquilizer or floodlight: R / C turn that one; otherwise they set what you place next
@@ -320,7 +321,7 @@ let pmDownOnOverlay = false;
 $("pauseMenu").addEventListener("mousedown", e => { pmDownOnOverlay = e.target === $("pauseMenu"); });
 $("pauseMenu").addEventListener("click", e => { if (e.target === $("pauseMenu") && pmDownOnOverlay) setPaused(false); });
 document.addEventListener("keydown", e => {
-  if (state.phase === "home" || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (state.phase === "home" || researchOpen() || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   const swallow = () => { e.preventDefault(); if (document.activeElement && document.activeElement.tagName === "BUTTON") document.activeElement.blur(); };

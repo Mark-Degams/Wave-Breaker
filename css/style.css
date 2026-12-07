@@ -404,7 +404,7 @@ button:disabled { opacity: .45; cursor: default; }
   font-weight: 800;
   color: #fde68a;
 }
-#coinIcon { width: 28px; height: 28px; image-rendering: pixelated; }
+#coinIcon { width: 34px; height: 34px; image-rendering: pixelated; }
 #skipBtn {
   flex: 1 1 0;
   height: auto;
@@ -966,7 +966,7 @@ button:disabled { opacity: .45; cursor: default; }
   flex: 1;
   padding: 10px 12px;
   font-family: "Silkscreen", "Courier New", monospace;
-  font-size: 12px;
+  font-size: 14px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #fff;

@@ -661,13 +661,13 @@ function drawTower(t, disabled) {
 }
 
 function drawLabStatus(x, y, S) {
-  const a = state.research.active, text = a ? a.left + "d" : "-", w = text.length * 4 + 14;
+  const act = state.research.active, text = act.length ? act.map(a => researchDaysLeft(a) + "d").join(" ") : "-", w = text.length * 4 + 14;
   const cx = Math.round(x + S / 2 - w / 2), cy = y - 11;
   ctx.fillStyle = "#06090a";
   ctx.fillRect(cx - 1, cy - 1, w + 2, 11);
-  ctx.fillStyle = a ? "#4c3a8a" : "#1f2a26";
+  ctx.fillStyle = act.length ? "#4c3a8a" : "#1f2a26";
   ctx.fillRect(cx, cy, w, 9);
-  ctx.fillStyle = a ? "#ddd6fe" : "#6b7680";
+  ctx.fillStyle = act.length ? "#ddd6fe" : "#6b7680";
   ctx.fillRect(cx + 2, cy + 2, 3, 5);
   ctx.fillRect(cx + 1, cy + 6, 5, 1);
   drawPixelText(text, cx + 9, cy + 2, "#ffffff");
@@ -1019,7 +1019,7 @@ function towerRows(t) {
   else if (def.trap) rows.push(...trapRows(def));
   else if (def.crew) rows.push(["Repairs", STATION.rate + " hp/s per ranger"], ["Rangers", String(STATION.crew)], ["Work area", def.range + " tiles"]);
   else if (def.light) rows.push(t[3] >= CONE ? ["Mode", "Beam, " + def.cone.range + " tile cone"] : ["Mode", "Circle, " + def.range + " tile radius"], ...(t[3] >= CONE ? [["Facing", DIR_LABELS[t[3] - CONE]]] : []), ["Change", "Buttons below, or R / C while pointing at it"]);
-  else if (def.lab) rows.push(["Project", state.research.active ? RESEARCH[state.research.active.id].name + ", " + state.research.active.left + " day" + (state.research.active.left === 1 ? "" : "s") + " left" : "Idle"], ["Open", "Button below, or T"]);
+  else if (def.lab) rows.push(["Projects", state.research.active.length ? state.research.active.map(a => RESEARCH[a.id].name + " " + researchDaysLeft(a) + "d").join(", ") : "Idle"], ["Benches", state.research.active.length + " / " + researchSlots()], ["Progress", researchRate() + " day per day"], ["Open", "Button below, or T"]);
   else if (def.income) rows.push(["Income", "+$" + def.income + " per day"]);
   else if (rt.slow) rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Line", def.length + " tiles, pierces"], ["Facing", DIR_LABELS[t[3] || 0]], ["Slow", Math.round((1 - TRANQ.slow) * 100) + "% for " + TRANQ.time + " s"]);
   else if (def.single) rows.push(["Strike", dmg + " damage after a " + rt.lock + " s lock-on"], ["Drones", String(n)], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"]);
@@ -1036,6 +1036,7 @@ function openInspect(x, y) {
   const t = towerAt(x, y);
   if (!t) { closeInspect(); return; }
   const id = t[2], def = TOWER_TYPES[id];
+  if (def.lab && state.phase === "run") { state.message = "The Research center is locked while a day is running."; closeInspect(); draw(); return; }
   const meta = UNIT_META[id] || { label: def.name, info: def.info };
   inspectTower = t;
   $("imName").textContent = meta.label;

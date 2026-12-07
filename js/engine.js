@@ -11,7 +11,7 @@ function newMatch(depth) {
   Object.assign(state, {
     towers: [], wave: 0, lives: d.lives, maxLives: d.lives, gold: d.gold,
     selected: "post", dir: 0, hover: null, aiming: null, plan: null, lastPlan: null, candidates: [], bought: [], boughtAt: [], counter: {}, adapt: { clean: 0, boost: 0 },
-    heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), research: { levels: {}, active: null }, rt: null, countdown: SETUP_SECONDS, phase: "setup"
+    heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), research: freshResearch(), rt: null, countdown: SETUP_SECONDS, phase: "setup"
   });
 }
 
@@ -47,14 +47,14 @@ function crewStep(m, dt) {
     if (g.tgt) {
       busy = true;
       const t = g.tgt, tx = t[0] + 0.5, ty = t[1] + 0.5;
-      if (Math.hypot(tx - g.x, ty - g.y) > STATION.reach) walkStep(zone, g, tx, ty, STATION.speed * dt);
+      if (Math.hypot(tx - g.x, ty - g.y) > STATION.reach) walkStep(zone, g, tx, ty, STATION.speed * (1 + researchBonus("crews")) * dt);
       else {
         g.fight = true; g.face = tx >= g.x ? 1 : -1;
         t[4] = Math.min(TOWER_TYPES[t[2]].hp, towerHp(t) + STATION.rate * (1 + researchBonus("repair")) * dt);
       }
     } else if (Math.hypot(cx - g.x, cy - g.y) > 0.3) {
       busy = true;
-      walkStep(zone, g, cx, cy, STATION.speed * dt);   // nothing to repair: walk back to the station
+      walkStep(zone, g, cx, cy, STATION.speed * (1 + researchBonus("crews")) * dt);
     }
   }
   return busy;
@@ -181,7 +181,7 @@ function finishWave(sim, applyLives = true) {
   });
   if (applyLives) state.lives -= lost;
   // visitor centers that are still standing pay out too; kill bounty is paid per kill in realtime.js
-  const centers = state.towers.reduce((sum, t, i) => sum + (isBuilt(t) && sim.hp[i] > 0 ? TOWER_TYPES[t[2]].income || 0 : 0), 0);
+  const centers = Math.round(state.towers.reduce((sum, t, i) => sum + (isBuilt(t) && sim.hp[i] > 0 ? TOWER_TYPES[t[2]].income || 0 : 0), 0) * (1 + researchBonus("tourism")));
   const labUp = state.towers.some((t, i) => TOWER_TYPES[t[2]].lab && isBuilt(t) && sim.hp[i] > 0);
   const earned = Math.round((d.income + state.wave * INCOME_PER_DAY + centers) * incomeMult());
   state.gold += earned;
@@ -214,34 +214,58 @@ function finishWave(sim, applyLives = true) {
 }
 
 const hasLab = () => state.towers.some(t => TOWER_TYPES[t[2]].lab && isBuilt(t) && towerHp(t) > 0);
+
 function startResearch(id) {
   const R = state.research, def = RESEARCH[id];
   if (!def) return { ok: false, msg: "" };
+  if (state.phase === "run") return { ok: false, msg: "The lab is locked while a day is running." };
   if (!hasLab()) return { ok: false, msg: "You need a finished Research center." };
-  if (R.active) return { ok: false, msg: "The lab is already working on a project." };
+  if (R.active.some(a => a.id === id)) return { ok: false, msg: `${def.name} is already being researched.` };
+  if (R.active.length >= researchSlots()) return { ok: false, msg: "Every bench is busy." };
   const lv = researchLv(id);
   if (lv >= def.max) return { ok: false, msg: `${def.name} is fully researched.` };
-  R.active = { id, left: def.days[lv], total: def.days[lv] };
-  return { ok: true, msg: `Research started: ${def.name} ${lv + 1}, ${def.days[lv]} days.` };
+  if (!researchUnlocked(id)) return { ok: false, msg: "Research its prerequisites first." };
+  R.active.push({ id, left: def.days[lv], total: def.days[lv] });
+  return { ok: true, msg: `Research started: ${def.name} ${lv + 1}.` };
 }
-function cancelResearch() {
-  const a = state.research.active;
-  if (!a) return { ok: false, msg: "" };
-  state.research.active = null;
-  return { ok: true, msg: `Research on ${RESEARCH[a.id].name} cancelled; its progress is lost.` };
+
+function cancelResearch(id) {
+  const R = state.research, i = R.active.findIndex(a => a.id === id);
+  if (i < 0 || state.phase === "run") return { ok: false, msg: "" };
+  R.active.splice(i, 1);
+  return { ok: true, msg: `Research on ${RESEARCH[id].name} cancelled; its progress is lost.` };
 }
+
+function upgradeLab(key) {
+  const def = LAB_UPGRADE[key], lv = labLv(key);
+  if (!def) return { ok: false, msg: "" };
+  if (state.phase === "run") return { ok: false, msg: "The lab is locked while a day is running." };
+  if (!hasLab()) return { ok: false, msg: "You need a finished Research center." };
+  if (lv >= def.max) return { ok: false, msg: `${def.name} is at max level.` };
+  const cost = def.cost[lv];
+  if (state.gold < cost) return { ok: false, msg: `${def.name} costs $${cost}, you have $${state.gold}.` };
+  state.gold -= cost;
+  state.research.lab[key] = lv + 1;
+  return { ok: true, msg: `${def.name} upgraded to level ${lv + 1} for $${cost}.` };
+}
+
 function advanceResearch(labUp) {
-  const R = state.research, a = R.active;
-  if (!a) return { done: null, paused: false };
-  if (!labUp) return { done: null, paused: true };
-  if (--a.left > 0) return { done: null, paused: false };
-  R.active = null;
-  const level = R.levels[a.id] = researchLv(a.id) + 1;
-  if (a.id === "habitat") {
-    state.maxLives += RESEARCH.habitat.step;
-    state.lives = Math.min(state.maxLives, state.lives + RESEARCH.habitat.step);
-  }
-  return { done: { id: a.id, level }, paused: false };
+  const R = state.research, done = [];
+  if (!R.active.length) return { done, paused: false };
+  if (!labUp) return { done, paused: true };
+  const rate = researchRate();
+  R.active = R.active.filter(a => {
+    a.left -= rate;
+    if (a.left > 1e-9) return true;
+    const level = R.levels[a.id] = researchLv(a.id) + 1;
+    if (a.id === "habitat") {
+      state.maxLives += RESEARCH.habitat.step;
+      state.lives = Math.min(state.maxLives, state.lives + RESEARCH.habitat.step);
+    }
+    done.push({ id: a.id, level });
+    return false;
+  });
+  return { done, paused: false };
 }
 
 /* The AI adapts to how you did: two clean days in a row make it search one day deeper (or wider on Hard, which already

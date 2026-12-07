@@ -119,7 +119,7 @@ const canPlace = (type, x, y) => footTiles(type, x, y).every(([px, py]) =>
 const lvDmg = t => t[9] || 1;
 const lvSpd = t => t[10] || 1;
 const dmgMult = t => (1 + UPGRADE.dmg * (lvDmg(t) - 1)) * (1 + researchBonus("training"));
-const rateMult = t => 1 + UPGRADE.spd * (lvSpd(t) - 1);
+const rateMult = t => (1 + UPGRADE.spd * (lvSpd(t) - 1)) * (1 + researchBonus("tempo"));
 const attackers = t => 1 + UPGRADE.attackerAt.filter(n => lvDmg(t) + lvSpd(t) - 2 >= n).length;
 const powerMult = t => dmgMult(t) * rateMult(t) * attackers(t);
 const isUpgradable = t => UPGRADE.types.includes(t[2]);

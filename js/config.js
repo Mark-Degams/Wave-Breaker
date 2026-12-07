@@ -140,17 +140,30 @@ const UNLOCK = { runner: 1, porter: 3, rover: 5, medic: 7, tunneler: 9 };
 const UPGRADE = { maxLevel: 8, dmg: 0.18, spd: 0.12, cost: 0.6, grow: 0.5, attackerAt: [6, 12], types: ["post", "watch", "cannon", "sniper"] };
 
 const RESEARCH = {
-  speed:    { name: "Rapid construction", max: 3, days: [2, 3, 4], step: 0.15 },
-  prep:     { name: "Extended prep",      max: 3, days: [2, 3, 4], step: 6 },   
-  grants:   { name: "Conservation grants", max: 4, days: [2, 3, 3, 4], step: 0.1 },
-  supply:   { name: "Bulk supplies",      max: 3, days: [3, 3, 4], step: 0.06 },
-  repair:   { name: "Field repairs",      max: 3, days: [2, 3, 3], step: 0.3 }, 
-  training: { name: "Ranger training",    max: 3, days: [3, 4, 5], step: 0.06 },
-  salvage:  { name: "Salvage",            max: 2, days: [2, 3],    step: 0.1 },
-  habitat:  { name: "Habitat recovery",   max: 2, days: [3, 4],    step: 2 }
+  speed:    { name: "Rapid construction",  branch: "build",   at: [0, 0],   max: 3, days: [2, 3, 4],    step: 0.15 },
+  prep:     { name: "Extended prep",       branch: "build",   at: [0, 1],   req: [["speed", 1]],   max: 3, days: [2, 3, 4], step: 6 },
+  grants:   { name: "Conservation grants", branch: "econ",    at: [1.5, 0], max: 4, days: [2, 3, 3, 4], step: 0.1 },
+  supply:   { name: "Bulk supplies",       branch: "econ",    at: [1, 1],   req: [["grants", 1]],  max: 3, days: [3, 3, 4], step: 0.06 },
+  tourism:  { name: "Visitor programs",    branch: "econ",    at: [2, 1],   req: [["grants", 2]],  max: 2, days: [3, 4],    step: 0.4 },
+  salvage:  { name: "Salvage",             branch: "econ",    at: [1, 2],   req: [["supply", 1]],  max: 2, days: [2, 3],    step: 0.1 },
+  repair:   { name: "Field repairs",       branch: "support", at: [3.5, 0], max: 3, days: [2, 3, 3],    step: 0.3 },
+  crews:    { name: "Quick crews",         branch: "support", at: [3, 1],   req: [["repair", 1]],  max: 2, days: [2, 3],    step: 0.3 },
+  habitat:  { name: "Habitat recovery",    branch: "support", at: [4, 1],   req: [["repair", 2]],  max: 2, days: [3, 4],    step: 2 },
+  training: { name: "Ranger training",     branch: "defense", at: [5, 0],   max: 3, days: [3, 4, 5],    step: 0.06 },
+  tempo:    { name: "Sharpshooting",       branch: "defense", at: [5, 1],   req: [["training", 1]], max: 3, days: [3, 4, 5], step: 0.06 }
 };
+const LAB_UPGRADE = {
+  rate:  { name: "Throughput",  max: 3, cost: [60, 100, 150], step: 0.5 },
+  slots: { name: "Extra bench", max: 2, cost: [90, 150] }
+};
+const freshResearch = () => ({ levels: {}, active: [], lab: { rate: 0, slots: 0 } });
 const researchLv = id => (state.research && state.research.levels[id]) || 0;
+const labLv = key => (state.research && state.research.lab && state.research.lab[key]) || 0;
 const researchBonus = id => researchLv(id) * RESEARCH[id].step;
+const researchRate = () => 1 + labLv("rate") * LAB_UPGRADE.rate.step;
+const researchSlots = () => 1 + labLv("slots");
+const researchUnlocked = id => (RESEARCH[id].req || []).every(([r, lv]) => researchLv(r) >= lv);
+const researchDaysLeft = a => Math.max(1, Math.ceil(a.left / researchRate()));
 const buildTimeOf = type => Math.max(2, Math.round(BUILD_TIME[type] * (1 - researchBonus("speed"))));
 const buildWindow = () => BUILD_SECONDS + researchBonus("prep");
 const incomeMult = () => 1 + researchBonus("grants");
@@ -193,7 +206,7 @@ const state = {
   selected: "post", dir: 0, lightCone: false, hover: null, aiming: null,
   phase: "home",
   plan: null, lastPlan: null, candidates: [],
-  bought: [], boughtAt: [], research: { levels: {}, active: null },
+  bought: [], boughtAt: [], research: freshResearch(),
   counter: {}, adapt: { clean: 0, boost: 0 },
   rt: null, countdown: 0, message: ""
 };
