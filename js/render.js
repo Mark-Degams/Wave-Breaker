@@ -25,6 +25,52 @@ const UNIT_META = {
 
 const SQUAD_COLORS = ["#d97706", "#c0392b", "#8e44ad"];
 const WEATHER_TINT = { heat: "rgba(255, 150, 40, 0.08)", cold: "rgba(150, 200, 255, 0.14)", fog: "rgba(235, 240, 245, 0.32)", storm: "rgba(40, 55, 90, 0.2)" };
+/* Time of day while a day is running (poachers on the move): Easy is plain morning light, Normal is sunset, Hard is night.
+   Building always happens in the morning, so the tint fades in when the day starts and fades out when it ends.
+   mul: colour multiplied over the map at `alpha`; glow: warm haze on top; lamp: how bright floodlights shine. */
+const DAY_THEME = {
+  1: { name: "Morning", mul: null },
+  2: { name: "Sunset", mul: [255, 168, 105], alpha: 0.6, glow: "rgba(255, 130, 30, 0.10)", lamp: 0.3 },
+  3: { name: "Night",  mul: [55, 75, 145],   alpha: 0.88, glow: null, lamp: 0.55 }
+};
+let todAmt = 0, todLast = 0;
+function drawTimeOfDay() {
+  const now = performance.now(), dt = Math.min(0.2, Math.max(0, (now - (todLast || now)) / 1000));
+  todLast = now;
+  if (state.phase === "setup" && state.wave === 0) todAmt = 0;   // a fresh game always starts in daylight
+  const target = state.phase === "run" ? 1 : 0;
+  todAmt += Math.sign(target - todAmt) * Math.min(Math.abs(target - todAmt), dt / 1.5);
+  const th = DAY_THEME[state.depth];
+  if (!th || !th.mul || todAmt <= 0.001) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  ctx.globalAlpha = th.alpha * todAmt;
+  ctx.fillStyle = `rgb(${th.mul.join(",")})`;
+  ctx.fillRect(0, 0, BASE_PX, BASE_PX);
+  ctx.restore();
+  if (th.glow) {
+    ctx.save();
+    ctx.globalAlpha = todAmt;
+    ctx.fillStyle = th.glow;
+    ctx.fillRect(0, 0, BASE_PX, BASE_PX);
+    ctx.restore();
+  }
+  // floodlights shine once it gets dark
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const t of state.towers) {
+    const def = TOWER_TYPES[t[2]];
+    if (!def.light || !isBuilt(t) || towerHp(t) <= 0) continue;
+    const cx = (t[0] + 0.5) * TILE, cy = (t[1] + 0.5) * TILE, r = def.range * TILE;
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+    g.addColorStop(0, `rgba(255, 236, 160, ${th.lamp * todAmt})`);
+    g.addColorStop(1, "rgba(255, 236, 160, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+  ctx.restore();
+}
+
 const TOWER_SPRITE = { cannon: "cannon_0", sniper: "drone_base" };
 const UNIT_SPRITE = { hunter: "e_hunter", runner: "e_runner", porter: "e_porter", saboteur: "e_saboteur", boss: "e_boss", rover: "e_rover", medic: "e_medic", tunneler: "e_tunneler", warlord: "e_warlord" };
 const UNIT_PIP = { rover: "#f59e0b", medic: "#22c55e", tunneler: "#a16207", warlord: "#a855f7" };
@@ -1199,6 +1245,7 @@ function drawScene(pos) {
     ctx.fillStyle = WEATHER_TINT[WX.type];
     ctx.fillRect(0, 0, BASE_PX, BASE_PX);
   }
+  drawTimeOfDay();
   if (state.rt) drawEnemies(state.rt);
   if (typeof FX !== "undefined") FX.drawAir(ctx);
 }

@@ -170,7 +170,7 @@ function handleCanvasClick(event) {
 function runDay() {
   if (state.phase !== "place" && state.phase !== "setup") return;
   if (!state.plan) return;   // the AI is still planning in the background
-  // skipping the countdown also fast-forwards construction and repairs by the time skipped
+  // skipping the countdown also fast-forwards construction and healing by the time skipped
   const skipped = Math.max(0, state.countdown);
   if (skipped > 0) { advanceBuilds(skipped); advanceRepairs(skipped); }
   state.phase = "run";
@@ -250,8 +250,8 @@ function loop(now) {
   else if (state.phase === "place" || state.phase === "setup") {
     const sdt = dt * simSpeed;
     advanceBuilds(sdt);
-    const crewBusy = advanceRepairs(sdt);
-    if ((crewBusy || state.towers.some(t => t[6] > 0)) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }
+    const healed = advanceRepairs(sdt);
+    if ((healed || state.towers.some(t => t[6] > 0)) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }
     state.countdown -= sdt;
     if (state.countdown <= 0) runDay();   // waits (does nothing) while the AI is still planning
     updateCountdownUI();
