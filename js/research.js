@@ -1,6 +1,6 @@
 "use strict";
 
-const RESEARCH_ICON = { speed: "\u2692", prep: "\u23F1", grants: "$", supply: "%", tourism: "\u2605", salvage: "\u267B", repair: "+", crews: "\u00BB", habitat: "\u2665", training: "\u2694", tempo: "\u25B6" };
+const RESEARCH_ICON = { speed: "\u2692", prep: "\u23F1", grants: "$", supply: "%", tourism: "\u2605", salvage: "\u267B", repair: "+", crews: "\u00BB", habitat: "\u2665", training: "\u2694", tempo: "\u25B6", forge: "\u2699" };
 const RESEARCH_BRANCH = { build: "Construction", econ: "Economy", support: "Support", defense: "Defense" };
 const pct = v => Math.round(v * 100) + "%";
 const RESEARCH_TEXT = {
@@ -9,12 +9,13 @@ const RESEARCH_TEXT = {
   grants:   lv => lv ? "+" + pct(lv * RESEARCH.grants.step) + " end-of-day income" : "Normal income",
   supply:   lv => lv ? "Towers cost " + pct(lv * RESEARCH.supply.step) + " less (not fences or traps)" : "Normal tower prices",
   tourism:  lv => lv ? "Visitor centers earn +" + pct(lv * RESEARCH.tourism.step) : "Normal visitor center income",
-  salvage:  lv => "Selling refunds " + pct(Math.min(0.9, SELL_REFUND + lv * RESEARCH.salvage.step)) + " of what you paid",
+  salvage:  lv => "Selling refunds " + pct(Math.min(1, SELL_REFUND + lv * RESEARCH.salvage.step)) + " of what you paid",
   repair:   lv => lv ? "Station crews repair " + pct(lv * RESEARCH.repair.step) + " faster" : "Normal repair speed",
   crews:    lv => lv ? "Station crews walk " + pct(lv * RESEARCH.crews.step) + " faster" : "Normal crew walking speed",
   habitat:  lv => lv ? "+" + lv * RESEARCH.habitat.step + " wildlife in the reserve" : "Normal wildlife count",
   training: lv => lv ? "+" + pct(lv * RESEARCH.training.step) + " damage for every patrol" : "Normal damage",
-  tempo:    lv => lv ? "+" + pct(lv * RESEARCH.tempo.step) + " fire rate for every patrol" : "Normal fire rate"
+  tempo:    lv => lv ? "+" + pct(lv * RESEARCH.tempo.step) + " fire rate for every patrol" : "Normal fire rate",
+  forge:    lv => lv ? "Patrol upgrades cost " + pct(lv * RESEARCH.forge.step) + " less" : "Normal upgrade prices"
 };
 
 const NODE_W = 158, NODE_H = 146, COL_W = 172, ROW_H = 172, PAD = 8;

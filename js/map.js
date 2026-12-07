@@ -125,7 +125,7 @@ const powerMult = t => dmgMult(t) * rateMult(t) * attackers(t);
 const isUpgradable = t => UPGRADE.types.includes(t[2]);
 function upgradeCost(t, track) {
   const lv = track === "dmg" ? lvDmg(t) : lvSpd(t);
-  return lv >= UPGRADE.maxLevel ? null : Math.round(TOWER_TYPES[t[2]].cost * UPGRADE.cost * (1 + UPGRADE.grow * (lv - 1)));
+  return lv >= UPGRADE.maxLevel ? null : Math.round(TOWER_TYPES[t[2]].cost * UPGRADE.cost * (1 + UPGRADE.grow * (lv - 1)) * (1 - researchBonus("forge")));
 }
 
 const isSolid = type => type === MOUNTAIN || type === RIVER;

@@ -25,16 +25,16 @@ const TOWER_TYPES = {
                info: "One use. The first poacher to step on it springs it: that poacher and up to 2 close by are slowed to a quarter speed for 4 s. Put it on their path; bridges work." },
   spiketrap: { cat: "barrier", name: "Spike trap", cost: 12, dmg: 12, shape: "circle", range: 0, trap: true, wear: 0.5, hp: 60, threat: 1, color: "#9ca3af",
                info: "Hurts every poacher that steps on it. Each point of damage it deals wears down its own health, and it breaks at 0. Ranger stations repair it." },
-  medic:  { cat: "support", name: "Ranger station",     cost: 40, dmg: 0,  shape: "circle",  range: 8, support: true, crew: true, walker: true, threat: 0, hp: 60, color: "#22c55e",
+  medic:  { cat: "support", name: "Ranger station",     cost: 32, dmg: 0,  shape: "circle",  range: 8, support: true, crew: true, walker: true, threat: 0, hp: 60, color: "#22c55e",
             info: "Two rangers walk out to repair damaged patrols within 8 tiles. They are slow on foot and can't cross water or mountains." },
-  tranq:  { cat: "tower", name: "Tranquilizer turret", cost: 30, dmg: 4,  shape: "forward", length: 9, half: 0, ranged: true, threat: 0.8, hp: 60, color: "#7c3aed",
+  tranq:  { cat: "tower", name: "Tranquilizer turret", cost: 26, dmg: 4,  shape: "forward", length: 9, half: 0, ranged: true, threat: 0.8, hp: 60, color: "#7c3aed",
             info: "Fires darts down a 9-tile line in front of it (R rotates). Each dart pierces: it hits every poacher on the line. A hit halves a poacher's speed for 2.5 s." },
-  light:  { cat: "support", name: "Floodlight",         cost: 30, dmg: 0,  shape: "circle",  range: 4, support: true, light: true, threat: 0, hp: 50, color: "#facc15",
+  light:  { cat: "support", name: "Floodlight",         cost: 16, dmg: 0,  shape: "circle",  range: 4, support: true, light: true, threat: 0, hp: 50, color: "#facc15",
             cone: { range: 8, spread: 0.6 },
             info: "Two modes. Circle: lights 4 tiles all around. Beam: a cone 8 tiles long in one direction (R rotates, C or a click on it switches mode). Poachers in the light can't hide in forest, so ranged shots at them don't miss." },
-  center: { cat: "support", name: "Visitor center",     cost: 45, dmg: 0,  shape: "circle",  range: 0, support: true, income: 6, threat: 0, hp: 40, color: "#f59e0b",
+  center: { cat: "support", name: "Visitor center",     cost: 38, dmg: 0,  shape: "circle",  range: 0, support: true, income: 6, threat: 0, hp: 40, color: "#f59e0b",
             info: "Earns +$6 at the end of every day while it stands. Fragile, and saboteurs will go for it." },
-  lab:    { cat: "support", name: "Research center",    cost: 70, dmg: 0,  shape: "circle",  range: 0, support: true, lab: true, size: 2, max: 1, threat: 0, hp: 50, color: "#a78bfa",
+  lab:    { cat: "support", name: "Research center",    cost: 55, dmg: 0,  shape: "circle",  range: 0, support: true, lab: true, size: 2, max: 1, threat: 0, hp: 50, color: "#a78bfa",
             info: "A laboratory (one per reserve). Open it to research permanent upgrades: they cost days, not money. A day only counts while the lab is standing, so protect it." }
 };
 /* shop tabs: every TOWER_TYPES entry has cat: one of these ids. A tab with no towers is hidden, so a new category only needs a line here
@@ -58,7 +58,7 @@ const SAB_DMG = 10;
 const SAB_REACH = 2;
 const AIM_R = 2;
 
-const PRICE_STEP = 0.08;
+const PRICE_STEP = 0.12;
 const SELL_REFUND = 0.5;
 const REPAIR_RATE = 0.5;
 const PROTECT_RADIUS = 1;
@@ -137,20 +137,21 @@ const TRAITS = {
 const UNLOCK = { runner: 1, porter: 3, rover: 5, medic: 7, tunneler: 9 };
 
 /* upgrades: two tracks per patrol (damage, speed), each up to maxLevel. Extra attackers unlock when the two levels add up to attackerAt[n]. */
-const UPGRADE = { maxLevel: 8, dmg: 0.18, spd: 0.12, cost: 0.6, grow: 0.5, attackerAt: [6, 12], types: ["post", "watch", "cannon", "sniper"] };
+const UPGRADE = { maxLevel: 8, dmg: 0.22, spd: 0.15, cost: 0.4, grow: 0.35, attackerAt: [4, 9], types: ["post", "watch", "cannon", "sniper"] };
 
 const RESEARCH = {
-  speed:    { name: "Rapid construction",  branch: "build",   at: [0, 0],   max: 3, days: [2, 3, 4],    step: 0.15 },
-  prep:     { name: "Extended prep",       branch: "build",   at: [0, 1],   req: [["speed", 1]],   max: 3, days: [2, 3, 4], step: 6 },
-  grants:   { name: "Conservation grants", branch: "econ",    at: [1.5, 0], max: 4, days: [2, 3, 3, 4], step: 0.1 },
-  supply:   { name: "Bulk supplies",       branch: "econ",    at: [1, 1],   req: [["grants", 1]],  max: 3, days: [3, 3, 4], step: 0.06 },
-  tourism:  { name: "Visitor programs",    branch: "econ",    at: [2, 1],   req: [["grants", 2]],  max: 2, days: [3, 4],    step: 0.4 },
-  salvage:  { name: "Salvage",             branch: "econ",    at: [1, 2],   req: [["supply", 1]],  max: 2, days: [2, 3],    step: 0.1 },
-  repair:   { name: "Field repairs",       branch: "support", at: [3.5, 0], max: 3, days: [2, 3, 3],    step: 0.3 },
-  crews:    { name: "Quick crews",         branch: "support", at: [3, 1],   req: [["repair", 1]],  max: 2, days: [2, 3],    step: 0.3 },
-  habitat:  { name: "Habitat recovery",    branch: "support", at: [4, 1],   req: [["repair", 2]],  max: 2, days: [3, 4],    step: 2 },
-  training: { name: "Ranger training",     branch: "defense", at: [5, 0],   max: 3, days: [3, 4, 5],    step: 0.06 },
-  tempo:    { name: "Sharpshooting",       branch: "defense", at: [5, 1],   req: [["training", 1]], max: 3, days: [3, 4, 5], step: 0.06 }
+  speed:    { name: "Rapid construction",  branch: "build",   at: [0, 0],   max: 3, days: [3, 4, 6],          step: 0.15 },
+  prep:     { name: "Extended prep",       branch: "build",   at: [0, 1],   req: [["speed", 1]],   max: 3, days: [3, 5, 7], step: 6 },
+  grants:   { name: "Conservation grants", branch: "econ",    at: [1.5, 0], max: 6, days: [3, 4, 5, 6, 8, 10], step: 0.08 },
+  supply:   { name: "Bulk supplies",       branch: "econ",    at: [1, 1],   req: [["grants", 1]],  max: 4, days: [4, 5, 6, 8],    step: 0.05 },
+  tourism:  { name: "Visitor programs",    branch: "econ",    at: [2, 1],   req: [["grants", 2]],  max: 4, days: [4, 5, 7, 9],    step: 0.25 },
+  salvage:  { name: "Salvage",             branch: "econ",    at: [1, 2],   req: [["supply", 1]],  max: 5, days: [3, 4, 6, 9, 20], step: 0.1 },
+  repair:   { name: "Field repairs",       branch: "support", at: [3.5, 0], max: 4, days: [3, 4, 5, 7],    step: 0.3 },
+  crews:    { name: "Quick crews",         branch: "support", at: [3, 1],   req: [["repair", 1]],  max: 3, days: [3, 4, 6],       step: 0.3 },
+  habitat:  { name: "Habitat recovery",    branch: "support", at: [4, 1],   req: [["repair", 2]],  max: 4, days: [4, 5, 7, 9],    step: 1 },
+  training: { name: "Ranger training",     branch: "defense", at: [5, 0],   max: 5, days: [4, 5, 6, 8, 10], step: 0.06 },
+  tempo:    { name: "Sharpshooting",       branch: "defense", at: [5, 1],   req: [["training", 1]], max: 5, days: [4, 5, 6, 8, 10], step: 0.06 },
+  forge:    { name: "Efficient upgrades",  branch: "defense", at: [6, 1],   req: [["training", 1]], max: 5, days: [3, 4, 6, 8, 10], step: 0.06 }
 };
 const LAB_UPGRADE = {
   rate:  { name: "Throughput",  max: 3, cost: [60, 100, 150], step: 0.5 },
@@ -167,7 +168,7 @@ const researchDaysLeft = a => Math.max(1, Math.ceil(a.left / researchRate()));
 const buildTimeOf = type => Math.max(2, Math.round(BUILD_TIME[type] * (1 - researchBonus("speed"))));
 const buildWindow = () => BUILD_SECONDS + researchBonus("prep");
 const incomeMult = () => 1 + researchBonus("grants");
-const sellRefund = () => Math.min(0.9, SELL_REFUND + researchBonus("salvage"));
+const sellRefund = () => Math.min(1, SELL_REFUND + researchBonus("salvage"));
 
 const WEATHER = {
   clear:   { name: "Clear",     note: "No effect." },
