@@ -122,6 +122,27 @@ function upgradeTower(t, track) {
   return { ok: true, msg: `${TOWER_TYPES[t[2]].name} ${track === "dmg" ? "damage" : "speed"} upgraded to level ${level} for $${cost}.` + (attackers(t) > before ? " Extra attacker unlocked!" : "") };
 }
 
+/* Built towers that point somewhere can be turned at any time, free. Net launchers aim instead (setAim). */
+const DIR_NAMES = ["north", "east", "south", "west"];
+const canRotate = t => { const d = TOWER_TYPES[t[2]]; return isBuilt(t) && (d.shape === "forward" || (!!d.cone && t[3] >= CONE)); };
+function rotateTower(t) {
+  if (!canRotate(t)) return { ok: false, msg: "" };
+  const d = TOWER_TYPES[t[2]];
+  t[3] = d.cone ? CONE + (t[3] - CONE + 1) % 4 : ((t[3] || 0) + 1) % 4;
+  return { ok: true, msg: `${d.name} now facing ${DIR_NAMES[d.cone ? t[3] - CONE : t[3]]}.` };
+}
+function toggleLightMode(t) {
+  if (!TOWER_TYPES[t[2]].cone || !isBuilt(t)) return { ok: false, msg: "" };
+  t[3] = t[3] >= CONE ? 0 : CONE + state.dir;
+  return { ok: true, msg: t[3] >= CONE ? `Floodlight set to beam, facing ${DIR_NAMES[t[3] - CONE]}.` : "Floodlight set to circle." };
+}
+/* a built floodlight cycles: circle -> beam up -> right -> down -> left -> circle (free, any time) */
+function cycleLightMode(t) {
+  if (!isBuilt(t)) return { ok: false, msg: "Still under construction." };
+  t[3] = t[3] >= CONE + 3 ? 0 : t[3] >= CONE ? t[3] + 1 : CONE;
+  return { ok: true, msg: t[3] >= CONE ? `Floodlight beam facing ${DIR_NAMES[t[3] - CONE]}.` : "Floodlight set to circle." };
+}
+
 function setAim(t, ax, ay) {
   if (!inBounds(ax, ay) || !aimInRange(t, ax, ay)) return { ok: false, msg: `Out of range: it reaches ${TOWER_TYPES[t[2]].range} tiles.` };
   t[7] = ax; t[8] = ay;

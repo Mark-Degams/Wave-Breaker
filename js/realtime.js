@@ -16,7 +16,7 @@ const RT_TOWER = {
   watch:  { cd: 0.5, dmg: 4,  speed: 26, pick: "front", ranged: true },
   cannon: { cd: 2.4, dmg: 36, speed: 5,  pick: "front", splash: 1.3, fixed: true, zone: true, ranged: true },
   sniper: { cd: 0.8, dmg: 100, speed: 9, pick: "tank", drone: true, lock: 2 },
-  tranq:  { cd: 1.4, dmg: 4,  speed: 22, pick: "front", ranged: true, slow: true }
+  tranq:  { cd: 1.4, dmg: 4,  speed: 22, pick: "front", ranged: true, slow: true, pierce: true }
 };
 
 /* ---- walking for human crews (patrol rangers, ranger station) ----
@@ -280,6 +280,12 @@ function rtTowers(rt, dt) {
         if (!target) break;
         picked.push(target);
         const sx = t[0] + 0.5, sy = t[1] + 0.5;
+        if (cfg.pierce) {   // a dart that flies the whole line in front of the turret and hits everyone on it
+          const [dx, dy] = DIRS[t[3] || 0], len = Math.floor(TOWER_TYPES[t[2]].length * (FT === FOG_FOOT ? WEATHER.fog.range : 1) + 1e-9) + 0.5;
+          rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: sx + dx * len, ty: sy + dy * len, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: 0, fixed: true, ranged: true, slow: true, src: t, line: { dx, dy, left: len }, hit: new Set() });
+          if (typeof FX !== "undefined") FX.shot(t[2]);
+          continue;
+        }
         rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: cfg.splash || 0, fixed: !!cfg.fixed, ranged: !!cfg.ranged, slow: !!cfg.slow, src: t });
         if (typeof FX !== "undefined") FX.shot(t[2]);
       }
@@ -444,6 +450,24 @@ function rtMiss(rt, s, r) {
 function rtShots(rt, dt) {
   const live = [];
   for (const s of rt.shots) {
+    if (s.line) {   // piercing dart: sweeps along its line and hurts every poacher it passes through, once each
+      const { dx, dy } = s.line, move = Math.min(s.speed * dt, s.line.left);
+      s.ox = s.x; s.oy = s.y;
+      for (const r of rt.units) {
+        if (!rtActive(r) || s.hit.has(r)) continue;
+        const rx = r.x - s.ox, ry = r.y - s.oy, along = rx * dx + ry * dy, lat = Math.abs(-rx * dy + ry * dx);
+        if (lat > 0.5 || along < -1e-6 || along >= move) continue;
+        s.hit.add(r);
+        rt.fx.push({ k: "ring", x: r.x, y: r.y, r: 0.4, age: 0 });
+        if (!rtMiss(rt, s, r)) {
+          rtHurt(rt, r, s.dmg, s.src);
+          if (rtActive(r)) r.tranq = TRANQ.time;
+        }
+      }
+      s.x += dx * move; s.y += dy * move; s.line.left -= move;
+      if (s.line.left > 1e-6) live.push(s);
+      continue;
+    }
     if (!s.fixed) {
       if (rtActive(s.tgt)) { s.tx = s.tgt.x; s.ty = s.tgt.y; }
       else if (!s.splash) continue;

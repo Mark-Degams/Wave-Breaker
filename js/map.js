@@ -11,6 +11,18 @@ const distSq = (x1, y1, x2, y2) => (x1 - x2) ** 2 + (y1 - y2) ** 2;
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 /* slot 4 of a footprint table is the high-ground footprint (a lookout on a mountain: longer reach, bigger blind zone) */
 const HIGH = 4;
+/* floodlight beam mode: slots 5..8 are the cone facing up, right, down, left (slot 0 stays the circle) */
+const CONE = 5;
+function coneTiles(range, spread, dir) {
+  const list = [], reach = Math.ceil(range), [fx, fy] = DIRS[dir], px = -fy, py = fx;
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      const d2 = dx * dx + dy * dy, f = dx * fx + dy * fy, s = dx * px + dy * py;
+      if (d2 <= 2.25 || (f >= 0 && d2 <= range * range + 1e-9 && Math.abs(s) <= f * spread + 0.5)) list.push([dx, dy]);   // d2 <= 2.25: the 3x3 around the lamp is always lit
+    }
+  }
+  return list;
+}
 function circleTiles(r, hole) {
   const list = [], reach = Math.ceil(r);
   for (let dy = -reach; dy <= reach; dy++) {
@@ -37,6 +49,12 @@ function buildFoot(scale) {
       }
       table[id].push({ list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) });
     }
+    if (def.cone) {
+      for (let dir = 0; dir < 4; dir++) {
+        const list = coneTiles(def.cone.range * scale, def.cone.spread, dir);
+        table[id][CONE + dir] = { list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) };
+      }
+    }
     if (def.high) {
       const list = circleTiles(def.range * scale * def.high.range, (def.hole || 0) * (def.high.hole || 1));
       table[id][HIGH] = { list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) };
@@ -51,6 +69,7 @@ let FT = FOOT;
 function footFor(type, x, y, dir = 0) {
   const def = TOWER_TYPES[type];
   if (def.high && state.terrain[tileId(x, y)] === MOUNTAIN) return HIGH;
+  if (def.cone) return state.lightCone ? CONE + dir : 0;
   return def.shape === "forward" || def.aim ? dir : 0;
 }
 const inTowerRange = (x, y, t) => FT[t[2]][t[3] || 0].set.has((x - t[0]) * 64 + (y - t[1]));

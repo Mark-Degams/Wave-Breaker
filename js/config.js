@@ -23,10 +23,11 @@ const TOWER_TYPES = {
             info: "Must be cut through. Can go on bridges." },
   medic:  { name: "Ranger station",     cost: 40, dmg: 0,  shape: "circle",  range: 8, support: true, crew: true, walker: true, threat: 0, hp: 60, color: "#22c55e",
             info: "Two rangers walk out to repair damaged patrols within 8 tiles. They are slow on foot and can't cross water or mountains." },
-  tranq:  { name: "Tranquilizer turret", cost: 30, dmg: 4,  shape: "forward", length: 5, half: 1, ranged: true, threat: 0.8, hp: 60, color: "#7c3aed",
-            info: "Fires darts at poachers in a 5x3 strip in front of it (R rotates). A hit halves the poacher's speed for 2.5 s." },
+  tranq:  { name: "Tranquilizer turret", cost: 30, dmg: 4,  shape: "forward", length: 9, half: 0, ranged: true, threat: 0.8, hp: 60, color: "#7c3aed",
+            info: "Fires darts down a 9-tile line in front of it (R rotates). Each dart pierces: it hits every poacher on the line. A hit halves a poacher's speed for 2.5 s." },
   light:  { name: "Floodlight",         cost: 30, dmg: 0,  shape: "circle",  range: 4, support: true, light: true, threat: 0, hp: 50, color: "#facc15",
-            info: "Lights up 4 tiles around it: poachers inside can't hide in forest, so ranged shots at them don't miss." },
+            cone: { range: 8, spread: 0.6 },
+            info: "Two modes. Circle: lights 4 tiles all around. Beam: a cone 8 tiles long in one direction (R rotates, C or a click on it switches mode). Poachers in the light can't hide in forest, so ranged shots at them don't miss." },
   center: { name: "Visitor center",     cost: 45, dmg: 0,  shape: "circle",  range: 0, support: true, income: 6, threat: 0, hp: 40, color: "#f59e0b",
             info: "Earns +$6 at the end of every day while it stands. Fragile, and saboteurs will go for it." }
 };
@@ -152,7 +153,7 @@ const state = {
   ai: { ...AI_BASE },
   model: null,
   depth: 2, maxLives: 12, lives: 12, wave: 0, gold: 90,
-  selected: "post", dir: 0, hover: null, aiming: null,
+  selected: "post", dir: 0, lightCone: false, hover: null, aiming: null,
   phase: "home",
   plan: null, lastPlan: null, candidates: [],
   bought: [], boughtAt: [],

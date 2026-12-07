@@ -18,8 +18,8 @@ const UNIT_META = {
   sniper: { label: "Drone",        color: "#1f2937", info: "Long-range tracker. Locks onto highest-evasion poachers." },
   wall:   { label: "Fence Line",   color: "#718096", info: "Blocks & delays poachers until they break through." },
   medic:  { label: "Ranger Station", color: "#22c55e", info: "Two rangers walk out to repair damaged patrols within 8 tiles. Slow, and they can't cross water or mountains." },
-  tranq:  { label: "Tranquilizer", color: "#7c3aed", info: "Darts down a 5x3 strip in front (R rotates). A hit halves a poacher's speed for 2.5 s." },
-  light:  { label: "Floodlight",   color: "#facc15", info: "Lights 4 tiles around it: poachers inside can't hide in forest." },
+  tranq:  { label: "Tranquilizer", color: "#7c3aed", info: "Darts pierce a 9-tile line in front (R rotates), hitting every poacher on it. A hit halves a poacher's speed for 2.5 s." },
+  light:  { label: "Floodlight",   color: "#facc15", info: "Circle: lights 4 tiles around. Beam: a cone 8 tiles long (R rotates, C switches mode). Poachers inside can't hide in forest." },
   center: { label: "Visitor Center", color: "#f59e0b", info: "Earns +$6 at the end of every day while it stands." }
 };
 
@@ -61,12 +61,30 @@ function drawTimeOfDay() {
   for (const t of state.towers) {
     const def = TOWER_TYPES[t[2]];
     if (!def.light || !isBuilt(t) || towerHp(t) <= 0) continue;
-    const cx = (t[0] + 0.5) * TILE, cy = (t[1] + 0.5) * TILE, r = def.range * TILE;
+    const beam = def.cone && t[3] >= CONE;
+    const cx = (t[0] + 0.5) * TILE, cy = (t[1] + 0.5) * TILE, r = (beam ? def.cone.range : def.range) * TILE;
+    ctx.save();
+    if (beam) {
+      const [fx, fy] = DIRS[t[3] - CONE], a = Math.atan2(fy, fx), h = Math.atan(def.cone.spread);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, a - h, a + h);
+      ctx.closePath();
+      ctx.clip();
+    }
     const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
     g.addColorStop(0, `rgba(255, 236, 160, ${th.lamp * todAmt})`);
     g.addColorStop(1, "rgba(255, 236, 160, 0)");
     ctx.fillStyle = g;
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+    if (beam) {   // the 3x3 round the lamp itself
+      const r2 = 1.5 * TILE, g2 = ctx.createRadialGradient(cx, cy, 1, cx, cy, r2);
+      g2.addColorStop(0, `rgba(255, 236, 160, ${th.lamp * todAmt})`);
+      g2.addColorStop(1, "rgba(255, 236, 160, 0)");
+      ctx.fillStyle = g2;
+      ctx.fillRect(cx - r2, cy - r2, r2 * 2, r2 * 2);
+    }
   }
   ctx.restore();
 }
@@ -838,9 +856,9 @@ function towerStats(id) {
   const rows = [["Cost", "$" + towerPrice(id)], ["Build time", BUILD_TIME[id] + " s"], ["Health", def.hp + " hp"]];
   if (def.wall) rows.push(["Effect", "Must be cut through"]);
   else if (def.crew) rows.push(["Repairs", STATION.rate + " hp/s per ranger"], ["Rangers", String(STATION.crew)], ["Work area", def.range + " tiles"], ["Note", "Walks there on foot: slow, can't cross water or mountains"]);
-  else if (def.light) rows.push(["Light radius", def.range + " tiles"], ["Effect", "No forest cover for poachers inside"]);
+  else if (def.light) rows.push(["Circle mode", def.range + " tile radius"], ["Beam mode", def.cone.range + " tile cone (R rotates)"], ["Switch", "C, or click the built lamp"], ["Effect", "No forest cover for poachers inside"]);
   else if (def.income) rows.push(["Income", "+$" + def.income + " per day"], ["Note", "Fragile: keep it behind your patrols"]);
-  else if ((RT_TOWER[id] || {}).slow) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Strip", def.length + " × " + (2 * def.half + 1) + " tiles in front (R rotates)"], ["Slow", Math.round((1 - TRANQ.slow) * 100) + "% for " + TRANQ.time + " s"], ["Note", "Darts can miss in forest"]);
+  else if ((RT_TOWER[id] || {}).slow) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Line", def.length + " tiles in front, pierces (R rotates)"], ["Slow", Math.round((1 - TRANQ.slow) * 100) + "% for " + TRANQ.time + " s"], ["Note", "Darts can miss in forest"]);
   else if (def.single) rows.push(["Strike", RT_TOWER[id].dmg + " damage after a " + RT_TOWER[id].lock + " s lock-on"], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"], ["Rearm", RT_TOWER[id].cd + " s once the drone is home"]);
   else if (def.aim) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Launch range", def.range + " tiles"], ["Target zone", AIM_R + " tile radius, you aim it"], ["Note", "Far shots can miss"]);
   else if ((RT_TOWER[id] || {}).roam) rows.push(["Damage", RANGER.count + " rangers × " + RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
@@ -886,6 +904,10 @@ const inspectEl = (() => {
         <button id="imUpDmg"></button>
         <button id="imUpSpd"></button>
       </div>
+      <div class="im-actions" id="imTune">
+        <button id="imMode"></button>
+        <button id="imRotate">Rotate</button>
+      </div>
       <div class="im-actions">
         <button id="imAim">Aim</button>
         <button id="imRepair"></button>
@@ -904,9 +926,9 @@ function towerRows(t) {
   if (isUpgradable(t)) rows.push(["Levels", `damage ${lvDmg(t)} · speed ${lvSpd(t)}`]);
   if (def.wall) rows.push(["Effect", "Must be cut through"]);
   else if (def.crew) rows.push(["Repairs", STATION.rate + " hp/s per ranger"], ["Rangers", String(STATION.crew)], ["Work area", def.range + " tiles"]);
-  else if (def.light) rows.push(["Light radius", def.range + " tiles"]);
+  else if (def.light) rows.push(t[3] >= CONE ? ["Mode", "Beam, " + def.cone.range + " tile cone"] : ["Mode", "Circle, " + def.range + " tile radius"], ...(t[3] >= CONE ? [["Facing", DIR_LABELS[t[3] - CONE]]] : []), ["Change", "Buttons below, or R / C while pointing at it"]);
   else if (def.income) rows.push(["Income", "+$" + def.income + " per day"]);
-  else if (rt.slow) rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Strip", def.length + " × " + (2 * def.half + 1) + " tiles"], ["Slow", Math.round((1 - TRANQ.slow) * 100) + "% for " + TRANQ.time + " s"]);
+  else if (rt.slow) rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Line", def.length + " tiles, pierces"], ["Facing", DIR_LABELS[t[3] || 0]], ["Slow", Math.round((1 - TRANQ.slow) * 100) + "% for " + TRANQ.time + " s"]);
   else if (def.single) rows.push(["Strike", dmg + " damage after a " + rt.lock + " s lock-on"], ["Drones", String(n)], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"]);
   else if (def.aim) rows.push(["Damage", dmg + " every " + cd + " s (splash)" + (n > 1 ? " × " + n : "")], ["Launch range", def.range + " tiles"], ["Aim", aimOf(t).join(", ")]);
   else if (rt.roam) rows.push(["Damage", (RANGER.count + n - 1) + " rangers × " + dmg + " every " + cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
@@ -934,6 +956,7 @@ function openInspect(x, y) {
   inspectDragged = false;
   inspectEl.hidden = false;
   $("imAim").style.display = def.aim ? "" : "none";
+  $("imTune").style.display = def.cone || def.shape === "forward" ? "" : "none";
   $("imUpgrades").style.display = isUpgradable(t) ? "" : "none";
   tooltipEl.style.display = "none";
   updateInspect();
@@ -1001,6 +1024,14 @@ function updateInspect() {
   repairBtn.disabled = running || repairCostNow <= 0 || repairCostNow > state.gold;
   sellBtn.disabled = running;
   $("imAim").disabled = !built;
+  if (def.cone || def.shape === "forward") {
+    const beam = def.cone ? t[3] >= CONE : true;
+    setText($("imMode"), beam ? "Mode: Beam" : "Mode: Circle");
+    $("imMode").style.display = def.cone ? "" : "none";
+    $("imRotate").style.display = beam ? "" : "none";
+    setText($("imRotate"), beam ? "Rotate " + DIR_LABELS[def.cone ? t[3] - CONE : t[3] || 0] : "Rotate");
+    $("imMode").disabled = $("imRotate").disabled = !built;
+  }
   if (isUpgradable(t)) {
     for (const [btnId, track, label] of [["imUpDmg", "dmg", "Damage"], ["imUpSpd", "spd", "Speed"]]) {
       const cost = upgradeCost(t, track), lv = track === "dmg" ? lvDmg(t) : lvSpd(t), btn = $(btnId);
@@ -1039,6 +1070,23 @@ $("imSell").onclick = () => {
   const r = sellTower(inspectTower[0], inspectTower[1]);
   if (r.msg) state.message = r.msg;
   closeInspect();
+  draw();
+};
+
+$("imMode").onclick = () => {
+  const t = inspectTower;
+  if (!t || !isBuilt(t)) return;
+  const r = toggleLightMode(t);
+  if (r.msg) state.message = r.msg;
+  renderInspectRows(t);
+  draw();
+};
+$("imRotate").onclick = () => {
+  const t = inspectTower;
+  if (!t || !canRotate(t)) return;
+  const r = rotateTower(t);
+  if (r.msg) state.message = r.msg;
+  renderInspectRows(t);
   draw();
 };
 
@@ -1094,7 +1142,7 @@ function buildShop() {
 
   const dirs = document.createElement("div");
   dirs.id = "dirs";
-  dirs.innerHTML = "<span>Aim net:</span>";
+  dirs.innerHTML = '<span id="dirsLabel">Aim:</span><button id="lightModeBtn" title="Floodlight mode (C)"></button>';
   DIR_LABELS.forEach((label, dir) => {
     const btn = document.createElement("button");
     btn.dataset.dir = dir;
@@ -1104,6 +1152,7 @@ function buildShop() {
   });
   const hint = document.createElement("span");
   hint.textContent = "(R to rotate)";
+  hint.id = "dirsHint";
   dirs.appendChild(hint);
   shop.appendChild(dirs);
 }
@@ -1112,7 +1161,7 @@ const setText = (el, value) => { value = String(value); if (el && el.textContent
 
 function towerStatus(type) {
   const def = TOWER_TYPES[type], owned = ownedCount(state.towers, type), cost = towerPrice(type);
-  const price = "$" + cost + (def.max ? " · " + owned + "/" + def.max : "");
+  const price = "$" + cost + (def.max ? " · " + owned + "/" + def.max : "") + (def.cone ? " · " + (state.lightCone ? "Beam" : "Circle") : "");
   if (def.max && owned >= def.max) return { cls: "poor", text: "Max reached" };
   if (cost > state.gold) return { cls: "poor", text: "Need $" + (cost - state.gold) };
   return { cls: "", text: price };
@@ -1135,8 +1184,18 @@ function updateShop() {
   });
   const dirs = $("dirs");
   const selDef = TOWER_TYPES[state.selected];
-  dirs.style.display = selDef && selDef.shape === "forward" ? "flex" : "none";
-  dirs.querySelectorAll("button").forEach(btn => btn.classList.toggle("selected", +btn.dataset.dir === state.dir));
+  const isLight = !!(selDef && selDef.cone), isLine = !!(selDef && selDef.shape === "forward"), showDirs = isLine || (isLight && state.lightCone);
+  dirs.style.display = isLine || isLight ? "flex" : "none";
+  setText($("dirsLabel"), isLight ? "Floodlight:" : "Aim:");
+  const modeBtn = $("lightModeBtn");
+  modeBtn.style.display = isLight ? "" : "none";
+  setText(modeBtn, state.lightCone ? "Beam" : "Circle");
+  modeBtn.onclick = () => { state.lightCone = !state.lightCone; draw(); };
+  $("dirsHint").style.display = showDirs ? "" : "none";
+  dirs.querySelectorAll("button[data-dir]").forEach(btn => {
+    btn.style.display = showDirs ? "" : "none";
+    btn.classList.toggle("selected", +btn.dataset.dir === state.dir);
+  });
 
   canvas.style.cursor = state.aiming || !isHandMode() ? "crosshair" : "grab";
 }
@@ -1232,6 +1291,16 @@ function drawScene(pos) {
     for (const [dx, dy] of FT[t[2]][t[3] || 0].list) {
       const rx = t[0] + dx, ry = t[1] + dy;
       if (inBounds(rx, ry) && !isSolid(state.terrain[tileId(rx, ry)])) ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE);
+    }
+  }
+  if (state.selected === "light") {
+    ctx.fillStyle = "rgba(250, 204, 21, 0.14)";
+    for (const t of state.towers) {
+      if (!TOWER_TYPES[t[2]].light || !isBuilt(t) || towerHp(t) <= 0) continue;
+      for (const [dx, dy] of FT[t[2]][t[3] || 0].list) {
+        const lx = t[0] + dx, ly = t[1] + dy;
+        if (inBounds(lx, ly) && !isSolid(state.terrain[tileId(lx, ly)])) ctx.fillRect(lx * TILE, ly * TILE, TILE, TILE);
+      }
     }
   }
   if (typeof FX !== "undefined") FX.drawGround(ctx);

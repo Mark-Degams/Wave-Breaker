@@ -153,6 +153,10 @@ function handleCanvasClick(event) {
     draw(); return;
   }
   if (!state.selected || state.selected === "hand") return;
+  const lamp = state.towers.find(t => t[0] === x && t[1] === y && TOWER_TYPES[t[2]].cone);
+  if (lamp && state.selected === lamp[2]) { state.message = cycleLightMode(lamp).msg; draw(); return; }
+  const dart = state.towers.find(t => t[0] === x && t[1] === y && TOWER_TYPES[t[2]].shape === "forward");
+  if (dart && state.selected === dart[2]) { const r = isBuilt(dart) ? rotateTower(dart) : { msg: "Still under construction." }; state.message = r.msg; draw(); return; }
   const here = state.towers.find(t => t[0] === x && t[1] === y && TOWER_TYPES[t[2]].aim);
   if (here && state.selected === here[2]) {
     state.aiming = here; state.message = "Click a tile in range to aim the net launcher."; draw(); return;
@@ -283,7 +287,13 @@ canvas.onmousemove = event => {
 canvas.onmouseleave = () => { state.hover = null; if (state.phase !== "run") draw(); };
 document.onkeydown = event => {
   const def = TOWER_TYPES[state.selected];
-  if (event.key.toLowerCase() === "r" && def && def.shape === "forward") { state.dir = (state.dir + 1) % 4; draw(); }
+  const key = event.key.toLowerCase();
+  // pointing at a built tranquilizer or floodlight: R / C turn that one; otherwise they set what you place next
+  const over = state.hover && state.towers.find(t => t[0] === state.hover[0] && t[1] === state.hover[1] && (TOWER_TYPES[t[2]].shape === "forward" || TOWER_TYPES[t[2]].cone));
+  if (key === "r" && over && canRotate(over)) { state.message = rotateTower(over).msg; draw(); }
+  else if (key === "c" && over && TOWER_TYPES[over[2]].cone && isBuilt(over)) { state.message = toggleLightMode(over).msg; draw(); }
+  else if (key === "r" && def && (def.shape === "forward" || (def.cone && state.lightCone))) { state.dir = (state.dir + 1) % 4; draw(); }
+  else if (key === "c" && def && def.cone) { state.lightCone = !state.lightCone; draw(); }
 };
 buildShop();
 $("menuBtn").onclick = () => setPaused(true);
