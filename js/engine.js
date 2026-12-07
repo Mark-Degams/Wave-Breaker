@@ -11,13 +11,13 @@ function newMatch(depth) {
   Object.assign(state, {
     towers: [], wave: 0, lives: d.lives, maxLives: d.lives, gold: d.gold,
     selected: "post", dir: 0, hover: null, aiming: null, plan: null, lastPlan: null, candidates: [], bought: [], boughtAt: [], counter: {}, adapt: { clean: 0, boost: 0 },
-    heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), rt: null, countdown: SETUP_SECONDS, phase: "setup"
+    heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), research: { levels: {}, active: null }, rt: null, countdown: SETUP_SECONDS, phase: "setup"
   });
 }
 
 /* t[6] = seconds of construction left (missing = built). Planner towers made by makeTower() count as built. */
 const isBuilt = t => !(t[6] > 0);
-const buildFrac = t => isBuilt(t) ? 1 : 1 - t[6] / BUILD_TIME[t[2]];
+const buildFrac = t => isBuilt(t) ? 1 : Math.max(0, Math.min(1, 1 - t[6] / buildTimeOf(t[2])));
 function advanceBuilds(dt) {
   for (const t of state.towers) {
     if (!(t[6] > 0)) continue;
@@ -50,7 +50,7 @@ function crewStep(m, dt) {
       if (Math.hypot(tx - g.x, ty - g.y) > STATION.reach) walkStep(zone, g, tx, ty, STATION.speed * dt);
       else {
         g.fight = true; g.face = tx >= g.x ? 1 : -1;
-        t[4] = Math.min(TOWER_TYPES[t[2]].hp, towerHp(t) + STATION.rate * dt);
+        t[4] = Math.min(TOWER_TYPES[t[2]].hp, towerHp(t) + STATION.rate * (1 + researchBonus("repair")) * dt);
       }
     } else if (Math.hypot(cx - g.x, cy - g.y) > 0.3) {
       busy = true;
@@ -82,28 +82,31 @@ function repairTower(t) {
 }
 
 function buildTower(x, y, type, dir = 0) {
-  const def = TOWER_TYPES[type], id = tileId(x, y);
-  if (!inBounds(x, y)) return { ok: false, msg: "" };
-  if (inNoBuildZone(x, y)) return { ok: false, msg: "You cannot build next to the spawn region." };
-  if (state.terrain[id] === MOUNTAIN && !def.high) return { ok: false, msg: "Only a lookout can be built on a mountain." };
-  if (state.protect[id] && (!isSolid(state.terrain[id]) || def.high)) return { ok: false, msg: "Too close to a water source or cache: keep the 3x3 around a waterhole, and the 4 tiles touching a cache or small source, clear." };
-  if (!canBuild(x, y, state.wave, onRoad(def), type) || state.towers.some(t => t[0] === x && t[1] === y)) return { ok: false, msg: "" };
-  if (def.max && ownedCount(state.towers, type) >= def.max) return { ok: false, msg: `You can only have ${def.max} ${def.name}s.` };
+  const def = TOWER_TYPES[type];
+  for (const [px, py] of footTiles(type, x, y)) {
+    const id = tileId(px, py);
+    if (!inBounds(px, py)) return { ok: false, msg: "" };
+    if (inNoBuildZone(px, py)) return { ok: false, msg: "You cannot build next to the spawn region." };
+    if (state.terrain[id] === MOUNTAIN && !def.high) return { ok: false, msg: "Only a lookout can be built on a mountain." };
+    if (state.protect[id] && (!isSolid(state.terrain[id]) || def.high)) return { ok: false, msg: "Too close to a water source or cache: keep the 3x3 around a waterhole, and the 4 tiles touching a cache or small source, clear." };
+    if (!canBuild(px, py, state.wave, onRoad(def), type) || towerAt(px, py)) return { ok: false, msg: def.size > 1 ? `The ${def.name} needs a clear ${def.size}x${def.size} area.` : "" };
+  }
+  if (def.max && ownedCount(state.towers, type) >= def.max) return { ok: false, msg: `You can only have ${def.max} ${def.name}${def.max === 1 ? "" : "s"}.` };
   const price = towerPrice(type);
   if (state.gold < price) return { ok: false, msg: `${def.name} costs $${price}, you have $${state.gold}.` };
   state.gold -= price;
   const tower = makeTower(x, y, type, footFor(type, x, y, dir), price);
-  tower[6] = BUILD_TIME[type];
+  tower[6] = buildTimeOf(type);
   state.towers.push(tower);
   if (state.phase === "place" || state.phase === "run") { state.bought.push(type); state.boughtAt.push([x, y]); }
   if (typeof FX !== "undefined") FX.placed(x, y);
-  return { ok: true, msg: `${def.name} started: ${BUILD_TIME[type]} s to build. Funding left: $${state.gold}.` };
+  return { ok: true, msg: `${def.name} started: ${buildTimeOf(type)} s to build. Funding left: $${state.gold}.` };
 }
 
 function sellTower(x, y) {
-  const i = state.towers.findIndex(t => t[0] === x && t[1] === y);
+  const i = state.towers.findIndex(t => covers(t, x, y));
   if (i < 0) return { ok: false, msg: "" };
-  const t = state.towers[i], refund = isBuilt(t) ? Math.floor(t[5] * SELL_REFUND) : t[5];
+  const t = state.towers[i], refund = isBuilt(t) ? Math.floor(t[5] * sellRefund()) : t[5];
   state.towers.splice(i, 1);
   state.gold += refund;
   return { ok: true, msg: `${TOWER_TYPES[t[2]].name} sold for $${refund}.` };
@@ -179,7 +182,8 @@ function finishWave(sim, applyLives = true) {
   if (applyLives) state.lives -= lost;
   // visitor centers that are still standing pay out too; kill bounty is paid per kill in realtime.js
   const centers = state.towers.reduce((sum, t, i) => sum + (isBuilt(t) && sim.hp[i] > 0 ? TOWER_TYPES[t[2]].income || 0 : 0), 0);
-  const earned = d.income + state.wave * INCOME_PER_DAY + centers;
+  const labUp = state.towers.some((t, i) => TOWER_TYPES[t[2]].lab && isBuilt(t) && sim.hp[i] > 0);
+  const earned = Math.round((d.income + state.wave * INCOME_PER_DAY + centers) * incomeMult());
   state.gold += earned;
 
   const lostTowers = [];
@@ -204,8 +208,40 @@ function finishWave(sim, applyLives = true) {
   state.lastPlan = state.plan;
   state.plan = null;
   state.wave++;
+  const research = advanceResearch(labUp);
   const adapt = adaptAfterWave(leaked, lost);
-  return { leaked, lost, stopped, thirsty, starved, earned, lostTowers, total: units.length, adapt };
+  return { leaked, lost, stopped, thirsty, starved, earned, lostTowers, total: units.length, adapt, research };
+}
+
+const hasLab = () => state.towers.some(t => TOWER_TYPES[t[2]].lab && isBuilt(t) && towerHp(t) > 0);
+function startResearch(id) {
+  const R = state.research, def = RESEARCH[id];
+  if (!def) return { ok: false, msg: "" };
+  if (!hasLab()) return { ok: false, msg: "You need a finished Research center." };
+  if (R.active) return { ok: false, msg: "The lab is already working on a project." };
+  const lv = researchLv(id);
+  if (lv >= def.max) return { ok: false, msg: `${def.name} is fully researched.` };
+  R.active = { id, left: def.days[lv], total: def.days[lv] };
+  return { ok: true, msg: `Research started: ${def.name} ${lv + 1}, ${def.days[lv]} days.` };
+}
+function cancelResearch() {
+  const a = state.research.active;
+  if (!a) return { ok: false, msg: "" };
+  state.research.active = null;
+  return { ok: true, msg: `Research on ${RESEARCH[a.id].name} cancelled; its progress is lost.` };
+}
+function advanceResearch(labUp) {
+  const R = state.research, a = R.active;
+  if (!a) return { done: null, paused: false };
+  if (!labUp) return { done: null, paused: true };
+  if (--a.left > 0) return { done: null, paused: false };
+  R.active = null;
+  const level = R.levels[a.id] = researchLv(a.id) + 1;
+  if (a.id === "habitat") {
+    state.maxLives += RESEARCH.habitat.step;
+    state.lives = Math.min(state.maxLives, state.lives + RESEARCH.habitat.step);
+  }
+  return { done: { id: a.id, level }, paused: false };
 }
 
 /* The AI adapts to how you did: two clean days in a row make it search one day deeper (or wider on Hard, which already

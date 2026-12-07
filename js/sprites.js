@@ -1098,3 +1098,74 @@ const SPRITES = (() => {
     }
   };
 })();
+
+function drawLabSprite() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 32;
+  const g = c.getContext("2d");
+  const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  const box = (x, y, w, h, fill, line = "#1e242b") => { R(x, y, w, h, line); R(x + 1, y + 1, w - 2, h - 2, fill); };
+
+  box(0, 0, 32, 32, "#b4bec2");
+  R(16, 1, 1, 30, "#a2adb2");
+  R(1, 16, 30, 1, "#a2adb2");
+
+  box(3, 2, 6, 6, "#cfd8dc");
+  R(5, 4, 2, 2, "#8e9aa0");
+  R(19, 1, 1, 9, "#1e242b");
+  R(19, 0, 1, 1, "#ef4444");
+  box(24, 2, 4, 9, "#dfe6ea");
+  box(28, 4, 4, 8, "#dfe6ea");
+  R(25, 5, 2, 1, "#8fb3c9");
+  R(25, 8, 2, 1, "#8fb3c9");
+  R(29, 7, 2, 1, "#8fb3c9");
+
+  box(2, 9, 20, 17, "#eef2f4");
+  R(3, 10, 18, 5, "#52606b");
+  R(3, 10, 18, 1, "#7a8a96");
+  R(3, 15, 18, 1, "#a78bfa");
+  R(5, 11, 7, 2, "#7fc8eb");
+  box(15, 11, 4, 3, "#394650");
+  R(16, 12, 2, 1, "#6dbb52");
+
+  box(11, 1, 5, 4, "#e8f4fa");
+  R(9, 5, 9, 6, "#1e242b");
+  R(10, 6, 7, 4, "#e8f4fa");
+  R(10, 8, 7, 2, "#a78bfa");
+  R(11, 7, 1, 1, "#ddd6fe");
+
+  box(4, 17, 4, 4, "#5ea0db");
+  R(5, 18, 1, 1, "#a9d3f0");
+  box(16, 17, 4, 4, "#5ea0db");
+  R(17, 18, 1, 1, "#a9d3f0");
+  box(9, 18, 5, 8, "#2d333d");
+  R(10, 19, 3, 7, "#7fc8eb");
+  R(11, 19, 1, 7, "#2d333d");
+  R(8, 26, 7, 1, "#8e999e");
+  R(10, 27, 3, 5, "#d8dee2");
+
+  box(2, 28, 5, 3, "#3b6e4c");
+  box(17, 28, 5, 3, "#3b6e4c");
+
+  for (let y = -6; y <= 0; y++) for (let x = -5; x <= 5; x++) {
+    const d = (x / 5) ** 2 + (y / 6) ** 2;
+    if (d <= 1) R(26 + x, 24 + y, 1, 1, d > 0.7 ? "#1e242b" : "#a9d8ee");
+  }
+  R(21, 24, 11, 2, "#1e242b");
+  R(22, 24, 9, 1, "#6b7680");
+  R(25, 20, 1, 4, "#3b6e4c");
+  R(28, 19, 1, 5, "#3b6e4c");
+  R(23, 22, 1, 1, "#6dbb52");
+  R(29, 21, 1, 1, "#6dbb52");
+  R(24, 19, 2, 1, "#e8f4fa");
+
+  SPRITES.cache.lab = c;
+  const icon = document.createElement("canvas");
+  icon.width = icon.height = 16;
+  const ig = icon.getContext("2d");
+  ig.imageSmoothingEnabled = true;
+  ig.imageSmoothingQuality = "high";
+  ig.drawImage(c, 0, 0, 16, 16);
+  SPRITES.cache.lab_icon = icon;
+}
+drawLabSprite();

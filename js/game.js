@@ -161,7 +161,8 @@ function handleCanvasClick(event) {
   if (here && state.selected === here[2]) {
     state.aiming = here; state.message = "Click a tile in range to aim the net launcher."; draw(); return;
   }
-  const result = buildTower(x, y, state.selected, state.dir);
+  const [ox, oy] = originFor(state.selected, x, y);
+  const result = buildTower(ox, oy, state.selected, state.dir);
   if (result.ok && TOWER_TYPES[state.selected].aim) {
     state.aiming = state.towers[state.towers.length - 1];
     result.msg += " Now click a tile in range to aim it.";
@@ -231,15 +232,18 @@ function finishDay(rt) {
   if (broken) note += ` ${broken} fence${broken > 1 ? "s were" : " was"} cut through.`;
   if (sabotaged) note += ` Saboteurs destroyed ${sabotaged} patrol${sabotaged > 1 ? "s" : ""}.`;
   if (totalRepairCost()) note += ` Repairs would cost $${totalRepairCost()}.`;
+  if (fin.research.done) note += ` Research complete: ${RESEARCH[fin.research.done.id].name} ${fin.research.done.level}.`;
+  else if (fin.research.paused) note += " Research is paused: the Research center was lost.";
   const summary = `Day ${state.wave}: ${fin.leaked}/${fin.total} poachers escaped` +
                   (fin.lost ? ` (${fin.lost} wildlife lost)` : "") + `. +$${fin.earned + (rt.bounty || 0)}.${note}`;
   FX.summary(fin, rt);
+  if (fin.research.done) FX.note("RESEARCH COMPLETE", `${RESEARCH[fin.research.done.id].name} ${fin.research.done.level}`, "adapt");
   if (fin.adapt > 0) FX.note("THE POACHERS ADAPT", "Two clean days: the AI will plan deeper", "adapt");
   else if (fin.adapt < 0) FX.note("THE AI EASES OFF", "Heavy losses: it will plan less deep", "weather clear");
 
   // the build window opens at once; the AI plans the next day in the background from what you have right now
   state.phase = "place";
-  state.countdown = BUILD_SECONDS;
+  state.countdown = buildWindow();
   state.message = summary;
   draw();
   lockPlan().then(lock => { if (lock) state.message = `${summary} ${lock}`; });

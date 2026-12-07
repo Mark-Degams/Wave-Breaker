@@ -137,7 +137,7 @@ function startRealtime(plan, wave) {
         if (isWallTower(t) || isTrapTower(t) || towerHp(t) <= 0 || !isBuilt(t)) continue;
         const prio = killPriority(t[2]);
         for (let k = 0; k < path.length; k++) {
-          if (distSq(tileX(path[k]), tileY(path[k]), t[0], t[1]) > SAB_REACH * SAB_REACH) continue;
+          if (towerDistSq(t, tileX(path[k]), tileY(path[k])) > SAB_REACH * SAB_REACH) continue;
           if (prio > bestPrio || (prio === bestPrio && k < r.stop)) { bestPrio = prio; r.target = t; r.stop = k; }
           break;
         }

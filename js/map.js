@@ -99,10 +99,26 @@ function inNoBuildZone(x, y, wave = state.wave) {
   return x >= rx - m && x <= rx + s + m && y >= ry - m && y <= ry + s + m;
 }
 
+const sizeOf = type => TOWER_TYPES[type].size || 1;
+const covers = (t, x, y) => { const n = sizeOf(t[2]); return x >= t[0] && x < t[0] + n && y >= t[1] && y < t[1] + n; };
+const towerAt = (x, y, towers = state.towers) => towers.find(t => covers(t, x, y));
+const originFor = (type, x, y) => { const o = (sizeOf(type) - 1) >> 1; return [x - o, y - o]; };
+function footTiles(type, x, y) {
+  const n = sizeOf(type), out = [];
+  for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) out.push([x + dx, y + dy]);
+  return out;
+}
+function towerDistSq(t, x, y) {
+  const n = sizeOf(t[2]), dx = Math.max(t[0] - x, 0, x - (t[0] + n - 1)), dy = Math.max(t[1] - y, 0, y - (t[1] + n - 1));
+  return dx * dx + dy * dy;
+}
+const canPlace = (type, x, y) => footTiles(type, x, y).every(([px, py]) =>
+  inBounds(px, py) && canBuild(px, py, state.wave, onRoad(TOWER_TYPES[type]), type) && !towerAt(px, py));
+
 /* upgrades live in t[9] (damage level) and t[10] (speed level); a missing value is level 1 */
 const lvDmg = t => t[9] || 1;
 const lvSpd = t => t[10] || 1;
-const dmgMult = t => 1 + UPGRADE.dmg * (lvDmg(t) - 1);
+const dmgMult = t => (1 + UPGRADE.dmg * (lvDmg(t) - 1)) * (1 + researchBonus("training"));
 const rateMult = t => 1 + UPGRADE.spd * (lvSpd(t) - 1);
 const attackers = t => 1 + UPGRADE.attackerAt.filter(n => lvDmg(t) + lvSpd(t) - 2 >= n).length;
 const powerMult = t => dmgMult(t) * rateMult(t) * attackers(t);

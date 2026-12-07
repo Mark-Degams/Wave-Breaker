@@ -339,7 +339,7 @@ const FX = (() => {
   function animalOK(x, y) {
     if (x < 1 || y < 1 || x >= GRID - 1 || y >= GRID - 1) return false;
     if (!WALK.has(state.terrain[tileId(x, y)])) return false;
-    for (const t of state.towers) if (t[0] === x && t[1] === y) return false;
+    if (towerAt(x, y)) return false;
     return true;
   }
   function spawnAnimals() {
@@ -482,11 +482,8 @@ const FX = (() => {
 
   /* ---------- drag a tower from the shop onto the map ---------- */
   function spotOk(x, y, type) {
-    const def = TOWER_TYPES[type], id = tileId(x, y);
-    return inBounds(x, y) && !inNoBuildZone(x, y) &&
-           !(state.protect[id] && !isSolid(state.terrain[id])) &&
-           canBuild(x, y, state.wave, onRoad(def), type) &&
-           !state.towers.some(t => t[0] === x && t[1] === y) &&
+    const def = TOWER_TYPES[type], [ox, oy] = originFor(type, x, y);
+    return inBounds(x, y) && canPlace(type, ox, oy) &&
            !(def.max && ownedCount(state.towers, type) >= def.max) &&
            state.gold >= towerPrice(type);
   }

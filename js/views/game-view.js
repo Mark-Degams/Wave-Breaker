@@ -33,6 +33,7 @@ document.getElementById("game").innerHTML = `
       </div>
 
       <div class="hud-actions">
+        <button id="researchBtn" class="hud-icon-btn" title="Research (T)" style="display:none">Research</button>
         <button id="menuBtn" class="hud-icon-btn" title="Menu (M)">Menu</button>
       </div>
     </div>

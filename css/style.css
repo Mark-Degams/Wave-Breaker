@@ -343,7 +343,7 @@ button:disabled { opacity: .45; cursor: default; }
 #towerInfo {
   position: fixed;
   z-index: 50;
-  width: 230px;
+  width: 260px;
   padding: 10px 12px;
   background: rgba(14, 22, 13, 0.97);
   color: var(--hud-ink);
@@ -562,7 +562,7 @@ button:disabled { opacity: .45; cursor: default; }
 .im-card {
   position: fixed;
   pointer-events: auto;
-  width: min(280px, 90vw);
+  width: min(310px, 92vw);
   padding: 14px 16px;
   background: rgba(14, 22, 13, 0.98);
   color: var(--hud-ink);
@@ -575,14 +575,14 @@ button:disabled { opacity: .45; cursor: default; }
 .im-icon { width: 44px; height: 44px; flex: none; image-rendering: pixelated; background: rgba(255, 255, 255, 0.06); border: 2px solid rgba(255, 255, 255, 0.12); }
 .im-title { flex: 1; min-width: 0; }
 .im-title h3 { margin: 0; font-family: "Pixelify Sans", "Chakra Petch", sans-serif; font-size: 18px; color: #93c5fd; }
-.im-title p { margin: 2px 0 0; font-size: 11.5px; opacity: .75; }
+.im-title p { margin: 2px 0 0; font-size: 12.5px; opacity: .9; }
 #imClose { align-self: flex-start; padding: 0 8px; font-size: 18px; line-height: 24px; background: transparent; color: var(--hud-ink); border-color: rgba(255, 255, 255, 0.16); }
 .im-hp { display: flex; justify-content: space-between; margin: 12px 0 4px; font-size: 12px; }
 .im-hp span { color: var(--hud-muted); }
 .im-bar { display: block; width: 100%; height: 12px; border-radius: 2px; }
 .im-bar i { transition: width .15s, background .15s; }
-#imRows { margin-top: 10px; font-size: 12px; }
-#imRows div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+#imRows { margin-top: 10px; font-size: 13px; }
+#imRows div { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 #imRows span { color: var(--hud-muted); }
 #imNote { min-height: 16px; margin-top: 8px; font-size: 11.5px; color: #fde68a; }
 #imNote:empty { display: none; }
@@ -830,7 +830,7 @@ button:disabled { opacity: .45; cursor: default; }
 #tileTooltip { border-top-color: #3a7a2d !important; }
 
 /* ===== tooltips and info cards ===== */
-#tileTooltip, #towerInfo { font-size: 12px; line-height: 1.45; }
+#tileTooltip, #towerInfo { font-size: 13px; line-height: 1.5; }
 #tileTooltip { padding: 10px 12px !important; max-width: 260px !important; }
 #towerInfo h4, .im-title h3, #tileTooltip div[style*="#93c5fd"] {
   font-family: "Pixelify Sans", "Chakra Petch", sans-serif !important;
@@ -841,10 +841,10 @@ button:disabled { opacity: .45; cursor: default; }
 #tileTooltip div[style*="font-weight:700"] { font-family: "Pixelify Sans", "Chakra Petch", sans-serif !important; letter-spacing: 0.3px; }
 #tileTooltip div[style*="#60a5fa"] { color: #fbbf24 !important; }
 #tileTooltip div[style*="border-bottom"] { border-bottom: 2px solid #0b1210 !important; }
-#towerInfo p { color: var(--hud-muted); opacity: 1; }
+#towerInfo p { color: rgba(238, 244, 241, 0.88); opacity: 1; font-size: 12.5px; }
 #towerInfo div, #imRows div { border-top: 2px solid #0b1210; }
-#towerInfo div b, #imRows div b { font-family: "Silkscreen", "Courier New", monospace; font-size: 10.5px; font-weight: 400; color: #fde68a; }
-#towerInfo div span, #imRows div span { color: var(--hud-muted); }
+#towerInfo div b, #imRows div b { font-family: "Chakra Petch", system-ui, sans-serif; font-size: 13.5px; font-weight: 700; color: #fde68a; text-align: right; }
+#towerInfo div span, #imRows div span { color: rgba(238, 244, 241, 0.9); font-size: 12.5px; }
 
 /* themed hover hint */
 #uiTip {
@@ -978,7 +978,8 @@ button:disabled { opacity: .45; cursor: default; }
 #shopToggle:hover { background: #3a7a2d; border-color: #0b1210; }
 #shopToggle:active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25), 0 1px 0 #09100e; }
 #shopCaret { margin-left: 4px; font-size: 10px; }
-.shop-bar #goldBox { flex: 1; min-width: 0; padding: 4px 10px; font-size: 18px; }
+.shop-bar #goldBox { flex: 1; min-width: 0; padding: 4px 12px; font-size: 28px; font-weight: 700; gap: 10px; }
+#goldText { font-variant-numeric: tabular-nums; line-height: 1; text-shadow: 0 2px 0 #0b1210; }
 
 /* ===== TOP-CENTER DAY BAR ===== */
 #dayBar {
@@ -990,18 +991,18 @@ button:disabled { opacity: .45; cursor: default; }
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 8px 10px 8px 16px;
+  padding: 10px 12px 10px 20px;
 }
 .cd-box { display: flex; flex-direction: column; line-height: 1.1; }
-#cdLabel { font-family: "Silkscreen", "Courier New", monospace; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--hud-muted); }
-#cdTime { min-width: 3ch; font-family: "Pixelify Sans", "Chakra Petch", sans-serif; font-size: 24px; color: #fde68a; }
-#dayBar #skipBtn { flex: none; width: auto; height: auto; padding: 10px 16px; font-size: 12px; }
+#cdLabel { font-family: "Chakra Petch", system-ui, sans-serif; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hud-ink); }
+#cdTime { min-width: 3ch; font-family: "Pixelify Sans", "Chakra Petch", sans-serif; font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: #fde68a; text-shadow: 0 2px 0 #0b1210; }
+#cdTime.urgent { color: #f87171; }
+#dayBar #skipBtn { flex: none; width: auto; height: auto; padding: 12px 20px; font-size: 14px; }
 #banner { top: 78px; }
 
 /* the bottom dock is gone, so the map controls drop back to the corner */
 #mapControls { bottom: 12px; }
 @media (max-width: 1120px) { #mapControls { bottom: 12px; } }
-#mapStage { padding-left: 250px; }
 
 /* instruction banner: bottom center (clear of the shop deck on the left and map controls on the right) */
 #banner { top: auto; bottom: 12px; }

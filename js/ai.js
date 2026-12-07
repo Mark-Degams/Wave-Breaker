@@ -472,7 +472,7 @@ function simulateWave(plan, towers, wave) {
       if (isWallTower(t) || isTrapTower(t) || hpT[ti] <= 0) return;
       const prio = killPriority(t[2]), path = upath[i];
       for (let k = 0; k < path.length; k++) {
-        if (distSq(tileX(path[k]), tileY(path[k]), t[0], t[1]) > SAB_REACH * SAB_REACH) continue;
+        if (towerDistSq(t, tileX(path[k]), tileY(path[k])) > SAB_REACH * SAB_REACH) continue;
         if (prio > bestPrio || (prio === bestPrio && k < stop[i])) { bestPrio = prio; target[i] = ti; stop[i] = k; }
         break;
       }
@@ -612,7 +612,7 @@ const makeTower = (x, y, type, dir, paid = 0) => [x, y, type, dir, TOWER_TYPES[t
 
 function towerPrice(type, towers = state.towers) {
   const def = TOWER_TYPES[type];
-  return def.wall || def.trap ? def.cost : Math.round(def.cost * (1 + PRICE_STEP * ownedCount(towers, type)));
+  return def.wall || def.trap ? def.cost : Math.round(def.cost * (1 + PRICE_STEP * ownedCount(towers, type)) * (1 - researchBonus("supply")));
 }
 
 /* what the AI expects the player to do, learned from what the player actually bought after each route lock */

@@ -33,7 +33,9 @@ const TOWER_TYPES = {
             cone: { range: 8, spread: 0.6 },
             info: "Two modes. Circle: lights 4 tiles all around. Beam: a cone 8 tiles long in one direction (R rotates, C or a click on it switches mode). Poachers in the light can't hide in forest, so ranged shots at them don't miss." },
   center: { cat: "support", name: "Visitor center",     cost: 45, dmg: 0,  shape: "circle",  range: 0, support: true, income: 6, threat: 0, hp: 40, color: "#f59e0b",
-            info: "Earns +$6 at the end of every day while it stands. Fragile, and saboteurs will go for it." }
+            info: "Earns +$6 at the end of every day while it stands. Fragile, and saboteurs will go for it." },
+  lab:    { cat: "support", name: "Research center",    cost: 70, dmg: 0,  shape: "circle",  range: 0, support: true, lab: true, size: 2, max: 1, threat: 0, hp: 50, color: "#a78bfa",
+            info: "A laboratory (one per reserve). Open it to research permanent upgrades: they cost days, not money. A day only counts while the lab is standing, so protect it." }
 };
 /* shop tabs: every TOWER_TYPES entry has cat: one of these ids. A tab with no towers is hidden, so a new category only needs a line here
    and cat: "special" (or whatever id) on the new tower. */
@@ -44,7 +46,7 @@ const SHOP_TABS = [
   { id: "special", name: "Special" }
 ];
 /* seconds a patrol takes to build; it does nothing until finished */
-const BUILD_TIME = { wall: 8, nettrap: 6, spiketrap: 10, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16, tranq: 16, light: 14, center: 22 };
+const BUILD_TIME = { wall: 8, nettrap: 6, spiketrap: 10, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16, tranq: 16, light: 14, center: 22, lab: 26 };
 /* traps sit on the path (like fences, bridges allowed). net trap: slow share of speed, seconds, radius in tiles, poachers caught */
 const NET_TRAP = { slow: 0.25, time: 4, radius: 1.5, max: 3 };
 const onRoad = d => !!(d.wall || d.trap);
@@ -137,6 +139,23 @@ const UNLOCK = { runner: 1, porter: 3, rover: 5, medic: 7, tunneler: 9 };
 /* upgrades: two tracks per patrol (damage, speed), each up to maxLevel. Extra attackers unlock when the two levels add up to attackerAt[n]. */
 const UPGRADE = { maxLevel: 8, dmg: 0.18, spd: 0.12, cost: 0.6, grow: 0.5, attackerAt: [6, 12], types: ["post", "watch", "cannon", "sniper"] };
 
+const RESEARCH = {
+  speed:    { name: "Rapid construction", max: 3, days: [2, 3, 4], step: 0.15 },
+  prep:     { name: "Extended prep",      max: 3, days: [2, 3, 4], step: 6 },   
+  grants:   { name: "Conservation grants", max: 4, days: [2, 3, 3, 4], step: 0.1 },
+  supply:   { name: "Bulk supplies",      max: 3, days: [3, 3, 4], step: 0.06 },
+  repair:   { name: "Field repairs",      max: 3, days: [2, 3, 3], step: 0.3 }, 
+  training: { name: "Ranger training",    max: 3, days: [3, 4, 5], step: 0.06 },
+  salvage:  { name: "Salvage",            max: 2, days: [2, 3],    step: 0.1 },
+  habitat:  { name: "Habitat recovery",   max: 2, days: [3, 4],    step: 2 }
+};
+const researchLv = id => (state.research && state.research.levels[id]) || 0;
+const researchBonus = id => researchLv(id) * RESEARCH[id].step;
+const buildTimeOf = type => Math.max(2, Math.round(BUILD_TIME[type] * (1 - researchBonus("speed"))));
+const buildWindow = () => BUILD_SECONDS + researchBonus("prep");
+const incomeMult = () => 1 + researchBonus("grants");
+const sellRefund = () => Math.min(0.9, SELL_REFUND + researchBonus("salvage"));
+
 const WEATHER = {
   clear:   { name: "Clear",     note: "No effect." },
   heat:    { name: "Heat wave", note: "Water drains 1.5x faster.", thirst: 1.5 },
@@ -174,7 +193,7 @@ const state = {
   selected: "post", dir: 0, lightCone: false, hover: null, aiming: null,
   phase: "home",
   plan: null, lastPlan: null, candidates: [],
-  bought: [], boughtAt: [],
+  bought: [], boughtAt: [], research: { levels: {}, active: null },
   counter: {}, adapt: { clean: 0, boost: 0 },
   rt: null, countdown: 0, message: ""
 };
