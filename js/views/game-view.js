@@ -50,14 +50,14 @@ document.getElementById("game").innerHTML = `
 
     <!-- BOTTOM-LEFT SHOP DECK (opens upward, scrolls when it runs out of space) -->
     <div id="shopDock">
-      <div id="shop" class="hud-panel"></div>
       <div class="shop-bar">
-        <button id="shopToggle" title="Open or close the shop (B)">Shop <span id="shopCaret">&#9650;</span></button>
         <div id="goldBox" class="hud-panel" title="Gold">
           <canvas id="coinIcon" width="16" height="16"></canvas>
           <b id="goldText"></b>
         </div>
+        <button id="shopToggle" title="Open or close the shop (B)">Shop <span id="shopCaret">&#9650;</span></button>
       </div>
+      <div id="shop" class="hud-panel"></div>
     </div>
 
     <!-- TOP-CENTER DAY COUNTDOWN + START BUTTON -->

@@ -11,26 +11,33 @@ const MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /* circle: hits every enemy in range each tick. forward: strip in front (length x 2*half+1). single: one shot per
    SNIPER_PERIOD ticks at the tankiest enemy. wall: blocks the path until broken. threat: how scary the AI finds a covered tile. */
 const TOWER_TYPES = {
-  post:   { name: "Patrol post",        cost: 20, dmg: 7,  shape: "circle",  range: 4, walker: true, threat: 1,   hp: 60,  color: "#2f6fbf",
+  post:   { cat: "tower", name: "Patrol post",        cost: 20, dmg: 7,  shape: "circle",  range: 4, walker: true, threat: 1,   hp: 60,  color: "#2f6fbf",
             info: "Two rangers roam a 4-tile area on foot and fight poachers one on one. They can't cross water, rivers (bridges are fine) or mountains." },
-  watch:  { name: "Lookout",            cost: 35, dmg: 6,  shape: "circle",  range: 8, hole: 2, ranged: true, high: { range: 1.4, hole: 1.5 }, threat: 0.6, hp: 80,  color: "#2a9d8f",
+  watch:  { cat: "tower", name: "Lookout",            cost: 35, dmg: 6,  shape: "circle",  range: 8, hole: 2, ranged: true, high: { range: 1.4, hole: 1.5 }, threat: 0.6, hp: 80,  color: "#2a9d8f",
             info: "Fast shots from far away, but it can't hit anything within 2 tiles. Can be built on a mountain: reach grows to 11 tiles, but the blind zone grows to 3." },
-  cannon: { name: "Net launcher",       cost: 35, dmg: 10, shape: "circle", range: 10, aim: true, ranged: true, planFactor: 0.35, threat: 1.6, hp: 70, color: "#d35400",
+  cannon: { cat: "tower", name: "Net launcher",       cost: 35, dmg: 10, shape: "circle", range: 10, aim: true, ranged: true, planFactor: 0.35, threat: 1.6, hp: 70, color: "#d35400",
             info: "Aim a 2-tile zone within 10 tiles. Far shots can miss." },
-  sniper: { name: "Surveillance drone", cost: 35, dmg: 100, shape: "circle", range: 6, single: true, threat: 1, hp: 50, color: "#1f2937",
+  sniper: { cat: "tower", name: "Surveillance drone", cost: 35, dmg: 100, shape: "circle", range: 6, single: true, threat: 1, hp: 50, color: "#1f2937",
             info: "Drone base. The drone flies out, locks on for 2 s, then strikes hard." },
-  wall:   { name: "Fence line",         cost: 3,  dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
+  wall:   { cat: "tower", name: "Fence line",         cost: 3,  dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
             info: "Must be cut through. Can go on bridges." },
-  medic:  { name: "Ranger station",     cost: 40, dmg: 0,  shape: "circle",  range: 8, support: true, crew: true, walker: true, threat: 0, hp: 60, color: "#22c55e",
+  medic:  { cat: "support", name: "Ranger station",     cost: 40, dmg: 0,  shape: "circle",  range: 8, support: true, crew: true, walker: true, threat: 0, hp: 60, color: "#22c55e",
             info: "Two rangers walk out to repair damaged patrols within 8 tiles. They are slow on foot and can't cross water or mountains." },
-  tranq:  { name: "Tranquilizer turret", cost: 30, dmg: 4,  shape: "forward", length: 9, half: 0, ranged: true, threat: 0.8, hp: 60, color: "#7c3aed",
+  tranq:  { cat: "tower", name: "Tranquilizer turret", cost: 30, dmg: 4,  shape: "forward", length: 9, half: 0, ranged: true, threat: 0.8, hp: 60, color: "#7c3aed",
             info: "Fires darts down a 9-tile line in front of it (R rotates). Each dart pierces: it hits every poacher on the line. A hit halves a poacher's speed for 2.5 s." },
-  light:  { name: "Floodlight",         cost: 30, dmg: 0,  shape: "circle",  range: 4, support: true, light: true, threat: 0, hp: 50, color: "#facc15",
+  light:  { cat: "support", name: "Floodlight",         cost: 30, dmg: 0,  shape: "circle",  range: 4, support: true, light: true, threat: 0, hp: 50, color: "#facc15",
             cone: { range: 8, spread: 0.6 },
             info: "Two modes. Circle: lights 4 tiles all around. Beam: a cone 8 tiles long in one direction (R rotates, C or a click on it switches mode). Poachers in the light can't hide in forest, so ranged shots at them don't miss." },
-  center: { name: "Visitor center",     cost: 45, dmg: 0,  shape: "circle",  range: 0, support: true, income: 6, threat: 0, hp: 40, color: "#f59e0b",
+  center: { cat: "support", name: "Visitor center",     cost: 45, dmg: 0,  shape: "circle",  range: 0, support: true, income: 6, threat: 0, hp: 40, color: "#f59e0b",
             info: "Earns +$6 at the end of every day while it stands. Fragile, and saboteurs will go for it." }
 };
+/* shop tabs: every TOWER_TYPES entry has cat: one of these ids. A tab with no towers is hidden, so a new category only needs a line here
+   and cat: "special" (or whatever id) on the new tower. */
+const SHOP_TABS = [
+  { id: "tower",   name: "Towers" },
+  { id: "support", name: "Support" },
+  { id: "special", name: "Special" }
+];
 /* seconds a patrol takes to build; it does nothing until finished */
 const BUILD_TIME = { wall: 8, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16, tranq: 16, light: 14, center: 22 };
 const WALL_HIT = 0.3;

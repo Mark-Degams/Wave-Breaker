@@ -238,4 +238,63 @@ body.fx-dragging #uiTip { display: none; }
   margin-top: 8px; padding: 0; font-size: 12px; background: none; border: 0; box-shadow: none;
 }
 /* the floodlight mode / aim panel stays above the day banners, at the bottom of the screen above the hint banner */
-#shop #dirs { z-index: 40; top: auto; bottom: 76px; }
+
+/* shop category tabs */
+#shopTabs { display: flex; gap: 6px; flex: none; }
+#shopTabs .shop-tab {
+  flex: 1; min-width: 0; padding: 7px 4px 6px;
+  font: 400 10px "Silkscreen", "Courier New", monospace; letter-spacing: 0.04em; text-transform: uppercase;
+  color: rgba(238, 244, 241, 0.72); background: #101a18;
+  border: 2px solid #0b1210; border-bottom-width: 4px; border-radius: 0; cursor: pointer;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.06);
+}
+#shopTabs .shop-tab i { margin-left: 5px; font-style: normal; color: rgba(238, 244, 241, 0.45); }
+#shopTabs .shop-tab:hover { background: #1b2b27; color: #fff; }
+#shopTabs .shop-tab.on { background: #24521f; color: #fff; border-bottom-color: #6dbb52; }
+#shopTabs .shop-tab.on i { color: #d9f99d; }
+#shopTabs .shop-tab.sel:not(.on)::after { content: "\2022"; margin-left: 4px; color: #fbbf24; }
+#shopTabs .shop-tab:focus-visible { outline: 2px solid #fef08a; outline-offset: 1px; }
+#shop .tower-btn.off { display: none; }
+
+/* ===== SHOP DECK: along the bottom. Left column: coin over the Shop button. Right: a Types row over the Tower row ===== */
+#shopDock { top: auto; left: 12px; right: 84px; min-height: 112px; bottom: 12px; width: auto; flex-direction: row; align-items: flex-end; gap: 10px; justify-content: flex-start; }
+.shop-bar { order: 0; align-self: stretch; flex: 0 0 150px; width: 150px; flex-direction: column; gap: 8px; }
+.shop-bar #goldBox, .shop-bar #shopToggle { flex: 1 1 0; min-height: 40px; justify-content: center; }
+#shop { flex: 1 1 0; min-width: 0; width: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 8px 8px; overflow: visible; }
+#shopTabs { flex: none; flex-direction: row; gap: 6px; }
+#shopTabs .shop-tab { flex: 1 1 0; padding: 6px 4px 5px; }
+#shopTabs .shop-tab .tk { margin-right: 6px; padding: 1px 4px; font: 700 10px system-ui, sans-serif; color: #0b1210; background: #fde68a; }
+#shopCards { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+#shopList { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 8px; scrollbar-width: thin; scrollbar-color: #3a7a2d #0b1210; }
+#shopList::-webkit-scrollbar { height: 8px; }
+#shopList::-webkit-scrollbar-track { background: #0b1210; }
+#shopList::-webkit-scrollbar-thumb { background: #3a7a2d; border: 2px solid #0b1210; }
+/* Inspect: its own tall card at the right end of the dock. With the shop closed it stays next to Coin / Shop. */
+#shopDock > .tower-btn[data-type="hand"] {
+  flex: 0 0 150px; width: 150px; height: 112px; margin: 0 0 0 auto; padding: 8px 10px 10px;
+  flex-direction: column; justify-content: center; align-items: center; gap: 4px; text-align: center;
+  background-color: #1f1a0e; border: 3px solid #0b1210; border-top: 5px solid #fbbf24;
+  box-shadow: inset 0 3px 0 rgba(251, 191, 36, 0.18), inset 0 -4px 0 rgba(0, 0, 0, 0.42), 0 4px 0 #080d0c;
+}
+#shopDock > .tower-btn[data-type="hand"]:hover:not(:disabled) { background-color: #2c2519; border-top-color: #fde68a; }
+#shopDock > .tower-btn[data-type="hand"].selected { background-color: #3a2f12; border-top-color: #fef08a; }
+#shopDock > .tower-btn[data-type="hand"] .t-icon { width: 40px; height: 40px; image-rendering: pixelated; }
+#shopDock > .tower-btn[data-type="hand"] .t-text { flex: 0 0 auto; align-items: center; padding: 0; }
+#shopDock > .tower-btn[data-type="hand"] .t-text b { display: flex; align-items: center; justify-content: center; font-size: 13px; white-space: nowrap; }
+#shopDock > .tower-btn[data-type="hand"] .key { margin-right: 6px; }
+/* open and closed share one height: the coin / Shop column and the panel are both fixed at 112px */
+.shop-bar { height: 112px; }
+#shop { box-sizing: border-box; height: 112px; padding: 6px 8px; gap: 6px; }
+#shopTabs { height: 30px; }
+#shopList { padding: 2px 2px 6px; }
+#shop .tower-btn { flex: 1 0 132px; width: auto; max-width: 190px; height: 52px; gap: 5px; padding: 6px 5px; }
+#shop .tower-btn .t-text b { white-space: normal; line-height: 1.05; font-size: 10.5px; }
+#shop .tower-btn .key { margin-right: 5px; }
+#shop .tower-btn:has(.info-dot) .t-text { padding-right: 18px; }
+/* things that sit above the deck follow its height (--dock-h is set in render.js) */
+#shop #dirs { left: 12px; right: auto; top: auto; transform: none; bottom: calc(var(--dock-h, 90px) + 20px); z-index: 40; }
+#banner { top: auto; bottom: calc(var(--dock-h, 90px) + 20px); }
+#mapStage { padding-left: 20px; padding-bottom: 170px; }
+
+/* shop closed: the hint banner drops to the bottom edge, between the Coin / Shop column and the Inspect card */
+#game.shop-closed #banner { bottom: 12px; max-width: min(520px, calc(100vw - 480px)); }

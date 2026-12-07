@@ -399,7 +399,13 @@ function initCameraControls() {
     }
 
     // 1..6 -> patrol units
-    const towerIds = Object.keys(TOWER_TYPES);
+    // Shift+1, Shift+2, ... switch the shop tab (Towers, Support, ...)
+    if (e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
+      const tb = document.querySelectorAll("#shopTabs .shop-tab")[+e.code.slice(5) - 1];
+      if (tb) { shopTab = tb.dataset.tab; applyShopTab(); }
+      return;
+    }
+    const towerIds = shopInTab(shopTab);
     const idx = parseInt(e.key, 10) - 1;
     if (idx >= 0 && idx < towerIds.length) {
       state.selected = towerIds[idx];
@@ -849,7 +855,7 @@ const infoEl = (() => {
 })();
 let infoFor = null;
 
-function hideTowerInfo() { infoEl.hidden = true; infoFor = null; }
+function hideTowerInfo() { infoEl.hidden = true; infoFor = null; infoPinned = false; }
 
 function towerStats(id) {
   const def = TOWER_TYPES[id], owned = ownedCount(state.towers, id);
@@ -868,16 +874,19 @@ function towerStats(id) {
   return rows;
 }
 
-function showTowerInfo(id, anchor) {
-  if (infoFor === id && !infoEl.hidden) { hideTowerInfo(); return; }
+let infoPinned = false;   // opened with the little "i": stays until you click elsewhere. Hovering a card shows it only while you point at it.
+function showTowerInfo(id, anchor, hover) {
+  if (!hover && infoFor === id && !infoEl.hidden && infoPinned) { hideTowerInfo(); return; }
+  if (hover && infoPinned) return;
+  infoPinned = !hover;
   const meta = UNIT_META[id] || { label: TOWER_TYPES[id].name, info: TOWER_TYPES[id].info };
   infoEl.innerHTML = `<h4>${meta.label}</h4><p>${meta.info}</p>` +
     towerStats(id).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
   infoEl.hidden = false;
   infoFor = id;
   const r = anchor.getBoundingClientRect(), w = infoEl.offsetWidth, h = infoEl.offsetHeight;
-  infoEl.style.left = Math.min(window.innerWidth - w - 8, r.right + 14) + "px";
-  infoEl.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2)) + "px";
+  infoEl.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  infoEl.style.top = Math.max(8, r.top - h - 14) + "px";
 }
 
 document.addEventListener("click", e => {
@@ -1106,6 +1115,11 @@ document.addEventListener("pointerdown", e => {
 function buildShop() {
   const shop = $("shop");
   shop.innerHTML = "";
+  const cards = document.createElement("div");   // row of tower cards; the type tabs sit in a row above it
+  cards.id = "shopCards";
+  const list = document.createElement("div");    // the tower cards scroll here
+  list.id = "shopList";
+  cards.appendChild(list);
 
   // [0] Hand / Inspect tool (no tower selected)
   const handBtn = document.createElement("button");
@@ -1117,27 +1131,48 @@ function buildShop() {
   handIcon.imageSmoothingEnabled = false;
   handIcon.drawImage(SPRITES.cache.inspect, 0, 0);
   handBtn.onclick = () => { state.selected = "hand"; draw(); };
-  shop.appendChild(handBtn);
+  // Inspect joins the Types row (added below) as its last, amber button
+
+  // category tabs: only tabs that hold at least one tower are shown
+  const tabs = document.createElement("div");
+  tabs.id = "shopTabs";
+  for (const tab of SHOP_TABS) {
+    const n = Object.values(TOWER_TYPES).filter(d => (d.cat || "tower") === tab.id).length;
+    if (!n) continue;
+    const tb = document.createElement("button");
+    tb.className = "shop-tab";
+    tb.dataset.tab = tab.id;
+    tb.innerHTML = `<span class="tk">&#8679;${tabs.children.length + 1}</span>${tab.name}<i>${n}</i>`;
+    tb.title = `${tab.name} (Shift+${tabs.children.length + 1})`;
+    tb.onclick = () => { shopTab = tab.id; applyShopTab(); };
+    tabs.appendChild(tb);
+  }
+  // Inspect is its own tall card at the right end of the dock, outside the Types / Tower block
+  const dock = $("shopDock");
+  dock.querySelectorAll(":scope > .tower-btn").forEach(old => old.remove());
+  dock.appendChild(handBtn);
+  shop.appendChild(tabs);
+  shop.appendChild(cards);
 
   Object.entries(TOWER_TYPES).forEach(([id, def], i) => {
     const meta = UNIT_META[id] || { label: def.name, color: def.color, info: def.info };
     const btn = document.createElement("button");
     btn.className = "tower-btn";
     btn.dataset.type = id;
+    btn.dataset.cat = def.cat || "tower";
     btn.innerHTML = `<canvas class="t-icon" width="16" height="16"></canvas>` +
-                    `<span class="t-text"><b><span class="key">${i + 1}</span>${meta.label}</b><em>$${def.cost}</em></span>` +
-                    `<span class="info-dot">i</span>`;
-    btn.dataset.tip = meta.label + ": " + meta.info;   // hovering a card shows what the patrol does
+                    `<span class="t-text"><b><span class="key">${shopInTab(def.cat || "tower").indexOf(id) + 1}</span>${meta.label}</b><em>$${def.cost}</em></span>`;
+    // hovering a card opens its full stats card (the same one the little "i" opens), not the short tip
+    btn.onmouseenter = () => showTowerInfo(id, btn, true);
+    btn.onmouseleave = () => { if (!infoPinned) hideTowerInfo(); };
     const sprite = SPRITES.cache[SHOP_SPRITE[id]];
     if (sprite) {
       const g = btn.querySelector(".t-icon").getContext("2d");
       g.imageSmoothingEnabled = false;
       g.drawImage(sprite, 0, 0);
     }
-    const dot = btn.querySelector(".info-dot");
-    dot.onclick = e => { e.stopPropagation(); showTowerInfo(id, dot); };
     btn.onclick = () => { state.selected = id; draw(); };
-    shop.appendChild(btn);
+    list.appendChild(btn);
   });
 
   const dirs = document.createElement("div");
@@ -1155,6 +1190,18 @@ function buildShop() {
   hint.id = "dirsHint";
   dirs.appendChild(hint);
   shop.appendChild(dirs);
+  if (!tabs.querySelector(`[data-tab="${shopTab}"]`) && tabs.firstChild) shopTab = tabs.firstChild.dataset.tab;
+  applyShopTab();
+}
+
+/* tower ids of one shop tab, in shop order; the number keys count from 1 inside the open tab */
+function shopInTab(tab) {
+  return Object.keys(TOWER_TYPES).filter(id => (TOWER_TYPES[id].cat || "tower") === tab);
+}
+let shopTab = "tower", shopSel = null;
+function applyShopTab() {
+  document.querySelectorAll("#shopTabs .shop-tab").forEach(b => b.classList.toggle("on", b.dataset.tab === shopTab));
+  document.querySelectorAll("#shop .tower-btn[data-cat]").forEach(b => b.classList.toggle("off", b.dataset.cat !== shopTab));
 }
 
 const setText = (el, value) => { value = String(value); if (el && el.textContent !== value) el.textContent = value; };
@@ -1168,6 +1215,14 @@ function towerStatus(type) {
 }
 
 function updateShop() {
+  // choosing a tower (card, number key) jumps to its tab; browsing other tabs afterwards is left alone
+  if (state.selected !== shopSel) {
+    shopSel = state.selected;
+    const d = TOWER_TYPES[shopSel];
+    if (d && (d.cat || "tower") !== shopTab) { shopTab = d.cat || "tower"; applyShopTab(); }
+  }
+  const selCat = TOWER_TYPES[state.selected] ? (TOWER_TYPES[state.selected].cat || "tower") : null;
+  document.querySelectorAll("#shopTabs .shop-tab").forEach(b => b.classList.toggle("sel", b.dataset.tab === selCat));
   document.querySelectorAll(".tower-btn").forEach(btn => {
     const type = btn.dataset.type;
     if (type === "hand") {
@@ -1250,7 +1305,7 @@ function updateHud(pos) {
   setText($("banner"), state.aiming
     ? "Aiming the net launcher: click a tile inside the yellow range to move its target zone · Space to cancel"
     : isHandMode()
-    ? "Inspect Mode: Click a patrol to upgrade, repair or sell it · Drag to pan · Press 1-6 to select a patrol"
+    ? "Inspect Mode: Click a patrol to upgrade, repair or sell it · Drag to pan · Press 1-9 to pick a tower, Shift+1/2 to switch type"
     : state.phase === "setup"
       ? "Drag map to pan · Pinch or Ctrl + scroll to zoom · Click to deploy patrols · Press Space to Inspect"
       : "Deploy patrols ($" + state.gold + " left). The day starts when the timer ends · Press Space to Inspect");
@@ -1353,9 +1408,9 @@ function placeTip(el) {
   const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
   let top = r.bottom + 10;
   if (top + h > window.innerHeight - 8) top = r.top - h - 10;
-  if (el.closest("#shopDock")) {
-    uiTip.style.left = Math.min(window.innerWidth - w - 8, r.right + 10) + "px";
-    uiTip.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2)) + "px";
+  if (el.closest("#shopDock")) {   // the shop is a strip along the bottom: tips open upwards
+    uiTip.style.left = left + "px";
+    uiTip.style.top = Math.max(8, r.top - h - 12) + "px";
     return;
   }
   uiTip.style.left = left + "px";
@@ -1384,11 +1439,13 @@ document.addEventListener("wheel", hideTip, { passive: true });
 function setShopOpen(on) {
   $("shopDock").classList.toggle("closed", !on);
   $("shopCaret").innerHTML = on ? "&#9660;" : "&#9650;";
+  $("game").classList.toggle("shop-closed", !on);
   hideTowerInfo();
   if (!on) { state.selected = "hand"; draw(); }
 }
 $("shopToggle").onclick = () => setShopOpen($("shopDock").classList.contains("closed"));
 
-const syncShopTop = () => { $("shopDock").style.top = ($("hud").getBoundingClientRect().bottom + 10) + "px"; };
-new ResizeObserver(syncShopTop).observe($("hud"));
-window.addEventListener("resize", syncShopTop);
+/* the shop is a strip along the bottom: things that sit above it (hint banner, aim / mode panel) follow its height via --dock-h */
+const syncDockHeight = () => document.documentElement.style.setProperty("--dock-h", $("shopDock").getBoundingClientRect().height + "px");
+new ResizeObserver(syncDockHeight).observe($("shopDock"));
+window.addEventListener("resize", syncDockHeight);
