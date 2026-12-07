@@ -419,10 +419,10 @@ function damageTable(path, towers, up, armor) {
   const lights = towers.filter((t, i) => up[i] && TOWER_TYPES[t[2]].light);
   return path.map(tile => {
     const x = tileX(tile), y = tileY(tile), type = state.terrain[tile];
-    const hidden = type === FOREST && !lights.some(l => inTowerRange(x, y, l));
+    const hidden = type === FOREST && !lights.some(l => inTowerRange(x, y, l, lights));
     let sum = 0;
     for (const tower of area) {
-      if (!inTowerRange(x, y, tower)) continue;
+      if (!inTowerRange(x, y, tower, lights)) continue;
       const def = TOWER_TYPES[tower[2]];
       sum += (type === MUD ? MUD_DAMAGE : 1) * (hidden && def.ranged ? FOREST_DAMAGE : 1) * (1 - armor) * def.dmg * (def.planFactor || 1) * powerMult(tower);
     }
@@ -573,7 +573,7 @@ function simulateWave(plan, towers, wave) {
         let pick = -1, most = 0;
         for (let i = 0; i < N; i++) {
           if (done(i) || pos[i] < 0) continue;
-          if (!inTowerRange(tileX(upath[i][pos[i]]), tileY(upath[i][pos[i]]), towers[si])) continue;
+          if (!inTowerRange(tileX(upath[i][pos[i]]), tileY(upath[i][pos[i]]), towers[si], towers)) continue;
           if (units[i].health > most) { most = units[i].health; pick = i; }
         }
         if (pick >= 0) hurt(pick, TOWER_TYPES[towers[si][2]].dmg * powerMult(towers[si]) * (1 - units[pick].armor));

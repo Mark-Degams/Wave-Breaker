@@ -315,7 +315,7 @@ function rtTowers(rt, dt) {
         picked.push(target);
         const sx = t[0] + 0.5, sy = t[1] + 0.5;
         if (cfg.pierce) {   // a dart that flies the whole line in front of the turret and hits everyone on it
-          const [dx, dy] = DIRS[t[3] || 0], len = Math.floor(TOWER_TYPES[t[2]].length * (FT === FOG_FOOT ? WEATHER.fog.range : 1) + 1e-9) + 0.5;
+          const [dx, dy] = DIRS[t[3] || 0], len = Math.floor(TOWER_TYPES[t[2]].length + 1e-9) + 0.5;   // full length: in fog only the unlit part of it is out of reach (checked per poacher below)
           rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: sx + dx * len, ty: sy + dy * len, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: 0, fixed: true, ranged: true, slow: true, src: t, line: { dx, dy, left: len }, hit: new Set() });
           if (typeof FX !== "undefined") FX.shot(t[2]);
           continue;
@@ -491,6 +491,7 @@ function rtShots(rt, dt) {
         if (!rtActive(r) || s.hit.has(r)) continue;
         const rx = r.x - s.ox, ry = r.y - s.oy, along = rx * dx + ry * dy, lat = Math.abs(-rx * dy + ry * dx);
         if (lat > 0.5 || along < -1e-6 || along >= move) continue;
+        if (!inTowerRange(tileX(rtTile(r)), tileY(rtTile(r)), s.src)) continue;
         s.hit.add(r);
         rt.fx.push({ k: "ring", x: r.x, y: r.y, r: 0.4, age: 0 });
         if (!rtMiss(rt, s, r)) {

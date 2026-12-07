@@ -1431,7 +1431,7 @@ function drawScene(pos) {
   if (inspectTower && state.towers.includes(inspectTower)) {
     const t = inspectTower, def = TOWER_TYPES[t[2]];
     ctx.fillStyle = def.crew ? "rgba(34, 197, 94, 0.28)" : "rgba(56, 189, 248, 0.28)";
-    for (const [dx, dy] of FT[t[2]][t[3] || 0].list) {
+    for (const [dx, dy] of reachTiles(t)) {
       const rx = t[0] + dx, ry = t[1] + dy;
       if (inBounds(rx, ry) && !isSolid(state.terrain[tileId(rx, ry)])) ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE);
     }

@@ -309,13 +309,13 @@ body.fx-dragging #uiTip { display: none; }
   background: #142112; border: 3px solid #0b1210; border-top: 5px solid #a78bfa;
   box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.4), 0 6px 0 #080d0c;
 }
-.rs-head { display: flex; align-items: center; gap: 12px; }
+.rs-head { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 5; margin: -14px -16px 0; padding: 14px 16px 8px; background: #142112; }
 .rs-icon { width: 40px; height: 40px; flex: none; image-rendering: pixelated; }
 .rs-title { flex: 1; min-width: 0; }
 .rs-title h3 { margin: 0; font: 700 22px "Pixelify Sans", "Chakra Petch", sans-serif; color: #ddd6fe; }
 .rs-title p { margin: 2px 0 0; font: 400 10px "Silkscreen", "Courier New", monospace; letter-spacing: 0.05em; text-transform: uppercase; color: rgba(238, 244, 241, 0.75); }
 #rsGold { padding: 6px 10px; font: 700 16px "Pixelify Sans", sans-serif; color: #fde68a; background: #1f1a0e; border: 2px solid #0b1210; border-left: 4px solid #fbbf24; }
-#rsClose { width: 34px; height: 34px; font-size: 20px; line-height: 1; color: #fff; background: #3a2a2a; border: 2px solid #0b1210; cursor: pointer; }
+#rsClose { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 0; font: 700 26px/1 "Chakra Petch", system-ui, sans-serif; color: #fff; background: #8b2e2e; border: 2px solid #0b1210; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 3px 0 #09100e; cursor: pointer; }
 #rsClose:hover { filter: brightness(1.25); }
 #rsLab { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; margin-top: 12px; }
 .rs-benches, .rs-upgrades { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; }

@@ -40,7 +40,7 @@ function buildFoot(scale) {
     for (let dir = 0; dir < 4; dir++) {
       let list = [];
       if (def.shape === "circle") {
-        list = circleTiles(def.range * scale, def.hole);
+        list = circleTiles(def.range * (def.light ? 1 : scale), def.hole);   // fog never shortens a floodlight
       } else if (def.shape === "forward") {
         const [fx, fy] = DIRS[dir], px = -fy, py = fx;
         for (let f = 1; f <= Math.floor(def.length * scale + 1e-9); f++) {
@@ -51,7 +51,7 @@ function buildFoot(scale) {
     }
     if (def.cone) {
       for (let dir = 0; dir < 4; dir++) {
-        const list = coneTiles(def.cone.range * scale, def.cone.spread, dir);
+        const list = coneTiles(def.cone.range * (def.light ? 1 : scale), def.cone.spread, dir);
         table[id][CONE + dir] = { list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) };
       }
     }
@@ -72,7 +72,26 @@ function footFor(type, x, y, dir = 0) {
   if (def.cone) return state.lightCone ? CONE + dir : 0;
   return def.shape === "forward" || def.aim ? dir : 0;
 }
-const inTowerRange = (x, y, t) => FT[t[2]][t[3] || 0].set.has((x - t[0]) * 64 + (y - t[1]));
+/* Fog shortens a tower's reach, except on tiles a floodlight lights: there the tower keeps its normal reach (original range
+   intersected with the light). `towers` is the list to look for floodlights in (the AI passes its own hypothetical list). */
+function litBy(x, y, towers = state.towers) {
+  for (const l of towers) {
+    if (TOWER_TYPES[l[2]].light && !(l[6] > 0) && towerHp(l) > 0 && FT[l[2]][l[3] || 0].set.has((x - l[0]) * 64 + (y - l[1]))) return true;
+  }
+  return false;
+}
+function inTowerRange(x, y, t, towers = state.towers) {
+  const k = (x - t[0]) * 64 + (y - t[1]), d = t[3] || 0;
+  if (FT[t[2]][d].set.has(k)) return true;
+  return FT === FOG_FOOT && FOOT[t[2]][d].set.has(k) && litBy(x, y, towers);
+}
+/* every tile a tower reaches right now, as [dx, dy] offsets: the (fog-shortened) footprint plus the lit part of its normal one */
+function reachTiles(t, towers = state.towers) {
+  const d = t[3] || 0, list = FT[t[2]][d].list;
+  if (FT !== FOG_FOOT || TOWER_TYPES[t[2]].light) return list;
+  const extra = FOOT[t[2]][d].list.filter(([dx, dy]) => !FT[t[2]][d].set.has(dx * 64 + dy) && litBy(t[0] + dx, t[1] + dy, towers));
+  return extra.length ? list.concat(extra) : list;
+}
 
 /* the net launcher's aim zone: a pixel circle of whole tiles (tile centres within AIM_R + 0.5 of the aim tile) */
 const AIM_TILES = (() => {
@@ -125,7 +144,7 @@ const powerMult = t => dmgMult(t) * rateMult(t) * attackers(t);
 const isUpgradable = t => UPGRADE.types.includes(t[2]);
 function upgradeCost(t, track) {
   const lv = track === "dmg" ? lvDmg(t) : lvSpd(t);
-  return lv >= UPGRADE.maxLevel ? null : Math.round(TOWER_TYPES[t[2]].cost * UPGRADE.cost * (1 + UPGRADE.grow * (lv - 1)) * (1 - researchBonus("forge")));
+  return lv >= UPGRADE.maxLevel ? null : Math.round(TOWER_TYPES[t[2]].cost * UPGRADE.cost * (1 + UPGRADE.grow * (lv - 1)));
 }
 
 const isSolid = type => type === MOUNTAIN || type === RIVER;
@@ -142,7 +161,7 @@ function dangerMap(towers) {
   const danger = new Array(CELLS).fill(0);
   for (const t of towers) {
     const threat = TOWER_TYPES[t[2]].threat * (TOWER_TYPES[t[2]].planFactor || 1) * Math.sqrt(powerMult(t));
-    for (const [dx, dy] of FT[t[2]][t[3] || 0].list) {
+    for (const [dx, dy] of reachTiles(t, towers)) {
       const x = t[0] + dx, y = t[1] + dy;
       if (inBounds(x, y)) danger[tileId(x, y)] += threat;
     }
