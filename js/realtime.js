@@ -110,15 +110,16 @@ function startRealtime(plan, wave) {
   const units = waveUnits(wave), towers = state.towers;
   const rt = {
     t: 0, wave, plan, done: false, shots: [], fx: [], units: [], cool: new Map(),
-    off: null, walls: new Map(), wallCount: -1, rangers: new Map(), drones: new Map(), rng: 12345,
-    bounty: 0, kills: new Map(), credit: new Map()
+    off: null, walls: new Map(), traps: new Map(), wallCount: -1, rangers: new Map(), drones: new Map(), rng: 12345,
+    bounty: 0, kills: new Map(), credit: new Map(), charges: new Map()
   };
+  state.minor.forEach((n, id) => { if (n) rt.charges.set(id, n); });
 
   if (WEATHER[WX.type].disable) {
     let best = 0;
     for (const t of towers) {
       const def = TOWER_TYPES[t[2]];
-      if (!def.wall && isBuilt(t) && def.dmg * powerMult(t) > best) { best = def.dmg * powerMult(t); rt.off = t; }
+      if (!def.wall && !def.trap && isBuilt(t) && def.dmg * powerMult(t) > best) { best = def.dmg * powerMult(t); rt.off = t; }
     }
   }
 
@@ -128,12 +129,12 @@ function startRealtime(plan, wave) {
       i, u, path, pos: -1, state: "wait", startT: (u.start + ((plan.delays && plan.delays[Math.min(u.sq, plan.routes.length - 1)]) || 0)) * RT.TICK,
       th: THIRST_MAX, hu: HUNGER_MAX, hp: u.health,
       target: null, stop: -1, wall: null, blocked: false, flash: 0,
-      x: 0, y: 0, cause: "", deadIdx: -1, engaged: 0, tranq: 0
+      x: 0, y: 0, cause: "", deadIdx: -1, engaged: 0, tranq: 0, net: 0
     };
     if (u.tr.sabotage) {
       let bestPrio = -1;
       for (const t of towers) {
-        if (isWallTower(t) || towerHp(t) <= 0 || !isBuilt(t)) continue;
+        if (isWallTower(t) || isTrapTower(t) || towerHp(t) <= 0 || !isBuilt(t)) continue;
         const prio = killPriority(t[2]);
         for (let k = 0; k < path.length; k++) {
           if (distSq(tileX(path[k]), tileY(path[k]), t[0], t[1]) > SAB_REACH * SAB_REACH) continue;
@@ -173,24 +174,53 @@ function rtBounty(rt, r) {
 }
 
 /* returns true if this drain ended the poacher */
-function rtDrain(r, type, rate) {
+/* a small spring or berry patch feeds only so many poachers a day: only a poacher walking onto the tile takes a charge */
+function rtRefill(rt, tile, entering) {
+  if (!state.minor[tile]) return true;
+  const left = rt.charges.get(tile) || 0;
+  if (!entering || left <= 0) return false;
+  rt.charges.set(tile, left - 1);
+  return true;
+}
+function rtDrain(rt, r, type, rate, tile, entering) {
   r.th -= drainT(type) * rate * WX.thirst;
   r.hu -= drainH(type) * rate * WX.hunger;
-  if (type === WATER) r.th = THIRST_MAX;
-  if (type === FOOD) r.hu = HUNGER_MAX;
+  if (type === WATER && rtRefill(rt, tile, entering)) r.th = THIRST_MAX;
+  if (type === FOOD && rtRefill(rt, tile, entering)) r.hu = HUNGER_MAX;
   if (r.th <= 0 || r.hu <= 0) { rtKill(r, r.th <= 0 ? "thirst" : "hunger"); return true; }
   return false;
 }
 
-function rtEnter(r, k) {
-  if (rtDrain(r, state.terrain[r.path[k]], r.u.tr.tileDrain)) return true;
+function rtEnter(rt, r, k) {
+  if (rtDrain(rt, r, state.terrain[r.path[k]], r.u.tr.tileDrain, r.path[k], true)) return true;
   if (k === r.path.length - 1) {
     r.state = "exit";
     state.lives -= r.u.tr.leak;
     if (typeof FX !== "undefined") FX.escaped(r);
     return true;
   }
-  return false;
+  rtTrap(rt, r, k);
+  return r.state !== "walk";
+}
+
+/* a poacher has just stepped onto path tile k: a trap there goes off */
+function rtTrap(rt, r, k) {
+  const t = rt.traps.get(r.path[k]);
+  if (!t || !isBuilt(t) || towerHp(t) <= 0) return;
+  const def = TOWER_TYPES[t[2]];
+  rtPlace(r);
+  if (def.net) {
+    t[4] = 0;   // single use
+    const caught = rt.units.filter(o => rtActive(o) && Math.hypot(o.x - r.x, o.y - r.y) <= NET_TRAP.radius)
+      .sort((a, b) => Math.hypot(a.x - r.x, a.y - r.y) - Math.hypot(b.x - r.x, b.y - r.y)).slice(0, NET_TRAP.max);
+    for (const o of caught) o.net = NET_TRAP.time;
+    rt.fx.push({ k: "ring", x: r.x, y: r.y, r: NET_TRAP.radius, age: 0 }, { k: "txt", x: r.x, y: r.y - 0.6, text: "netted", age: 0 });
+  } else if (def.wear) {
+    const before = r.hp;
+    rtHurt(rt, r, def.dmg * dmgMult(t), t);
+    const dealt = Math.max(0, before - Math.max(0, r.hp));   // overkill does not wear the spikes
+    t[4] = Math.max(0, towerHp(t) - dealt * def.wear);
+  }
 }
 
 function rtHurt(rt, r, dmg, src) {
@@ -206,8 +236,11 @@ function rtHurt(rt, r, dmg, src) {
 function rtRefreshWalls(rt) {
   if (rt.wallCount === state.towers.length) return;
   rt.wallCount = state.towers.length;
-  rt.walls = new Map();
-  for (const t of state.towers) if (isWallTower(t)) rt.walls.set(tileId(t[0], t[1]), t);
+  rt.walls = new Map(); rt.traps = new Map();
+  for (const t of state.towers) {
+    if (isWallTower(t)) rt.walls.set(tileId(t[0], t[1]), t);
+    else if (isTrapTower(t)) rt.traps.set(tileId(t[0], t[1]), t);
+  }
 }
 const rtWallAt = (rt, tile) => {
   const t = rt.walls.get(tile);
@@ -219,6 +252,7 @@ function rtMove(rt, r, dt) {
   r.flash = Math.max(0, r.flash - dt);
   r.engaged = Math.max(0, r.engaged - dt);
   r.tranq = Math.max(0, r.tranq - dt);
+  r.net = Math.max(0, r.net - dt);
   if (r.state === "wait") {
     if (rt.t < r.startT) return;
     r.state = "walk"; r.pos = 0; rtPlace(r);
@@ -232,7 +266,7 @@ function rtMove(rt, r, dt) {
     r.target[4] = towerHp(r.target) - SAB_DMG * dt / RT.TICK;
     r.blocked = true;
   } else {
-    let move = tr.speed / SPEED_UNIT * RT.TPS * WX.speed * (r.engaged > 0 ? 1 - RANGER.slow : 1) * (r.tranq > 0 ? TRANQ.slow : 1) * dt;
+    let move = tr.speed / SPEED_UNIT * RT.TPS * WX.speed * (r.engaged > 0 ? 1 - RANGER.slow : 1) * (r.tranq > 0 ? TRANQ.slow : 1) * (r.net > 0 ? NET_TRAP.slow : 1) * dt;
     while (move > 1e-9 && r.state === "walk") {
       const next = Math.floor(r.pos + 1e-9) + 1;
       const wall = tr.ignoreWalls ? null : rtWallAt(rt, path[next]);
@@ -243,7 +277,7 @@ function rtMove(rt, r, dt) {
       r.pos += step; move -= step;
       if (!wall && r.pos >= next - 1e-9) {
         r.pos = next;
-        if (rtEnter(r, next)) break;
+        if (rtEnter(rt, r, next)) break;
         if (rtSabotaging(r)) { r.blocked = true; break; }
       }
     }
@@ -251,7 +285,7 @@ function rtMove(rt, r, dt) {
 
   if (r.state === "walk" && r.blocked) {
     if (r.wall) r.wall[4] = towerHp(r.wall) - Math.max(1, WALL_HIT * r.hp) * dt / RT.TICK;
-    rtDrain(r, state.terrain[rtTile(r)], tr.idleDrain * dt / RT.TICK);
+    rtDrain(rt, r, state.terrain[rtTile(r)], tr.idleDrain * dt / RT.TICK, rtTile(r), false);
   }
   if (r.state === "walk" || r.state === "exit") rtPlace(r);
 }

@@ -19,8 +19,12 @@ const TOWER_TYPES = {
             info: "Aim a 2-tile zone within 10 tiles. Far shots can miss." },
   sniper: { cat: "tower", name: "Surveillance drone", cost: 35, dmg: 100, shape: "circle", range: 6, single: true, threat: 1, hp: 50, color: "#1f2937",
             info: "Drone base. The drone flies out, locks on for 2 s, then strikes hard." },
-  wall:   { cat: "tower", name: "Fence line",         cost: 3,  dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
+  wall:   { cat: "barrier", name: "Fence line",         cost: 5,  dmg: 0,  shape: "wall",    hp: 150, wall: true, threat: 0, color: "#8d6e63",
             info: "Must be cut through. Can go on bridges." },
+  nettrap:   { cat: "barrier", name: "Net trap",   cost: 8,  dmg: 0,  shape: "circle", range: 0, trap: true, net: true, hp: 1, threat: 0.4, color: "#a3b18a",
+               info: "One use. The first poacher to step on it springs it: that poacher and up to 2 close by are slowed to a quarter speed for 4 s. Put it on their path; bridges work." },
+  spiketrap: { cat: "barrier", name: "Spike trap", cost: 12, dmg: 12, shape: "circle", range: 0, trap: true, wear: 0.5, hp: 60, threat: 1, color: "#9ca3af",
+               info: "Hurts every poacher that steps on it. Each point of damage it deals wears down its own health, and it breaks at 0. Ranger stations repair it." },
   medic:  { cat: "support", name: "Ranger station",     cost: 40, dmg: 0,  shape: "circle",  range: 8, support: true, crew: true, walker: true, threat: 0, hp: 60, color: "#22c55e",
             info: "Two rangers walk out to repair damaged patrols within 8 tiles. They are slow on foot and can't cross water or mountains." },
   tranq:  { cat: "tower", name: "Tranquilizer turret", cost: 30, dmg: 4,  shape: "forward", length: 9, half: 0, ranged: true, threat: 0.8, hp: 60, color: "#7c3aed",
@@ -36,10 +40,14 @@ const TOWER_TYPES = {
 const SHOP_TABS = [
   { id: "tower",   name: "Towers" },
   { id: "support", name: "Support" },
+  { id: "barrier", name: "Barriers" },
   { id: "special", name: "Special" }
 ];
 /* seconds a patrol takes to build; it does nothing until finished */
-const BUILD_TIME = { wall: 8, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16, tranq: 16, light: 14, center: 22 };
+const BUILD_TIME = { wall: 8, nettrap: 6, spiketrap: 10, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16, tranq: 16, light: 14, center: 22 };
+/* traps sit on the path (like fences, bridges allowed). net trap: slow share of speed, seconds, radius in tiles, poachers caught */
+const NET_TRAP = { slow: 0.25, time: 4, radius: 1.5, max: 3 };
+const onRoad = d => !!(d.wall || d.trap);
 const WALL_HIT = 0.3;
 const WALL_COST = 8;
 const WALL_STALL = 8;
@@ -66,6 +74,9 @@ const THIRST_MAX = 20;
 const HUNGER_MAX = 22;
 const WATER_COUNT = [8, 8];
 const FOOD_COUNT = [8, 8];
+/* small sources (springs, berry patches): how many of each, and how many poachers each can feed per day (min, max). Counts scale with DIFFICULTY.res like the big ones. */
+const SMALL_COUNT = [2, 2];
+const SMALL_CHARGES = [5, 10];   // a random number in this range per source, shown only when you inspect it
 
 const DESERT_DRAIN = 2;
 const SNOW_DRAIN = 2;
@@ -138,11 +149,11 @@ const WEATHER_POOL = ["clear", "clear", "clear", "heat", "heat", "cold", "cold",
 
 const OPEN = 0, MOUNTAIN = 1, MUD = 2, WATER = 3, FOOD = 4, DESERT = 5, SNOW = 6, FOREST = 7, RIVER = 8, BRIDGE = 9;
 
-/* one rule bundle per difficulty; depth is the minimax depth */
+/* one rule bundle per difficulty; depth is the minimax depth. res: waterholes and caches on the map (1 = base amount, 1.5 = half as many again) */
 const DIFFICULTY = {
-  1: { name: "Easy",   growth: 0.3,  lives: 15, gold: 160, income: 45, kill: 1, maxSquads: 1, armor: 0,   sabotage: false },
-  2: { name: "Normal", growth: 0.45, lives: 12, gold: 105, income: 30, kill: 1, maxSquads: 2, armor: 1,   sabotage: true },
-  3: { name: "Hard",   growth: 0.6,  lives: 10, gold: 105, income: 32, kill: 0, maxSquads: 3, armor: 1.3, sabotage: true }
+  1: { name: "Easy",   growth: 0.3,  lives: 15, gold: 160, income: 45, kill: 1, maxSquads: 1, res: 1, armor: 0,   sabotage: false },
+  2: { name: "Normal", growth: 0.45, lives: 12, gold: 105, income: 30, kill: 1, maxSquads: 2, res: 1.3, armor: 1,   sabotage: true },
+  3: { name: "Hard",   growth: 0.6,  lives: 10, gold: 105, income: 32, kill: 0, maxSquads: 3, res: 1.5, armor: 1.3, sabotage: true }
 };
 
 /* feint / stagger: bonus (in expected wildlife lost) the AI gives a timing variant of a plan. area: how strongly the AI expects you to build where you built before. beam: extra routes tried when the AI is boosted. */
@@ -155,7 +166,7 @@ const AI_PRESETS = {
 };
 
 const state = {
-  terrain: [], waters: [], foods: [], spawns: [], weather: [], protect: [],
+  terrain: [], waters: [], foods: [], minor: [], spawns: [], weather: [], protect: [],
   towers: [], heat: [], heatVersion: 0,
   ai: { ...AI_BASE },
   model: null,

@@ -127,7 +127,7 @@ function finishNewGame() {
   state.countdown = SETUP_SECONDS;
   state.message = `You have $${state.gold}. Day 1 starts in ${SETUP_SECONDS} s, or press Start. ` +
                   "The green box is where poachers are dropped off. They must reach any edge and need waterholes and caches on the way. " +
-                  "You cannot build on the 3x3 around either. ";
+                  "You cannot build on the 3x3 around a waterhole, or on the 4 tiles touching a cache. ";
   draw();
   // the poachers plot in the background while you build; Start unlocks when they are done
   const base = state.message;
@@ -222,10 +222,12 @@ function finishDay(rt) {
   state.rt = null;
 
   const broken = fin.lostTowers.filter(t => TOWER_TYPES[t[2]].wall).length;
-  const sabotaged = fin.lostTowers.length - broken;
+  const spent = fin.lostTowers.filter(t => TOWER_TYPES[t[2]].trap).length;
+  const sabotaged = fin.lostTowers.length - broken - spent;
   let note = "";
   if (fin.thirsty) note += ` ${fin.thirsty} ran out of water.`;
   if (fin.starved) note += ` ${fin.starved} ran out of rations.`;
+  if (spent) note += ` ${spent} trap${spent > 1 ? "s were" : " was"} used up.`;
   if (broken) note += ` ${broken} fence${broken > 1 ? "s were" : " was"} cut through.`;
   if (sabotaged) note += ` Saboteurs destroyed ${sabotaged} patrol${sabotaged > 1 ? "s" : ""}.`;
   if (totalRepairCost()) note += ` Repairs would cost $${totalRepairCost()}.`;

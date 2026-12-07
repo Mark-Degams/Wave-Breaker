@@ -284,8 +284,8 @@ const TerrainArt = (() => {
     const raided = state.raidedWaters || new Set();
     for (let id = 0; id < CELLS; id++) {
       if (id === dry) { overlay("waterDry", tileX(id) * TILE, tileY(id) * TILE); continue; }
-      if (terrain[id] === WATER) overlay(raided.has(id) ? "waterRaided" : "water", tileX(id) * TILE, tileY(id) * TILE);
-      else if (terrain[id] === FOOD) overlay("food", tileX(id) * TILE, tileY(id) * TILE);
+      if (terrain[id] === WATER) overlay(raided.has(id) ? "waterRaided" : state.minor[id] ? "spring" : "water", tileX(id) * TILE, tileY(id) * TILE);
+      else if (terrain[id] === FOOD) overlay(state.minor[id] ? "berries" : "food", tileX(id) * TILE, tileY(id) * TILE);
     }
 
     cctx.putImageData(img, 0, 0);

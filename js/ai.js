@@ -337,6 +337,7 @@ function derivePlan(towers, spawn, first, base, squads, search) {
    ============================================================ */
 
 const isWallTower = t => !!TOWER_TYPES[t[2]].wall;
+const isTrapTower = t => !!TOWER_TYPES[t[2]].trap;
 const ownedCount = (towers, type) => towers.filter(t => t[2] === type).length;
 const towerHp = t => t[4] === undefined ? TOWER_TYPES[t[2]].hp : t[4];
 
@@ -375,7 +376,7 @@ function composition(wave, d) {
    Many fences get Diggers, damaged or flimsy patrols get Saboteurs, a slow-firing defence gets fast Scouts and Rovers. */
 function counterPicks(towers, wave) {
   if (state.depth < 3 || wave < 2 || !towers.length) return [];
-  const d = DIFFICULTY[state.depth], solid = towers.filter(t => !isWallTower(t)), walls = towers.length - solid.length;
+  const d = DIFFICULTY[state.depth], solid = towers.filter(t => !isWallTower(t) && !isTrapTower(t)), walls = towers.filter(isWallTower).length;
   const picks = [];
   if (walls >= 3 && walls / towers.length >= 0.3 && wave >= UNLOCK.tunneler) picks.push(["tunneler", walls / towers.length >= 0.5 ? 3 : 2]);
   if (solid.length >= 2 && d.sabotage) {
@@ -450,7 +451,7 @@ function simulateWave(plan, towers, wave) {
   let off = -1;
   if (WEATHER[WX.type].disable) {
     let best = 0;
-    towers.forEach((t, i) => { const def = TOWER_TYPES[t[2]]; if (!def.wall && def.dmg > best) { best = def.dmg; off = i; } });
+    towers.forEach((t, i) => { const def = TOWER_TYPES[t[2]]; if (!def.wall && !def.trap && def.dmg > best) { best = def.dmg; off = i; } });
   }
   const up = () => towers.map((t, i) => i !== off && hpT[i] > 0);
 
@@ -468,7 +469,7 @@ function simulateWave(plan, towers, wave) {
     if (!u.tr.sabotage) return;
     let bestPrio = -1;
     towers.forEach((t, ti) => {
-      if (isWallTower(t) || hpT[ti] <= 0) return;
+      if (isWallTower(t) || isTrapTower(t) || hpT[ti] <= 0) return;
       const prio = killPriority(t[2]), path = upath[i];
       for (let k = 0; k < path.length; k++) {
         if (distSq(tileX(path[k]), tileY(path[k]), t[0], t[1]) > SAB_REACH * SAB_REACH) continue;
@@ -498,11 +499,21 @@ function simulateWave(plan, towers, wave) {
     if (units[i].health - taken[i] <= 0) { dead[i] = pos[i]; cause[i] = "tower"; return true; }
     return false;
   };
-  const drain = (i, type, rate) => {
+  const charges = new Map();   // small springs and berry patches feed only so many poachers a day
+  for (const id of state.waters) if (state.minor[id]) charges.set(id, state.minor[id]);
+  for (const id of state.foods) if (state.minor[id]) charges.set(id, state.minor[id]);
+  const refill = (tile, entering) => {
+    if (!charges.has(tile)) return true;
+    const left = charges.get(tile);
+    if (!entering || left <= 0) return false;
+    charges.set(tile, left - 1);
+    return true;
+  };
+  const drain = (i, type, rate, tile, entering) => {
     thirst[i] -= drainT(type) * rate * WX.thirst;
     hunger[i] -= drainH(type) * rate * WX.hunger;
-    if (type === WATER) thirst[i] = THIRST_MAX;
-    if (type === FOOD) hunger[i] = HUNGER_MAX;
+    if (type === WATER && refill(tile, entering)) thirst[i] = THIRST_MAX;
+    if (type === FOOD && refill(tile, entering)) hunger[i] = HUNGER_MAX;
     if (thirst[i] <= 0 || hunger[i] <= 0) {
       dead[i] = pos[i]; cause[i] = thirst[i] <= 0 ? "thirst" : "hunger";
       return true;
@@ -529,13 +540,13 @@ function simulateWave(plan, towers, wave) {
       for (; steps > 0; steps--) {
         if (sabotaging(i) || (!tr.ignoreWalls && solid(path[pos[i] + 1]))) { blocked = true; break; }
         pos[i]++; entered = true;
-        if (drain(i, state.terrain[path[pos[i]]], tr.tileDrain)) return;
+        if (drain(i, state.terrain[path[pos[i]]], tr.tileDrain, path[pos[i]], true)) return;
         if (hurt(i, tab[pos[i]])) return;
         if (pos[i] === last) { exit[i] = t; return; }
       }
     }
     if (!entered) {
-      if (blocked && drain(i, state.terrain[path[pos[i]]], tr.idleDrain)) return;
+      if (blocked && drain(i, state.terrain[path[pos[i]]], tr.idleDrain, path[pos[i]], false)) return;
       hurt(i, tab[pos[i]]);
     }
   };
@@ -601,7 +612,7 @@ const makeTower = (x, y, type, dir, paid = 0) => [x, y, type, dir, TOWER_TYPES[t
 
 function towerPrice(type, towers = state.towers) {
   const def = TOWER_TYPES[type];
-  return def.wall ? def.cost : Math.round(def.cost * (1 + PRICE_STEP * ownedCount(towers, type)));
+  return def.wall || def.trap ? def.cost : Math.round(def.cost * (1 + PRICE_STEP * ownedCount(towers, type)));
 }
 
 /* what the AI expects the player to do, learned from what the player actually bought after each route lock */
@@ -627,7 +638,7 @@ function observePlayer(bought, at = []) {
 
 function modelReplies() {
   const m = state.model, all = Object.keys(TOWER_TYPES);
-  if (!m || m.waves < 2 || !m.total) return { types: all.filter(t => !TOWER_TYPES[t].wall), count: 1 };
+  if (!m || m.waves < 2 || !m.total) return { types: all.filter(t => !TOWER_TYPES[t].wall && !TOWER_TYPES[t].trap), count: 1 };
   const ranked = all.filter(t => m.counts[t] > 0).sort((a, b) => m.counts[b] - m.counts[a]);
   const types = ranked.filter((t, i) => i < 2 || m.counts[t] / m.total >= 0.12);
   return { types, count: Math.max(1, Math.min(3, Math.round(m.bought / m.waves))) };
@@ -646,7 +657,7 @@ function rankSpots(towers, paths, wave, limit) {
 
   for (const [type, def] of Object.entries(TOWER_TYPES)) {
     out[type] = [];
-    if (def.support) continue;
+    if (def.support || def.trap) continue;
     if (def.wall) {
       for (const p of paths) {
         for (const frac of [0.3, 0.5, 0.7]) {

@@ -101,7 +101,7 @@ const Planner = (() => {
   function snapshot() {
     const snap = {
       terrain: state.terrain, waters: state.waters, foods: state.foods, spawns: state.spawns, weather: state.weather,
-      protect: state.protect, counter: state.counter, towers: state.towers, heat: state.heat, heatVersion: state.heatVersion, ai: state.ai,
+      protect: state.protect, minor: state.minor, counter: state.counter, towers: state.towers, heat: state.heat, heatVersion: state.heatVersion, ai: state.ai,
       model: state.model, depth: state.depth, wave: state.wave, gold: state.gold
     };
     return typeof structuredClone === "function" ? structuredClone(snap) : JSON.parse(JSON.stringify(snap));

@@ -165,7 +165,7 @@ function rollWeatherFor(w) {
   if (type === "heat" && !hasSurvivableRoute(src, 1.5, 1)) type = "clear";
   if (type === "cold" && !hasSurvivableRoute(src, 1, 1.5)) type = "clear";
   if (type === "drought") {
-    const order = state.waters.slice().sort(() => Math.random() - 0.5);
+    const order = state.waters.filter(id => !state.minor[id]).sort(() => Math.random() - 0.5);
     dry = order.find(id => hasSurvivableRoute(src, 1, 1, id));
     if (dry === undefined) { type = "clear"; dry = -1; }
   }
@@ -238,16 +238,20 @@ function extendTimeline(upto, force = false) {
   }
 }
 
-function protectMap(waters, foods) {
+/* no-build tiles: a waterhole keeps its 3x3 clear; a supply cache and the small sources only the four tiles touching them, so diagonals stay buildable */
+function protectMap(waters, foods, minor = []) {
   const out = new Array(CELLS).fill(0), r = PROTECT_RADIUS;
-  for (const id of [...waters, ...foods]) {
+  const mark = (id, plus) => {
     const cx = tileX(id), cy = tileY(id);
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
+        if (plus && dx && dy) continue;
         if (inBounds(cx + dx, cy + dy)) out[tileId(cx + dx, cy + dy)] = 1;
       }
     }
-  }
+  };
+  for (const id of waters) mark(id, !!minor[id]);
+  for (const id of foods) mark(id, true);
   return out;
 }
 
@@ -334,24 +338,30 @@ function generateTerrain() {
     }
     for (const id of banks) t[id] = MUD;
 
-    const waters = [], foods = [], spots = [];
-    const place = (type, list, [min, max]) => {
-      const count = Math.round((min + randInt(max - min + 1)) * AREA);
+    const waters = [], foods = [], spots = [], minor = new Array(CELLS).fill(0);
+    const res = (DIFFICULTY[state.depth] || DIFFICULTY[2]).res || 1;
+    const gap = res >= 1.5 ? 12 : res > 1 ? 16 : 25;   // more sources on the map = they may sit a bit closer together
+    // charges > 0 makes a small source: it goes in the same lists (so routes use it) but feeds only that many poachers a day
+    const place = (type, list, [min, max], charges = 0) => {
+      const n = Math.round((min + randInt(max - min + 1)) * AREA * res), count = charges ? list.length + n : n;
       for (let misses = 0; list.length < count && misses < 60; ) {
         let best = null, bestD = -1;
         for (let tries = 0; tries < 30; tries++) {
           const x = 3 + randInt(GRID - 6), y = 3 + randInt(GRID - 6);
           if (t[tileId(x, y)] !== OPEN) continue;
           const d = spots.reduce((m, [sx, sy]) => Math.min(m, distSq(x, y, sx, sy)), INF);
-          if (d >= 25 && d > bestD) { best = [x, y]; bestD = d; }
+          if (d >= gap && d > bestD) { best = [x, y]; bestD = d; }
         }
         if (!best) { misses++; continue; }
         const id = tileId(best[0], best[1]);
         t[id] = type; list.push(id); spots.push(best);
+        if (charges) minor[id] = charges[0] + randInt(charges[1] - charges[0] + 1);
       }
     };
     place(WATER, waters, WATER_COUNT);
     place(FOOD, foods, FOOD_COUNT);
+    place(WATER, waters, SMALL_COUNT, SMALL_CHARGES);
+    place(FOOD, foods, SMALL_COUNT, SMALL_CHARGES);
 
     // biomes: cold high ground turns to snow, hot dry ground to desert, wet ground grows forest (conifers hug the snow
     // line), the wettest low ground turns to mud. Everything left stays open grassland, so the map is a patchwork instead
@@ -393,7 +403,7 @@ function generateTerrain() {
       for (let id = 0; id < CELLS; id++) t[id] = next[id];
     }
 
-    Object.assign(state, { terrain: t, waters, foods, spawns: [], weather: [], protect: protectMap(waters, foods) });
+    Object.assign(state, { terrain: t, waters, foods, spawns: [], weather: [], minor, protect: protectMap(waters, foods, minor) });
     clearRouteCache();
     if (waters.length < WATER_COUNT[0] || foods.length < FOOD_COUNT[0]) continue;
     const first = rollSpawn([], attempt > 300);

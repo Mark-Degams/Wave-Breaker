@@ -86,8 +86,8 @@ function buildTower(x, y, type, dir = 0) {
   if (!inBounds(x, y)) return { ok: false, msg: "" };
   if (inNoBuildZone(x, y)) return { ok: false, msg: "You cannot build next to the spawn region." };
   if (state.terrain[id] === MOUNTAIN && !def.high) return { ok: false, msg: "Only a lookout can be built on a mountain." };
-  if (state.protect[id] && (!isSolid(state.terrain[id]) || def.high)) return { ok: false, msg: "Too close to a waterhole or supply cache: leave the 3x3 around it clear." };
-  if (!canBuild(x, y, state.wave, !!def.wall, type) || state.towers.some(t => t[0] === x && t[1] === y)) return { ok: false, msg: "" };
+  if (state.protect[id] && (!isSolid(state.terrain[id]) || def.high)) return { ok: false, msg: "Too close to a water source or cache: keep the 3x3 around a waterhole, and the 4 tiles touching a cache or small source, clear." };
+  if (!canBuild(x, y, state.wave, onRoad(def), type) || state.towers.some(t => t[0] === x && t[1] === y)) return { ok: false, msg: "" };
   if (def.max && ownedCount(state.towers, type) >= def.max) return { ok: false, msg: `You can only have ${def.max} ${def.name}s.` };
   const price = towerPrice(type);
   if (state.gold < price) return { ok: false, msg: `${def.name} costs $${price}, you have $${state.gold}.` };
