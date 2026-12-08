@@ -25,17 +25,32 @@ const TOWER_TYPES = {
                info: "One use. The first poacher to step on it springs it: that poacher and up to 2 close by are slowed to a quarter speed for 4 s. Put it on their path; bridges work." },
   spiketrap: { cat: "barrier", name: "Spike trap", cost: 12, dmg: 12, shape: "circle", range: 0, trap: true, wear: 0.5, hp: 60, threat: 1, color: "#9ca3af",
                info: "Hurts every poacher that steps on it. Each point of damage it deals wears down its own health, and it breaks at 0. Ranger stations repair it." },
+  drawbridge: { cat: "barrier", name: "Drawbridge", cost: 22, dmg: 0, shape: "wall", hp: 200, wall: true, bridge: true, threat: 0, color: "#a16207",
+               info: "A gate on a bridge; click it to open or close it, free. Closed: poachers must cut through it like a fence, and your boats and rangers can't pass either. Open: your boats and rangers pass freely (so do poachers). A bridge blocks patrol boats unless its drawbridge is open, and a broken gate leaves the river cut." },
   medic:  { cat: "support", name: "Ranger station",     cost: 32, dmg: 0,  shape: "circle",  range: 8, support: true, crew: true, walker: true, threat: 0, hp: 60, color: "#22c55e",
             info: "Two rangers walk out to repair damaged patrols within 8 tiles. They are slow on foot and can't cross water or mountains." },
   tranq:  { cat: "tower", name: "Tranquilizer turret", cost: 26, dmg: 4,  shape: "forward", length: 9, half: 0, ranged: true, threat: 0.8, hp: 60, color: "#7c3aed",
             info: "Fires darts down a 9-tile line in front of it (R rotates). Each dart pierces: it hits every poacher on the line. A hit halves a poacher's speed for 2.5 s." },
+  marker: { cat: "tower", name: "Marker gun", cost: 28, dmg: 2, shape: "circle", range: 7, ranged: true, mark: true, threat: 0.5, hp: 50, color: "#ef4444",
+            info: "Barely hurts, but a poacher it hits is marked: every patrol and trap hurts it 50% more for 4 s. Stack your towers where it reaches." },
+  dock:   { cat: "tower", name: "Patrol dock", cost: 40, dmg: 9, shape: "circle", range: 10, wet: true, planFactor: 0.6, threat: 1, hp: 60, color: "#0ea5e9",
+            info: "Built on the riverbank. Its patrol boat sails the connected river within 10 tiles of the dock and fights up to 2 poachers at once within 2 tiles of itself, with a gun at the front and one at the back. A bridge stops the boat unless a Drawbridge on it is open. Poachers avoid that strip of shore." },
   light:  { cat: "support", name: "Floodlight",         cost: 16, dmg: 0,  shape: "circle",  range: 4, support: true, light: true, threat: 0, hp: 50, color: "#facc15",
             cone: { range: 8, spread: 0.6 },
             info: "Two modes. Circle: lights 4 tiles all around. Beam: a cone 8 tiles long in one direction (R rotates, C or a click on it switches mode). Poachers in the light can't hide in forest, so ranged shots at them don't miss." },
-  center: { cat: "support", name: "Visitor center",     cost: 38, dmg: 0,  shape: "circle",  range: 0, support: true, income: 6, threat: 0, hp: 40, color: "#f59e0b",
+  shell:  { cat: "support", name: "Sandbag shield", cost: 16, dmg: 0, shape: "circle", range: 0, support: true, shell: true, shield: 100, threat: 0, hp: 1, color: "#c9b27a",
+            info: "Click one of your patrols to wrap it in sandbags. They soak up 100 damage before the patrol itself is hit, so saboteurs lose time while your patrols keep shooting. One per patrol; top up a damaged shield for part of the price." },
+  radio:  { cat: "support", name: "Radio mast", cost: 30, dmg: 0, shape: "circle", range: 5, support: true, radio: true, noFog: true, threat: 0, hp: 30, color: "#38bdf8",
+            info: "Patrols within 5 tiles fire 20% faster (masts don't add up). Fragile, so saboteurs go for it: shield it." },
+  camera: { cat: "support", name: "Camera trap", cost: 18, dmg: 0, shape: "circle", range: 5, cone: { range: 11, spread: 0.4 }, support: true, camera: true, noFog: true, threat: 0, hp: 25, color: "#a3e635",
+            info: "Intel, not damage. Two modes. Circle: watches 5 tiles all around. Beam: a narrow cone 11 tiles long in one direction (R rotates, C or a click on it switches mode). When a poacher walks through what it watches, that stretch of the AI's hidden route (and a bit ahead) shows for the rest of the day. While one stands you also see the next drop-off zone." },
+  nursery: { cat: "special", name: "Wildlife nursery", cost: 50, dmg: 0, shape: "circle", range: 0, support: true, nursery: true, max: 2, threat: 0, hp: 45, color: "#f472b6",
+            info: "Restores 1 wildlife every 3 days while it stands (each nursery counts on its own). Slow, fragile, and worth a shield." },
+  center: { cat: "special", name: "Visitor center",     cost: 38, dmg: 0,  shape: "circle",  range: 0, support: true, income: 6, threat: 0, hp: 40, color: "#f59e0b",
             info: "Earns +$6 at the end of every day while it stands. Fragile, and saboteurs will go for it." },
-  lab:    { cat: "support", name: "Research center",    cost: 55, dmg: 0,  shape: "circle",  range: 0, support: true, lab: true, size: 2, max: 1, threat: 0, hp: 50, color: "#a78bfa",
-            info: "A laboratory (one per reserve). Open it to research permanent upgrades: they cost days, not money. A day only counts while the lab is standing, so protect it." }
+  lab:    { cat: "special", name: "Research center",    cost: 55, dmg: 0,  shape: "circle",  range: 0, support: true, lab: true, size: 2, max: 1, threat: 0, hp: 50, color: "#a78bfa",
+            snow: true,
+            info: "A laboratory (one per reserve). It needs cooling, so it can only be built on snow. Open it to research permanent upgrades: they cost days, not money. A day only counts while the lab is standing, so protect it." }
 };
 /* shop tabs: every TOWER_TYPES entry has cat: one of these ids. A tab with no towers is hidden, so a new category only needs a line here
    and cat: "special" (or whatever id) on the new tower. */
@@ -43,13 +58,21 @@ const SHOP_TABS = [
   { id: "tower",   name: "Towers" },
   { id: "support", name: "Support" },
   { id: "barrier", name: "Barriers" },
-  { id: "special", name: "Special" }
+  { id: "special", name: "Specials" }
 ];
 /* seconds a patrol takes to build; it does nothing until finished */
-const BUILD_TIME = { wall: 8, nettrap: 6, spiketrap: 10, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16, tranq: 16, light: 14, center: 22, lab: 26 };
+const BUILD_TIME = { wall: 8, nettrap: 6, spiketrap: 10, post: 12, watch: 18, cannon: 24, sniper: 30, medic: 16, tranq: 16, light: 14, center: 22, lab: 26, dock: 20, shell: 4, drawbridge: 10, radio: 14, camera: 8, nursery: 24, marker: 16 };
 /* traps sit on the path (like fences, bridges allowed). net trap: slow share of speed, seconds, radius in tiles, poachers caught */
 const NET_TRAP = { slow: 0.25, time: 4, radius: 1.5, max: 3 };
 const onRoad = d => !!(d.wall || d.trap);
+/* patrol dock boat: reach = how close (tiles) a poacher has to be to the water for the boat to fight it; speed / roamSpeed in tiles per second */
+const BOAT = { reach: 2, speed: 3.2, roamSpeed: 1.3, wait: 0.5, gun: 0.45 };
+/* radio mast: patrols within range tiles fire this much faster. camera trap: how many route tiles behind / ahead of a poacher it reveals.
+   marker gun: extra damage a marked poacher takes, seconds, and the share of that bonus the AI counts on. nursery: days per wildlife restored. */
+const RADIO = { range: 5, rate: 0.2 };
+const CAMERA = { back: 4, ahead: 8 };
+const MARK = { bonus: 0.5, time: 4, plan: 0.7 };
+const NURSERY = { days: 3 };
 const WALL_HIT = 0.3;
 const WALL_COST = 8;
 const WALL_STALL = 8;
@@ -137,7 +160,7 @@ const TRAITS = {
 const UNLOCK = { runner: 1, porter: 3, rover: 5, medic: 7, tunneler: 9 };
 
 /* upgrades: two tracks per patrol (damage, speed), each up to maxLevel. Extra attackers unlock when the two levels add up to attackerAt[n]. */
-const UPGRADE = { maxLevel: 8, dmg: 0.22, spd: 0.15, cost: 0.4, grow: 0.35, attackerAt: [4, 9], types: ["post", "watch", "cannon", "sniper"] };
+const UPGRADE = { maxLevel: 8, dmg: 0.22, spd: 0.15, cost: 0.4, grow: 0.35, attackerAt: [4, 9], types: ["post", "watch", "cannon", "sniper", "dock"] };
 
 const RESEARCH = {
   speed:    { name: "Rapid construction",  branch: "build",   at: [0, 0],   max: 3, days: [3, 4, 6],          step: 0.15 },
@@ -207,7 +230,7 @@ const state = {
   selected: "post", dir: 0, lightCone: false, hover: null, aiming: null,
   phase: "home",
   plan: null, lastPlan: null, candidates: [],
-  bought: [], boughtAt: [], research: freshResearch(),
+  bought: [], boughtAt: [], research: freshResearch(), nurseryDays: 0,
   counter: {}, adapt: { clean: 0, boost: 0 },
   rt: null, countdown: 0, message: ""
 };

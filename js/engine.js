@@ -11,7 +11,7 @@ function newMatch(depth) {
   Object.assign(state, {
     towers: [], wave: 0, lives: d.lives, maxLives: d.lives, gold: d.gold,
     selected: "post", dir: 0, hover: null, aiming: null, plan: null, lastPlan: null, candidates: [], bought: [], boughtAt: [], counter: {}, adapt: { clean: 0, boost: 0 },
-    heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), research: freshResearch(), rt: null, countdown: SETUP_SECONDS, phase: "setup"
+    heat: new Array(CELLS).fill(0), heatVersion: 0, model: freshModel(), research: freshResearch(), nurseryDays: 0, rt: null, countdown: SETUP_SECONDS, phase: "setup"
   });
 }
 
@@ -22,7 +22,10 @@ function advanceBuilds(dt) {
   for (const t of state.towers) {
     if (!(t[6] > 0)) continue;
     t[6] = Math.max(0, t[6] - dt);
-    if (t[6] === 0) if (typeof FX !== "undefined") FX.built(t);
+    if (t[6] === 0) {
+      if (TOWER_TYPES[t[2]].bridge) resetWet();   // a finished gate now opens or blocks the river
+      if (typeof FX !== "undefined") FX.built(t);
+    }
   }
 }
 
@@ -87,6 +90,9 @@ function buildTower(x, y, type, dir = 0) {
     const id = tileId(px, py);
     if (!inBounds(px, py)) return { ok: false, msg: "" };
     if (inNoBuildZone(px, py)) return { ok: false, msg: "You cannot build next to the spawn region." };
+    if (def.wet && !nextToRiver(px, py)) return { ok: false, msg: "The patrol dock has to be built on the riverbank, right next to the river." };
+    if (def.bridge && state.terrain[id] !== BRIDGE) return { ok: false, msg: "A drawbridge has to be built on a bridge." };
+    if (def.snow && state.terrain[id] !== SNOW && snowSpotExists(state.wave)) return { ok: false, msg: "The Research center needs cooling: build it on snow." };
     if (state.terrain[id] === MOUNTAIN && !def.high) return { ok: false, msg: "Only a lookout can be built on a mountain." };
     if (state.protect[id] && (!isSolid(state.terrain[id]) || def.high)) return { ok: false, msg: "Too close to a water source or cache: keep the 3x3 around a waterhole, and the 4 tiles touching a cache or small source, clear." };
     if (!canBuild(px, py, state.wave, onRoad(def), type) || towerAt(px, py)) return { ok: false, msg: def.size > 1 ? `The ${def.name} needs a clear ${def.size}x${def.size} area.` : "" };
@@ -98,6 +104,7 @@ function buildTower(x, y, type, dir = 0) {
   const tower = makeTower(x, y, type, footFor(type, x, y, dir), price);
   tower[6] = buildTimeOf(type);
   state.towers.push(tower);
+  if (def.bridge) resetWet();
   if (state.phase === "place" || state.phase === "run") { state.bought.push(type); state.boughtAt.push([x, y]); }
   if (typeof FX !== "undefined") FX.placed(x, y);
   return { ok: true, msg: `${def.name} started: ${buildTimeOf(type)} s to build. Funding left: $${state.gold}.` };
@@ -108,8 +115,26 @@ function sellTower(x, y) {
   if (i < 0) return { ok: false, msg: "" };
   const t = state.towers[i], refund = isBuilt(t) ? Math.floor(t[5] * sellRefund()) : t[5];
   state.towers.splice(i, 1);
+  if (TOWER_TYPES[t[2]].bridge) resetWet();
   state.gold += refund;
   return { ok: true, msg: `${TOWER_TYPES[t[2]].name} sold for $${refund}.` };
+}
+
+/* Sandbag shield (the "pumpkin"): not a tower of its own, it wraps a patrol. t[11] is the shield's hit points; they soak damage before the patrol's own health. */
+const shieldable = t => !!t && !isWallTower(t) && !isTrapTower(t) && !TOWER_TYPES[t[2]].shell && towerHp(t) > 0 && (t[11] || 0) < TOWER_TYPES.shell.shield;
+function armorTower(x, y) {
+  const t = towerAt(x, y), def = TOWER_TYPES.shell;
+  if (!t) return { ok: false, msg: "Click one of your patrols to fit a sandbag shield." };
+  if (isWallTower(t) || isTrapTower(t)) return { ok: false, msg: "Fences and traps can't be shielded." };
+  const have = t[11] || 0, name = TOWER_TYPES[t[2]].name;
+  if (have >= def.shield) return { ok: false, msg: `The ${name} already has a full shield.` };
+  const cost = Math.max(1, Math.ceil(towerPrice("shell") * (def.shield - have) / def.shield));
+  if (state.gold < cost) return { ok: false, msg: `A shield costs $${cost}, you have $${state.gold}.` };
+  state.gold -= cost;
+  t[5] = (t[5] || TOWER_TYPES[t[2]].cost) + cost;
+  t[11] = def.shield;
+  if (typeof FX !== "undefined") FX.placed(t[0], t[1]);
+  return { ok: true, msg: `Sandbag shield fitted to the ${name} for $${cost}.` };
 }
 
 function upgradeTower(t, track) {
@@ -137,13 +162,21 @@ function rotateTower(t) {
 function toggleLightMode(t) {
   if (!TOWER_TYPES[t[2]].cone || !isBuilt(t)) return { ok: false, msg: "" };
   t[3] = t[3] >= CONE ? 0 : CONE + state.dir;
-  return { ok: true, msg: t[3] >= CONE ? `Floodlight set to beam, facing ${DIR_NAMES[t[3] - CONE]}.` : "Floodlight set to circle." };
+  return { ok: true, msg: t[3] >= CONE ? `${TOWER_TYPES[t[2]].name} set to beam, facing ${DIR_NAMES[t[3] - CONE]}.` : `${TOWER_TYPES[t[2]].name} set to circle.` };
+}
+/* a built drawbridge opens or closes, free and at any time, even while a day runs */
+function toggleGate(t) {
+  if (!TOWER_TYPES[t[2]].bridge) return { ok: false, msg: "" };
+  if (!isBuilt(t)) return { ok: false, msg: "Still under construction." };
+  t[12] = t[12] === 1 ? 0 : 1;
+  resetWet();
+  return { ok: true, msg: t[12] === 1 ? "Drawbridge open: boats, rangers and poachers pass." : "Drawbridge closed: poachers must cut through it." };
 }
 /* a built floodlight cycles: circle -> beam up -> right -> down -> left -> circle (free, any time) */
 function cycleLightMode(t) {
   if (!isBuilt(t)) return { ok: false, msg: "Still under construction." };
   t[3] = t[3] >= CONE + 3 ? 0 : t[3] >= CONE ? t[3] + 1 : CONE;
-  return { ok: true, msg: t[3] >= CONE ? `Floodlight beam facing ${DIR_NAMES[t[3] - CONE]}.` : "Floodlight set to circle." };
+  return { ok: true, msg: t[3] >= CONE ? `${TOWER_TYPES[t[2]].name} beam facing ${DIR_NAMES[t[3] - CONE]}.` : `${TOWER_TYPES[t[2]].name} set to circle.` };
 }
 
 function setAim(t, ax, ay) {
@@ -182,6 +215,7 @@ function finishWave(sim, applyLives = true) {
   if (applyLives) state.lives -= lost;
   // visitor centers that are still standing pay out too; kill bounty is paid per kill in realtime.js
   const centers = Math.round(state.towers.reduce((sum, t, i) => sum + (isBuilt(t) && sim.hp[i] > 0 ? TOWER_TYPES[t[2]].income || 0 : 0), 0) * (1 + researchBonus("tourism")));
+  const nurseries = state.towers.reduce((n, t, i) => n + (TOWER_TYPES[t[2]].nursery && isBuilt(t) && sim.hp[i] > 0 ? 1 : 0), 0);
   const labUp = state.towers.some((t, i) => TOWER_TYPES[t[2]].lab && isBuilt(t) && sim.hp[i] > 0);
   const earned = Math.round((d.income + state.wave * INCOME_PER_DAY + centers) * incomeMult());
   state.gold += earned;
@@ -193,6 +227,12 @@ function finishWave(sim, applyLives = true) {
     lostTowers.push(t);
     return false;
   });
+  if (lostTowers.some(t => TOWER_TYPES[t[2]].bridge)) resetWet();
+  // wildlife nursery: every day it is still standing counts toward one restored wildlife
+  state.nurseryDays = (state.nurseryDays || 0) + nurseries;
+  let nursery = 0;
+  while (state.nurseryDays >= NURSERY.days) { state.nurseryDays -= NURSERY.days; nursery++; }
+  if (nursery) state.lives = Math.min(state.maxLives, state.lives + nursery);
 
   for (let k = 0; k < CELLS; k++) state.heat[k] *= 0.6;
   units.forEach((u, i) => {
@@ -210,7 +250,7 @@ function finishWave(sim, applyLives = true) {
   state.wave++;
   const research = advanceResearch(labUp);
   const adapt = adaptAfterWave(leaked, lost);
-  return { leaked, lost, stopped, thirsty, starved, earned, lostTowers, total: units.length, adapt, research };
+  return { leaked, lost, stopped, thirsty, starved, earned, lostTowers, total: units.length, adapt, research, nursery };
 }
 
 const hasLab = () => state.towers.some(t => TOWER_TYPES[t[2]].lab && isBuilt(t) && towerHp(t) > 0);

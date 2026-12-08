@@ -83,7 +83,7 @@ const SFX = (() => {
 const FX = (() => {
   const R = Math.random, B = BASE_PX;
   const parts = [], rings = [], marks = [], sky = [], animals = [];
-  let skyType = "", flash = 0, flashCool = 6;
+  let skyType = "", flash = 0, flashCool = 6, fogSprite = null;
   let shakeT = 0, shakeDur = 1, shakeMag = 0, flying = 0;
   const curType = () => (state.weather && state.weather[state.wave] ? state.weather[state.wave].type : "clear");
 
@@ -316,13 +316,18 @@ const FX = (() => {
       c.fillStyle = "rgba(255, 255, 255, 0.85)";
       for (const p of sky) c.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
     } else if (type === "fog") {
-      for (const p of sky) {
-        const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-        g.addColorStop(0, "rgba(240, 244, 248, 0.16)");
-        g.addColorStop(1, "rgba(240, 244, 248, 0)");
-        c.fillStyle = g;
-        c.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      if (!fogSprite) {   // one soft puff baked once, scaled per cloud
+        fogSprite = document.createElement("canvas");
+        fogSprite.width = fogSprite.height = 128;
+        const g = fogSprite.getContext("2d"), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        grad.addColorStop(0, "rgba(240, 244, 248, 0.16)");
+        grad.addColorStop(1, "rgba(240, 244, 248, 0)");
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 128, 128);
       }
+      c.imageSmoothingEnabled = true;
+      for (const p of sky) c.drawImage(fogSprite, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      c.imageSmoothingEnabled = false;
     } else if (type === "heat") {
       for (const p of sky) {
         c.fillStyle = `rgba(255, 210, 140, ${0.035 + 0.03 * Math.sin(p.ph)})`;
@@ -483,6 +488,7 @@ const FX = (() => {
   /* ---------- drag a tower from the shop onto the map ---------- */
   function spotOk(x, y, type) {
     const def = TOWER_TYPES[type], [ox, oy] = originFor(type, x, y);
+    if (def.shell) return inBounds(x, y) && shieldable(towerAt(x, y)) && state.gold >= towerPrice(type);
     return inBounds(x, y) && canPlace(type, ox, oy) &&
            !(def.max && ownedCount(state.towers, type) >= def.max) &&
            state.gold >= towerPrice(type);
@@ -611,7 +617,7 @@ const FX = (() => {
     if ((typeof paused !== "undefined" && paused) || (typeof loadingBusy !== "undefined" && loadingBusy)) return;
     update(dt);
     // during a day runFrame already redraws every frame; otherwise redraw about 24 times a second
-    if (state.phase !== "run" && state.phase !== "over" && (acc += dt) >= 1 / 24) { acc = 0; draw(); }
+    if (state.phase !== "run" && state.phase !== "over" && (acc += dt) >= 1 / 24) { acc = 0; draw(null, true); }
   }
   requestAnimationFrame(tick);
 

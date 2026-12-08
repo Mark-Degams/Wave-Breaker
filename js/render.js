@@ -39,13 +39,25 @@ const DAY_THEME = {
 /* on the Night theme every working tower gives off a small soft light, this many tiles wide */
 const TOWER_GLOW_R = 1.5;
 /* soft warm-white light: bright in the middle, fading out, added on top of the tint so it blends. Call inside a "lighter" composite. */
+const glowCache = new Map();
 function softGlow(cx, cy, r, a) {
-  const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, r);
-  g.addColorStop(0, `rgba(255, 232, 190, ${a * 0.7})`);
-  g.addColorStop(0.45, `rgba(255, 218, 160, ${a * 0.32})`);
-  g.addColorStop(1, "rgba(255, 210, 150, 0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  const k = Math.max(2, Math.round(r));
+  let spr = glowCache.get(k);
+  if (!spr) {   // the gradient is baked once per radius; brightness `a` is applied as globalAlpha
+    spr = document.createElement("canvas");
+    spr.width = spr.height = k * 2;
+    const g = spr.getContext("2d"), grad = g.createRadialGradient(k, k, 1, k, k, k);
+    grad.addColorStop(0, "rgba(255, 232, 190, 0.7)");
+    grad.addColorStop(0.45, "rgba(255, 218, 160, 0.32)");
+    grad.addColorStop(1, "rgba(255, 210, 150, 0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, k * 2, k * 2);
+    glowCache.set(k, spr);
+  }
+  const prev = ctx.globalAlpha;
+  ctx.globalAlpha = Math.min(1, a);
+  ctx.drawImage(spr, Math.round(cx - k), Math.round(cy - k));
+  ctx.globalAlpha = prev;
 }
 /* Poachers are drawn after the time-of-day tint, so they used to stay full bright. They get the same tint baked into their
    sprite instead (CHAR_TINT: 1 = exactly the ground, a bit under keeps them readable), plus a soft glow behind them. */
@@ -286,6 +298,7 @@ function getTileTooltipHTML(tx, ty) {
   return sections.join("");
 }
 
+let tipTile = -1, tipAt = 0;
 function updateTooltip(e) {
   if (state.phase === "home" || cam.dragging || !isHandMode()) {
     tooltipEl.style.display = "none";
@@ -299,7 +312,11 @@ function updateTooltip(e) {
     return;
   }
 
-  tooltipEl.innerHTML = getTileTooltipHTML(tx, ty);
+  const now = performance.now(), tid = ty * GRID + tx;
+  if (tid !== tipTile || now - tipAt > 250) {   // rebuild only when the tile changes (or a few times a second for live poacher info)
+    tipTile = tid; tipAt = now;
+    tooltipEl.innerHTML = getTileTooltipHTML(tx, ty);
+  }
   tooltipEl.style.display = "block";
 
   const pad = 14;
@@ -502,6 +519,18 @@ function initCameraControls() {
 
 const tileCenter = id => [tileX(id) * TILE + TILE / 2, tileY(id) * TILE + TILE / 2];
 
+/* the stretches of each hidden route that a camera trap has revealed today */
+function drawSeenRoutes(rt) {
+  rt.plan.routes.forEach((route, i) => {
+    const seen = rt.reveal[i];
+    let from = -1;
+    for (let k = 0; k <= seen.length; k++) {
+      if (k < seen.length && seen[k]) { if (from < 0) from = k; }
+      else if (from >= 0) { strokePath(route.path.slice(from, k), SQUAD_COLORS[i], 2, [4, 2]); from = -1; }
+    }
+  });
+}
+
 function strokePath(path, color, width, dash) {
   if (!path || !path.length) return;
   ctx.beginPath();
@@ -564,6 +593,20 @@ function drawSpawnRegions() {
 
   // Pixel art drop-off pickup truck in corner
   SPRITES.draw(ctx, "truck", nx + 2, ny + 2, TILE);
+
+  // a standing camera trap also shows where the poachers will be dropped off next
+  const next = state.spawns[wave + 1];
+  if (next && state.towers.some(t => TOWER_TYPES[t[2]].camera && isBuilt(t) && towerHp(t) > 0)) {
+    const [mx, my, mw, mh] = box(next.region, 0);
+    ctx.fillStyle = "rgba(251, 191, 36, 0.14)";
+    ctx.fillRect(mx, my, mw, mh);
+    ctx.setLineDash([3, 2]);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
+    ctx.setLineDash([]);
+    drawPixelText("-" + (wave + 2) + "d", mx + 3, my + 3, "#fde047");
+  }
 }
 
 /* 3 build layers: 1 foundation, 2 scaffold with a ghost of the patrol, 3 nearly done (more beams, stronger ghost) */
@@ -631,7 +674,7 @@ function drawTower(t, disabled) {
   const building = !isBuilt(t), f = buildFrac(t), stage = f < 1 / 3 ? 0 : f < 2 / 3 ? 1 : 2;
   if (building) ctx.globalAlpha = stage === 0 ? 0 : stage === 1 ? 0.35 : 0.7;
   const S = TILE * sizeOf(type);
-  SPRITES.draw(ctx, TOWER_SPRITE[type] || type, x, y, S);
+  SPRITES.draw(ctx, def.bridge ? "drawbridge" + (isGateOpen(t) ? "_open" : "") + (bridgeVertical(t[0], t[1]) ? "" : "_h") : TOWER_SPRITE[type] || type, x, y, S);
   ctx.globalAlpha = 1;
   if (building) { drawConstruction(t, x, y, f, stage); return; }
   if (type === "sniper") {
@@ -656,6 +699,16 @@ function drawTower(t, disabled) {
     ctx.fillRect(x + 1, y + S - 3, S - 2, 2);
     ctx.fillStyle = hp / def.hp > 0.5 ? "#2ecc71" : "#e67e22";
     ctx.fillRect(x + 1, y + S - 3, Math.round((S - 2) * Math.max(0, hp) / def.hp), 2);
+  }
+  if ((t[11] || 0) > 0) {   // sandbag shield: a light outline and a thin bar along the top
+    const sh = TOWER_TYPES.shell.shield;
+    ctx.strokeStyle = "rgba(201, 178, 122, 0.95)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, S - 1, S - 1);
+    ctx.fillStyle = "#1e242b";
+    ctx.fillRect(x + 1, y + 1, S - 2, 2);
+    ctx.fillStyle = "#f4c985";
+    ctx.fillRect(x + 1, y + 1, Math.round((S - 2) * Math.min(1, t[11] / sh)), 2);
   }
   if (def.lab) drawLabStatus(x, y, S);
 }
@@ -786,6 +839,33 @@ function drawCrews() {
   }
 }
 
+/* the river the dock's boat can sail on (connected water, bridges included), as a lighter wash on those tiles */
+function drawDockZone(x, y, def) {
+  ctx.fillStyle = "rgba(125, 211, 252, 0.38)";
+  for (const id of waterZone(x, y, def.range * (FT === FOG_FOOT ? WEATHER.fog.range : 1))) ctx.fillRect(tileX(id) * TILE, tileY(id) * TILE, TILE, TILE);
+}
+
+/* the patrol boats: sailing during a day, parked at the dock's water before that */
+function drawBoats(rt) {
+  const time = rt ? rt.t : performance.now() / 1000;
+  for (const t of state.towers) {
+    const def = TOWER_TYPES[t[2]];
+    if (!def.wet || !isBuilt(t) || towerHp(t) <= 0 || (rt && rt.off === t)) continue;
+    let list = rt && rt.boats.get(t);
+    if (!list || !list.length) {
+      const zone = walkZone(t[0], t[1], def.range * (FT === FOG_FOOT ? WEATHER.fog.range : 1), true);
+      if (!zone.list.length) continue;
+      list = [{ x: tileX(zone.home) + 0.5, y: tileY(zone.home) + 0.5, face: 1, fight: false }];
+    }
+    for (const g of list) {
+      const px = Math.round((g.x - 0.5) * TILE), py = Math.round((g.y - 0.5) * TILE + Math.sin(time * 3 + t[0] + g.x) * 0.8);
+      if (g.face < 0) { ctx.save(); ctx.translate(px + TILE, py); ctx.scale(-1, 1); SPRITES.draw(ctx, "boat", 0, 0, TILE); ctx.restore(); }
+      else SPRITES.draw(ctx, "boat", px, py, TILE);
+      if (g.fight) { ctx.fillStyle = "#fef08a"; ctx.fillRect(g.face < 0 ? px - 1 : px + TILE - 1, py + 5, 2, 2); }
+    }
+  }
+}
+
 function drawRangers(rt) {
   for (const [t, list] of rt.rangers) {
     if (!state.towers.includes(t) || towerHp(t) <= 0 || rt.off === t) continue;
@@ -807,6 +887,14 @@ function drawPreview() {
 
   const type = state.selected, def = TOWER_TYPES[type];
   if (!def) return;
+  if (def.shell) {   // the sandbag shield goes onto an existing patrol: outline the one under the cursor
+    const under = towerAt(hx, hy), good = shieldable(under) && state.gold >= towerPrice(type);
+    ctx.strokeStyle = good ? "#f4c985" : "#c0392b";
+    ctx.lineWidth = 1.5;
+    const n = under ? sizeOf(under[2]) : 1;
+    ctx.strokeRect((under ? under[0] : hx) * TILE + 0.5, (under ? under[1] : hy) * TILE + 0.5, TILE * n - 1, TILE * n - 1);
+    return;
+  }
   const meta = UNIT_META[type] || { color: def.color };
   const [ox, oy] = originFor(type, hx, hy), size = sizeOf(type);
   const okSpot = canPlace(type, ox, oy) &&
@@ -824,12 +912,13 @@ function drawPreview() {
       ctx.strokeRect(tx * TILE + 2.5, ty * TILE + 2.5, TILE - 5, TILE - 5);
     }
   }
+  if (def.wet && okSpot) drawDockZone(hx, hy, def);   // the water its boat will patrol
   ctx.strokeStyle = okSpot ? meta.color : "#c0392b";
   ctx.lineWidth = 1.5;
   ctx.strokeRect(ox * TILE + 0.5, oy * TILE + 0.5, TILE * size - 1, TILE * size - 1);
 }
 
-const SHOT_COLOR = { post: "#93c5fd", watch: "#5eead4", cannon: "#fbbf24", sniper: "#22d3ee", tranq: "#c4b5fd" };
+const SHOT_COLOR = { post: "#93c5fd", watch: "#5eead4", cannon: "#fbbf24", sniper: "#22d3ee", tranq: "#c4b5fd", dock: "#7dd3fc", marker: "#f87171" };
 
 function drawEnemies(rt) {
   const T = TILE, f = charTint();
@@ -854,6 +943,7 @@ function drawEnemies(rt) {
     drawTinted(UNIT_SPRITE[r.u.trait], px, py + bob, T);
     if (UNIT_PIP[r.u.trait]) { ctx.fillStyle = tcol(f, "#06090a"); ctx.fillRect(px + 1, py + 2, 5, 5); ctx.fillStyle = tcol(f, UNIT_PIP[r.u.trait]); ctx.fillRect(px + 2, py + 3, 3, 3); }
     if (r.flash > 0) { ctx.fillStyle = "rgba(255, 90, 90, 0.4)"; ctx.fillRect(px + 3, py + 3, T - 6, T - 6); }
+    if (r.mark > 0) { ctx.strokeStyle = tcol(f, "#ef4444"); ctx.lineWidth = 1; ctx.strokeRect(px + 1.5, py + 1.5, T - 3, T - 3); }   // marked by a marker gun
     // bars wider than the sprite and outlined: health on top, water (left half) and rations (right half) below
     const bw = T + 4, bx = px - 2, by = py - 9, frac = Math.max(0, r.hp / r.u.health);
     const wf = Math.max(0, r.th) / THIRST_MAX, rf = Math.max(0, r.hu) / HUNGER_MAX, half = bw / 2;
@@ -918,7 +1008,7 @@ function drawEnemies(rt) {
 const DIR_LABELS = ["↑", "→", "↓", "←"];
 
 /* ===== Tower icons + (!) status card ===== */
-const SHOP_SPRITE = { post: "post", watch: "watch", cannon: "cannon_0", sniper: "sniper", wall: "wall", medic: "medic", tranq: "tranq", light: "light", center: "center", lab: "lab_icon", nettrap: "nettrap", spiketrap: "spiketrap" };
+const SHOP_SPRITE = { post: "post", watch: "watch", cannon: "cannon_0", sniper: "sniper", wall: "wall", medic: "medic", tranq: "tranq", light: "light", center: "center", lab: "lab_icon", nettrap: "nettrap", spiketrap: "spiketrap", dock: "dock", shell: "shell", drawbridge: "drawbridge", radio: "radio", camera: "camera", nursery: "nursery", marker: "marker" };
 const trapRows = def => def.net
   ? [["Use", "One use"], ["Slow", Math.round((1 - NET_TRAP.slow) * 100) + "% for " + NET_TRAP.time + " s"], ["Catches", "Up to " + NET_TRAP.max + " poachers within " + NET_TRAP.radius + " tiles"], ["Note", "Goes on their path, bridges too"]]
   : [["Damage", def.dmg + " to each poacher that steps on it"], ["Wear", def.wear + " hp lost per damage dealt"], ["Note", "Goes on their path. Ranger stations repair it"]];
@@ -937,7 +1027,13 @@ function hideTowerInfo() { infoEl.hidden = true; infoFor = null; infoPinned = fa
 function towerStats(id) {
   const def = TOWER_TYPES[id], owned = ownedCount(state.towers, id);
   const rows = [["Cost", "$" + towerPrice(id)], ["Build time", buildTimeOf(id) + " s"], ["Health", def.hp + " hp"]];
-  if (def.wall) rows.push(["Effect", "Must be cut through"]);
+  if (def.bridge) rows.push(["Gate", "Click it (or C) to open or close, free"], ["Closed", "Poachers must cut through; boats and rangers can't pass"], ["Open", "Boats, rangers and poachers pass"], ["Build on", "A bridge"], ["Note", "Bridges stop patrol boats unless their drawbridge is open"]);
+  else if (def.radio) rows.push(["Boost", "+" + Math.round(RADIO.rate * 100) + "% fire rate"], ["Range", RADIO.range + " tiles"], ["Stacking", "One bonus per patrol"], ["Note", "Fragile: saboteurs go for it"]);
+  else if (def.camera) rows.push(["Circle mode", def.range + " tile radius"], ["Beam mode", def.cone.range + " tile cone (R rotates)"], ["Switch", "C, or click the built camera"], ["Reveals", "The AI's route where poachers pass, " + CAMERA.ahead + " tiles ahead"], ["Also", "Shows the next drop-off zone"]);
+  else if (def.nursery) rows.push(["Heals", "1 wildlife every " + NURSERY.days + " days"], ["Limit", String(def.max)], ["Note", "Counts only while it stands"]);
+  else if (def.mark) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Mark", "+" + Math.round(MARK.bonus * 100) + "% damage from everything for " + MARK.time + " s"], ["Range", def.range + " tiles"], ["Note", "Picks poachers that aren't marked yet"]);
+  else if (def.shell) rows.push(["Shield", def.shield + " damage soaked"], ["Use", "Click one of your patrols"], ["Limit", "One per patrol"], ["Note", "Top up a damaged shield for part of the price"]);
+  else if (def.wall) rows.push(["Effect", "Must be cut through"]);
   else if (def.trap) rows.push(...trapRows(def));
   else if (def.crew) rows.push(["Repairs", STATION.rate + " hp/s per ranger"], ["Rangers", String(STATION.crew)], ["Work area", def.range + " tiles"], ["Note", "Walks there on foot: slow, can't cross water or mountains"]);
   else if (def.light) rows.push(["Circle mode", def.range + " tile radius"], ["Beam mode", def.cone.range + " tile cone (R rotates)"], ["Switch", "C, or click the built lamp"], ["Effect", "No forest cover for poachers inside"]);
@@ -946,6 +1042,7 @@ function towerStats(id) {
   else if ((RT_TOWER[id] || {}).slow) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Line", def.length + " tiles in front, pierces (R rotates)"], ["Slow", Math.round((1 - TRANQ.slow) * 100) + "% for " + TRANQ.time + " s"], ["Note", "Darts can miss in forest"]);
   else if (def.single) rows.push(["Strike", RT_TOWER[id].dmg + " damage after a " + RT_TOWER[id].lock + " s lock-on"], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"], ["Rearm", RT_TOWER[id].cd + " s once the drone is home"]);
   else if (def.aim) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s (splash)"], ["Launch range", def.range + " tiles"], ["Target zone", AIM_R + " tile radius, you aim it"], ["Note", "Far shots can miss"]);
+  else if (def.wet) rows.push(["Boat", "Sails the connected river within " + def.range + " tiles; a bridge stops it unless its drawbridge is open"], ["Guns", "Front and back: up to 2 targets"], ["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s per gun"], ["Fight reach", BOAT.reach + " tiles from the boat"], ["Build on", "The riverbank"]);
   else if ((RT_TOWER[id] || {}).roam) rows.push(["Damage", RANGER.count + " rangers × " + RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
   else if (def.hole) rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"], ["Blind zone", def.hole + " tiles"], ...(def.high ? [["On a mountain", Math.round(def.range * def.high.range) + " tiles, blind zone " + def.hole * def.high.hole]] : []));
   else rows.push(["Damage", RT_TOWER[id].dmg + " every " + RT_TOWER[id].cd + " s"], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"]);
@@ -1014,16 +1111,23 @@ function towerRows(t) {
   const id = t[2], def = TOWER_TYPES[id], rt = RT_TOWER[id] || {};
   const dmg = +((rt.dmg || 0) * dmgMult(t)).toFixed(1), cd = +((rt.cd || 0) / rateMult(t)).toFixed(2), n = attackers(t);
   const rows = [["Paid", "$" + (t[5] || def.cost)]];
+  if ((t[11] || 0) > 0) rows.push(["Shield", Math.ceil(t[11]) + " / " + TOWER_TYPES.shell.shield]);
   if (isUpgradable(t)) rows.push(["Levels", `damage ${lvDmg(t)} · speed ${lvSpd(t)}`]);
-  if (def.wall) rows.push(["Effect", "Must be cut through"]);
+  if (def.bridge) rows.push(["Gate", isGateOpen(t) ? "Open: everyone passes" : "Closed: poachers must cut through"], ["Change", "Button below, C, or click it with its tool"]);
+  else if (def.wall) rows.push(["Effect", "Must be cut through"]);
   else if (def.trap) rows.push(...trapRows(def));
   else if (def.crew) rows.push(["Repairs", STATION.rate + " hp/s per ranger"], ["Rangers", String(STATION.crew)], ["Work area", def.range + " tiles"]);
   else if (def.light) rows.push(t[3] >= CONE ? ["Mode", "Beam, " + def.cone.range + " tile cone"] : ["Mode", "Circle, " + def.range + " tile radius"], ...(t[3] >= CONE ? [["Facing", DIR_LABELS[t[3] - CONE]]] : []), ["Change", "Buttons below, or R / C while pointing at it"]);
   else if (def.lab) rows.push(["Projects", state.research.active.length ? state.research.active.map(a => RESEARCH[a.id].name + " " + researchDaysLeft(a) + "d").join(", ") : "Idle"], ["Benches", state.research.active.length + " / " + researchSlots()], ["Progress", researchRate() + " day per day"], ["Open", "Button below, or T"]);
   else if (def.income) rows.push(["Income", "+$" + def.income + " per day"]);
+  else if (def.radio) rows.push(["Boost", "+" + Math.round(RADIO.rate * 100) + "% fire rate within " + RADIO.range + " tiles"]);
+  else if (def.camera) rows.push(t[3] >= CONE ? ["Mode", "Beam, " + def.cone.range + " tile cone"] : ["Mode", "Circle, " + def.range + " tile radius"], ...(t[3] >= CONE ? [["Facing", DIR_LABELS[t[3] - CONE]]] : []), ["Change", "Buttons below, or R / C while pointing at it"]);
+  else if (def.nursery) rows.push(["Heals", "1 wildlife every " + NURSERY.days + " days"], ["Progress", (state.nurseryDays || 0) + " / " + NURSERY.days + " days"]);
+  else if (def.mark) rows.push(["Damage", dmg + " every " + cd + " s"], ["Mark", "+" + Math.round(MARK.bonus * 100) + "% damage taken for " + MARK.time + " s"], ["Range", def.range + " tiles"]);
   else if (rt.slow) rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Line", def.length + " tiles, pierces"], ["Facing", DIR_LABELS[t[3] || 0]], ["Slow", Math.round((1 - TRANQ.slow) * 100) + "% for " + TRANQ.time + " s"]);
   else if (def.single) rows.push(["Strike", dmg + " damage after a " + rt.lock + " s lock-on"], ["Drones", String(n)], ["Target", "The tankiest poacher in range"], ["Range", def.range + " tiles"]);
   else if (def.aim) rows.push(["Damage", dmg + " every " + cd + " s (splash)" + (n > 1 ? " × " + n : "")], ["Launch range", def.range + " tiles"], ["Aim", aimOf(t).join(", ")]);
+  else if (def.wet) rows.push(["Boats", String(n)], ["Damage", dmg + " every " + cd + " s each"], ["Guns", "Front and back: up to 2 targets"], ["Sails", "Connected river within " + def.range + " tiles; bridges stop it unless open"], ["Fight reach", BOAT.reach + " tiles from the boat"]);
   else if (rt.roam) rows.push(["Damage", (RANGER.count + n - 1) + " rangers × " + dmg + " every " + cd + " s"], ["Patrol area", def.range + " tiles"], ["Fight reach", RANGER.reach + " tiles"]);
   else if (def.hole) rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Target", "Closest to the exit"], ["Range", (t[3] === HIGH ? Math.round(def.range * def.high.range) + " tiles (mountain)" : def.range + " tiles")], ["Blind zone", (t[3] === HIGH ? def.hole * def.high.hole : def.hole) + " tiles"]);
   else rows.push(["Damage", dmg + " every " + cd + " s" + (n > 1 ? " × " + n : "")], ["Target", "Closest to the exit"], ["Range", def.range + " tiles"]);
@@ -1050,7 +1154,7 @@ function openInspect(x, y) {
   inspectDragged = false;
   inspectEl.hidden = false;
   $("imAim").style.display = def.aim ? "" : "none";
-  $("imTune").style.display = def.cone || def.shape === "forward" ? "" : "none";
+  $("imTune").style.display = def.cone || def.shape === "forward" || def.bridge ? "" : "none";
   $("imUpgrades").style.display = isUpgradable(t) ? "" : "none";
   $("imLab").style.display = def.lab ? "" : "none";
   tooltipEl.style.display = "none";
@@ -1119,7 +1223,12 @@ function updateInspect() {
   repairBtn.disabled = running || repairCostNow <= 0 || repairCostNow > state.gold;
   sellBtn.disabled = running;
   $("imAim").disabled = !built;
-  if (def.cone || def.shape === "forward") {
+  if (def.bridge) {
+    setText($("imMode"), isGateOpen(t) ? "Gate: Open (click to close)" : "Gate: Closed (click to open)");
+    $("imMode").style.display = "";
+    $("imRotate").style.display = "none";
+    $("imMode").disabled = !built;
+  } else if (def.cone || def.shape === "forward") {
     const beam = def.cone ? t[3] >= CONE : true;
     setText($("imMode"), beam ? "Mode: Beam" : "Mode: Circle");
     $("imMode").style.display = def.cone ? "" : "none";
@@ -1171,7 +1280,7 @@ $("imSell").onclick = () => {
 $("imMode").onclick = () => {
   const t = inspectTower;
   if (!t || !isBuilt(t)) return;
-  const r = toggleLightMode(t);
+  const r = TOWER_TYPES[t[2]].bridge ? toggleGate(t) : toggleLightMode(t);
   if (r.msg) state.message = r.msg;
   renderInspectRows(t);
   draw();
@@ -1327,7 +1436,7 @@ function updateShop() {
   const selDef = TOWER_TYPES[state.selected];
   const isLight = !!(selDef && selDef.cone), isLine = !!(selDef && selDef.shape === "forward"), showDirs = isLine || (isLight && state.lightCone);
   dirs.style.display = isLine || isLight ? "flex" : "none";
-  setText($("dirsLabel"), isLight ? "Floodlight:" : "Aim:");
+  setText($("dirsLabel"), isLight ? selDef.name + ":" : "Aim:");
   const modeBtn = $("lightModeBtn");
   modeBtn.style.display = isLight ? "" : "none";
   setText(modeBtn, state.lightCone ? "Beam" : "Circle");
@@ -1424,7 +1533,8 @@ function drawScene(pos) {
   if (state.phase === "place" && practice) {
     state.candidates.forEach(path => strokePath(path, "rgba(43, 108, 176, 0.55)", 1.5, [4, 3]));
   }
-  if (state.plan && (state.phase === "run" || practice)) state.plan.routes.forEach((r, i) => strokePath(r.path, SQUAD_COLORS[i], 2, [4, 2]));
+  if (state.plan && practice) state.plan.routes.forEach((r, i) => strokePath(r.path, SQUAD_COLORS[i], 2, [4, 2]));
+  else if (state.rt && state.phase === "run") drawSeenRoutes(state.rt);   // the route is hidden: only what a camera trap has spotted shows
   if (state.lastPlan && !state.plan) state.lastPlan.routes.forEach(r => strokePath(r.path, "rgba(217, 119, 6, 0.3)", 1.5, [2, 2]));
 
   const rt = state.rt;
@@ -1433,9 +1543,10 @@ function drawScene(pos) {
     ctx.fillStyle = def.crew ? "rgba(34, 197, 94, 0.28)" : "rgba(56, 189, 248, 0.28)";
     for (const [dx, dy] of reachTiles(t)) {
       const rx = t[0] + dx, ry = t[1] + dy;
-      if (inBounds(rx, ry) && !isSolid(state.terrain[tileId(rx, ry)])) ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE);
+      if (inBounds(rx, ry) && (def.wet || !isSolid(state.terrain[tileId(rx, ry)]))) ctx.fillRect(rx * TILE, ry * TILE, TILE, TILE);
     }
   }
+  if (inspectTower && state.towers.includes(inspectTower) && TOWER_TYPES[inspectTower[2]].wet) drawDockZone(inspectTower[0], inspectTower[1], TOWER_TYPES[inspectTower[2]]);
   if (state.selected === "light") {
     ctx.fillStyle = "rgba(255, 236, 190, 0.10)";
     for (const t of state.towers) {
@@ -1449,6 +1560,7 @@ function drawScene(pos) {
   if (typeof FX !== "undefined") FX.drawGround(ctx);
   state.towers.forEach(t => { if (towerHp(t) > 0) drawTower(t, rt && rt.off === t); });
   drawCrews();
+  drawBoats(rt);
   drawAimZones();
   drawAimGuide();
   drawPreview();
@@ -1462,9 +1574,13 @@ function drawScene(pos) {
   if (typeof FX !== "undefined") FX.drawAir(ctx);
 }
 
-function draw(pos) {
+let hudAt = 0;
+function draw(pos, ambient) {
   if (state.phase === "home" || !state.weather.length) drawScene(pos);
   else withWeather(state.wave, () => drawScene(pos));
+  const now = performance.now();
+  if (ambient && now - hudAt < 120) return;   // animation frames refresh the HUD ~8x/s; clicks and phase changes stay instant
+  hudAt = now;
   updateHud(pos);
   updateInspect();
 }

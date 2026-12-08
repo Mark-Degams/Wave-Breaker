@@ -21,6 +21,7 @@ const PlannerSafe = typeof Planner !== "undefined" ? Planner : (() => {
 
 let lastFrame = 0, simSpeed = 1;
 const SPEEDS = [1, 2, 4];
+function resetSpeed() { simSpeed = 1; $("speedBtn").textContent = "1\u00d7"; }
 
 let paused = false;
 function setPaused(on) {
@@ -114,6 +115,7 @@ async function lockPlan() {
 }
 
 function newGame() {
+  resetSpeed();
   PlannerSafe.cancel();
   state.planPending = false;
   runLoading([
@@ -153,8 +155,11 @@ function handleCanvasClick(event) {
     draw(); return;
   }
   if (!state.selected || state.selected === "hand") return;
+  if (TOWER_TYPES[state.selected].shell) { state.message = armorTower(x, y).msg; draw(); return; }
   const lamp = state.towers.find(t => t[0] === x && t[1] === y && TOWER_TYPES[t[2]].cone);
   if (lamp && state.selected === lamp[2]) { state.message = cycleLightMode(lamp).msg; draw(); return; }
+  const gate = state.towers.find(t => t[0] === x && t[1] === y && TOWER_TYPES[t[2]].bridge);
+  if (gate && state.selected === gate[2]) { state.message = toggleGate(gate).msg; draw(); return; }
   const dart = state.towers.find(t => t[0] === x && t[1] === y && TOWER_TYPES[t[2]].shape === "forward");
   if (dart && state.selected === dart[2]) { const r = isBuilt(dart) ? rotateTower(dart) : { msg: "Still under construction." }; state.message = r.msg; draw(); return; }
   const here = state.towers.find(t => t[0] === x && t[1] === y && TOWER_TYPES[t[2]].aim);
@@ -205,7 +210,7 @@ function runFrame(dt) {
       left -= s;
     }
   });
-  draw();
+  draw(null, true);
 
   if (state.lives <= 0) {
     state.rt = null;
@@ -219,6 +224,7 @@ function runFrame(dt) {
 }
 
 function finishDay(rt) {
+  resetSpeed();
   const fin = finishWave(realtimeResult(rt), false);
   state.rt = null;
 
@@ -234,10 +240,12 @@ function finishDay(rt) {
   if (totalRepairCost()) note += ` Repairs would cost $${totalRepairCost()}.`;
   for (const d of fin.research.done) note += ` Research complete: ${RESEARCH[d.id].name} ${d.level}.`;
   if (fin.research.paused) note += " Research is paused: the Research center was lost.";
+  if (fin.nursery) note += ` The nursery restored ${fin.nursery} wildlife.`;
   const summary = `Day ${state.wave}: ${fin.leaked}/${fin.total} poachers escaped` +
                   (fin.lost ? ` (${fin.lost} wildlife lost)` : "") + `. +$${fin.earned + (rt.bounty || 0)}.${note}`;
   FX.summary(fin, rt);
   for (const d of fin.research.done) FX.note("RESEARCH COMPLETE", `${RESEARCH[d.id].name} ${d.level}`, "adapt");
+  if (fin.nursery) FX.note("WILDLIFE RECOVERS", `+${fin.nursery} from the nursery`, "weather clear");
   if (fin.adapt > 0) FX.note("THE POACHERS ADAPT", "Two clean days: the AI will plan deeper", "adapt");
   else if (fin.adapt < 0) FX.note("THE AI EASES OFF", "Heavy losses: it will plan less deep", "weather clear");
 
@@ -296,8 +304,9 @@ document.onkeydown = event => {
   const def = TOWER_TYPES[state.selected];
   const key = event.key.toLowerCase();
   // pointing at a built tranquilizer or floodlight: R / C turn that one; otherwise they set what you place next
-  const over = state.hover && state.towers.find(t => t[0] === state.hover[0] && t[1] === state.hover[1] && (TOWER_TYPES[t[2]].shape === "forward" || TOWER_TYPES[t[2]].cone));
+  const over = state.hover && state.towers.find(t => t[0] === state.hover[0] && t[1] === state.hover[1] && (TOWER_TYPES[t[2]].shape === "forward" || TOWER_TYPES[t[2]].cone || TOWER_TYPES[t[2]].bridge));
   if (key === "r" && over && canRotate(over)) { state.message = rotateTower(over).msg; draw(); }
+  else if (key === "c" && over && TOWER_TYPES[over[2]].bridge) { state.message = toggleGate(over).msg; draw(); }
   else if (key === "c" && over && TOWER_TYPES[over[2]].cone && isBuilt(over)) { state.message = toggleLightMode(over).msg; draw(); }
   else if (key === "r" && def && (def.shape === "forward" || (def.cone && state.lightCone))) { state.dir = (state.dir + 1) % 4; draw(); }
   else if (key === "c" && def && def.cone) { state.lightCone = !state.lightCone; draw(); }

@@ -24,6 +24,7 @@ self.onmessage = e => {
       unitCache.clear();
       heatMemo = { version: -1, weight: -1, array: null };
       Object.assign(state, m.snap);
+      resetWet();
       const r = runPlan(state.towers, m.depth || state.depth, m.alphaBeta, state.wave, state.gold, m.budgetMs, m.compare);
       self.postMessage({ type: "plan", id: m.id, plan: r.plan, candidates: r.candidates, nodes: r.nodes, ms: r.ms, reached: r.reached, other: r.other });
     }

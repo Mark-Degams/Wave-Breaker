@@ -16,22 +16,26 @@ const RT_TOWER = {
   watch:  { cd: 0.5, dmg: 4,  speed: 26, pick: "front", ranged: true },
   cannon: { cd: 2.4, dmg: 36, speed: 5,  pick: "front", splash: 1.3, fixed: true, zone: true, ranged: true },
   sniper: { cd: 0.8, dmg: 100, speed: 9, pick: "tank", drone: true, lock: 2 },
-  tranq:  { cd: 1.4, dmg: 4,  speed: 22, pick: "front", ranged: true, slow: true, pierce: true }
+  tranq:  { cd: 1.4, dmg: 4,  speed: 22, pick: "front", ranged: true, slow: true, pierce: true },
+  dock:   { cd: 0.7, dmg: 9,  speed: 16, roam: true, boat: true },   // per gun: the boat has two, front and back
+  marker: { cd: 1.2, dmg: 2,  speed: 20, pick: "front", ranged: true, mark: true }
 };
 
 /* ---- walking for human crews (patrol rangers, ranger station) ----
    They can't enter mountains or open water, and rivers only on bridges. A "zone" is everything a crew based at a tower can
    walk to within `radius` tiles; fields[goal] holds the number of steps from every zone tile to a goal tile. */
-const humanOk = id => { const ty = state.terrain[id]; return ty !== MOUNTAIN && ty !== RIVER && ty !== WATER; };
+const humanOk = id => { const ty = state.terrain[id]; return ty !== MOUNTAIN && ty !== RIVER && ty !== WATER && !(ty === BRIDGE && gateClosedAt(id)); };   // a closed drawbridge stops your rangers too
 let walkCache = new Map();
 function clearWalkCache() { walkCache = new Map(); }
 
-function walkZone(hx, hy, radius) {
-  const key = hx + "," + hy + "," + radius + "," + WX.key;
+function walkZone(hx, hy, radius, water = false) {
+  const key = hx + "," + hy + "," + radius + "," + WX.key + "," + wetEpoch + (water ? ",w" : "");
   let z = walkCache.get(key);
   if (z) return z;
-  const home = tileId(hx, hy), tiles = new Set([home]), list = [home], near = new Map(), fields = new Map();
-  for (let i = 0; i < list.length; i++) {
+  // water = true: the zone of a patrol dock's boat, the connected river tiles (waterZone in map.js) instead of land
+  const wz = water ? waterZone(hx, hy, radius) : null;
+  const home = water ? (wz.length ? wz[0] : tileId(hx, hy)) : tileId(hx, hy), tiles = new Set(water ? wz : [home]), list = water ? wz.slice() : [home], near = new Map(), fields = new Map();
+  for (let i = 0; !water && i < list.length; i++) {
     const x = tileX(list[i]), y = tileY(list[i]);
     for (const [dx, dy] of MOVES) {
       const nx = x + dx, ny = y + dy;
@@ -42,7 +46,7 @@ function walkZone(hx, hy, radius) {
     }
   }
   z = {
-    hx, hy, home, tiles, list,
+    hx: water ? tileX(home) : hx, hy: water ? tileY(home) : hy, home, tiles, list,
     /* the zone tile closest to a point, and how far its centre is from it */
     nearest(x, y) {
       const k = Math.floor(y) * GRID + Math.floor(x);
@@ -110,8 +114,8 @@ function startRealtime(plan, wave) {
   const units = waveUnits(wave), towers = state.towers;
   const rt = {
     t: 0, wave, plan, done: false, shots: [], fx: [], units: [], cool: new Map(),
-    off: null, walls: new Map(), traps: new Map(), wallCount: -1, rangers: new Map(), drones: new Map(), rng: 12345,
-    bounty: 0, kills: new Map(), credit: new Map(), charges: new Map()
+    off: null, walls: new Map(), traps: new Map(), wallCount: -1, rangers: new Map(), boats: new Map(), drones: new Map(), rng: 12345,
+    bounty: 0, kills: new Map(), credit: new Map(), charges: new Map(), reveal: plan.routes.map(r => new Uint8Array(r.path.length)), spotted: new Set()
   };
   state.minor.forEach((n, id) => { if (n) rt.charges.set(id, n); });
 
@@ -129,7 +133,7 @@ function startRealtime(plan, wave) {
       i, u, path, pos: -1, state: "wait", startT: (u.start + ((plan.delays && plan.delays[Math.min(u.sq, plan.routes.length - 1)]) || 0)) * RT.TICK,
       th: THIRST_MAX, hu: HUNGER_MAX, hp: u.health,
       target: null, stop: -1, wall: null, blocked: false, flash: 0,
-      x: 0, y: 0, cause: "", deadIdx: -1, engaged: 0, tranq: 0, net: 0
+      x: 0, y: 0, cause: "", deadIdx: -1, engaged: 0, tranq: 0, net: 0, mark: 0
     };
     if (u.tr.sabotage) {
       let bestPrio = -1;
@@ -225,7 +229,7 @@ function rtTrap(rt, r, k) {
 
 function rtHurt(rt, r, dmg, src) {
   const type = state.terrain[rtTile(r)];
-  const d = dmg * (type === MUD ? MUD_DAMAGE : 1) * (1 - r.u.armor);
+  const d = dmg * (type === MUD ? MUD_DAMAGE : 1) * (1 - r.u.armor) * (r.mark > 0 ? 1 + MARK.bonus : 1);
   r.hp -= d;
   if (src) rt.credit.set(src, (rt.credit.get(src) || 0) + d);
   r.flash = 0.14;
@@ -244,7 +248,7 @@ function rtRefreshWalls(rt) {
 }
 const rtWallAt = (rt, tile) => {
   const t = rt.walls.get(tile);
-  return t && towerHp(t) > 0 && isBuilt(t) ? t : null;
+  return t && towerHp(t) > 0 && isBuilt(t) && !isGateOpen(t) ? t : null;
 };
 const rtSabotaging = r => r.target && towerHp(r.target) > 0 && r.pos >= r.stop;
 
@@ -253,6 +257,7 @@ function rtMove(rt, r, dt) {
   r.engaged = Math.max(0, r.engaged - dt);
   r.tranq = Math.max(0, r.tranq - dt);
   r.net = Math.max(0, r.net - dt);
+  r.mark = Math.max(0, (r.mark || 0) - dt);
   if (r.state === "wait") {
     if (rt.t < r.startT) return;
     r.state = "walk"; r.pos = 0; rtPlace(r);
@@ -263,7 +268,7 @@ function rtMove(rt, r, dt) {
   r.blocked = false; r.wall = null;
 
   if (rtSabotaging(r)) {
-    r.target[4] = towerHp(r.target) - SAB_DMG * dt / RT.TICK;
+    damageTower(r.target, SAB_DMG * dt / RT.TICK);
     r.blocked = true;
   } else {
     let move = tr.speed / SPEED_UNIT * RT.TPS * WX.speed * (r.engaged > 0 ? 1 - RANGER.slow : 1) * (r.tranq > 0 ? TRANQ.slow : 1) * (r.net > 0 ? NET_TRAP.slow : 1) * dt;
@@ -284,7 +289,10 @@ function rtMove(rt, r, dt) {
   }
 
   if (r.state === "walk" && r.blocked) {
-    if (r.wall) r.wall[4] = towerHp(r.wall) - Math.max(1, WALL_HIT * r.hp) * dt / RT.TICK;
+    if (r.wall) {
+      r.wall[4] = towerHp(r.wall) - Math.max(1, WALL_HIT * r.hp) * dt / RT.TICK;
+      if (r.wall[4] <= 0 && TOWER_TYPES[r.wall[2]].bridge) resetWet();   // a broken gate leaves the bridge shut to boats
+    }
     rtDrain(rt, r, state.terrain[rtTile(r)], tr.idleDrain * dt / RT.TICK, rtTile(r), false);
   }
   if (r.state === "walk" || r.state === "exit") rtPlace(r);
@@ -310,7 +318,9 @@ function rtTowers(rt, dt) {
     if (cd <= 0) {
       const picked = [];
       for (let k = 0; k < attackers(t); k++) {
-        const target = cfg.zone ? rtPickZone(rt, t) : rtPick(rt, t, cfg, r => picked.includes(r)) || picked[0];
+        // a marker gun goes for poachers that are not marked yet
+        const target = cfg.zone ? rtPickZone(rt, t)
+          : (cfg.mark && rtPick(rt, t, cfg, r => picked.includes(r) || r.mark > 0)) || rtPick(rt, t, cfg, r => picked.includes(r)) || picked[0];
         if (!target) break;
         picked.push(target);
         const sx = t[0] + 0.5, sy = t[1] + 0.5;
@@ -320,7 +330,7 @@ function rtTowers(rt, dt) {
           if (typeof FX !== "undefined") FX.shot(t[2]);
           continue;
         }
-        rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: cfg.splash || 0, fixed: !!cfg.fixed, ranged: !!cfg.ranged, slow: !!cfg.slow, src: t });
+        rt.shots.push({ x: sx, y: sy, ox: sx, oy: sy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: t[2], splash: cfg.splash || 0, fixed: !!cfg.fixed, ranged: !!cfg.ranged, slow: !!cfg.slow, mark: !!cfg.mark, src: t });
         if (typeof FX !== "undefined") FX.shot(t[2]);
       }
       cd = picked.length ? cfg.cd / rateMult(t) : 0;
@@ -396,6 +406,87 @@ function rtRangers(rt, dt) {
         if (zone.tiles.has(wt)) g.wp = [wx, wy];
         else { const n = zone.nearest(wx, wy); g.wp = [tileX(n.id) + 0.5, tileY(n.id) + 0.5]; }   // a spot it can really stand on
       }
+    }
+  }
+}
+
+/* Patrol dock: its boat sails the river tiles connected to the dock (a bridge stops it unless its drawbridge is open), goes after any poacher that
+   comes within BOAT.reach of that water, and shoots from where it floats. It has two guns, front and back, and fights up to two poachers at once.
+   If a bridge closes or breaks behind it, the boat is left outside its dock's water: it stays where it is (still shooting what comes close) until
+   the gate opens again or the day ends. Extra attackers (upgrades) add boats. */
+function rtBoats(rt, dt) {
+  const cfg = RT_TOWER.dock;
+  for (const t of state.towers) {
+    const def = TOWER_TYPES[t[2]];
+    if (!def.wet || towerHp(t) <= 0 || !isBuilt(t) || t === rt.off) continue;
+    const zone = walkZone(t[0], t[1], def.range * (FT === FOG_FOOT ? WEATHER.fog.range : 1), true);
+    if (!zone.list.length) continue;
+    let list = rt.boats.get(t);
+    if (!list) { list = []; rt.boats.set(t, list); }
+    for (let k = list.length; k < attackers(t); k++) list.push({ x: tileX(zone.home) + 0.5, y: tileY(zone.home) + 0.5, tgt: null, tgt2: null, cool: 0.3 * k, cool2: 0.3 * k + 0.35, wp: null, idle: 0.2 * k, face: 1, moving: false, fight: false, stuck: false, anim: 0 });
+    for (const g of list) {
+      g.cool -= dt; g.cool2 -= dt;
+      g.moving = false; g.fight = false;
+      const gx = Math.floor(g.x), gy = Math.floor(g.y);
+      g.stuck = !zone.tiles.has(inBounds(gx, gy) ? tileId(gx, gy) : -1);
+      const inReach = r => rtActive(r) && Math.hypot(r.x - g.x, r.y - g.y) <= BOAT.reach - 0.1;
+      const catchable = r => rtActive(r) && (g.stuck ? inReach(r) : zone.reaches(r.x, r.y, BOAT.reach));
+      if (g.tgt && !catchable(g.tgt)) g.tgt = null;
+      if (!g.tgt) {
+        let best = null, bd = 1e9;
+        for (const r of rt.units) {
+          if (!catchable(r)) continue;
+          const d = Math.hypot(r.x - g.x, r.y - g.y) + (list.some(o => o !== g && o.tgt === r) ? 1.5 : 0);
+          if (d < bd) { bd = d; best = r; }
+        }
+        g.tgt = best;
+        if (best) g.wp = null;
+      }
+      // second target: another poacher already inside fighting reach of the hull
+      if (g.tgt2 && (g.tgt2 === g.tgt || !inReach(g.tgt2))) g.tgt2 = null;
+      if (!g.tgt2) {
+        let best = null, bd = 1e9;
+        for (const r of rt.units) {
+          if (r === g.tgt || !inReach(r)) continue;
+          const d = Math.hypot(r.x - g.x, r.y - g.y);
+          if (d < bd) { bd = d; best = r; }
+        }
+        g.tgt2 = best;
+      }
+      const near = g.tgt && inReach(g.tgt) ? g.tgt : null;
+      if (g.tgt && !near) { if (!g.stuck) walkStep(zone, g, g.tgt.x, g.tgt.y, BOAT.speed * dt); }
+      else if (!g.tgt && !g.stuck) {
+        if (g.wp) {
+          walkStep(zone, g, g.wp[0], g.wp[1], BOAT.roamSpeed * dt);
+          if (Math.hypot(g.wp[0] - g.x, g.wp[1] - g.y) < 0.05) { g.wp = null; g.idle = BOAT.wait * (0.5 + rtRand(rt)); }
+        } else if ((g.idle -= dt) <= 0) {
+          const id = zone.list[Math.floor(rtRand(rt) * zone.list.length)];
+          g.wp = [tileX(id) + 0.5, tileY(id) + 0.5];
+        }
+      }
+      const frontT = near || g.tgt2, backT = g.tgt2 || near;   // with one target in reach both guns fire at it
+      const aim = frontT || backT;
+      if (aim) { g.fight = true; g.face = aim.x >= g.x ? 1 : -1; }
+      const fire = (ox, target) => {
+        const oy = g.y - 0.1;
+        rt.shots.push({ x: ox, y: oy, ox, oy, tgt: target, tx: target.x, ty: target.y, dmg: cfg.dmg * dmgMult(t), speed: cfg.speed, type: "dock", splash: 0, src: t });
+        if (typeof FX !== "undefined") FX.shot("dock");
+      };
+      if (frontT && g.cool <= 0) { fire(g.x + g.face * BOAT.gun, frontT); g.cool = cfg.cd / rateMult(t); }
+      if (backT && g.cool2 <= 0) { fire(g.x - g.face * BOAT.gun, backT); g.cool2 = cfg.cd / rateMult(t); }
+    }
+  }
+}
+
+/* camera trap: a poacher inside what it watches (circle or beam) reveals that stretch of its route (a few tiles behind it and a good way ahead) for the rest of the day */
+function rtCameras(rt) {
+  for (const t of state.towers) {
+    if (!TOWER_TYPES[t[2]].camera || towerHp(t) <= 0 || !isBuilt(t)) continue;
+    for (const r of rt.units) {
+      if (!rtActive(r) || !inTowerRange(Math.floor(r.x), Math.floor(r.y), t, [])) continue;   // circle or beam, whichever mode it is in
+      const sq = Math.min(r.u.sq, rt.reveal.length - 1), seen = rt.reveal[sq], at = Math.round(r.pos);
+      for (let k = Math.max(0, at - CAMERA.back); k <= Math.min(seen.length - 1, at + CAMERA.ahead); k++) seen[k] = 1;
+      if (!rt.spotted.has(sq)) { rt.spotted.add(sq); rt.fx.push({ k: "txt", x: r.x, y: r.y - 0.6, text: "route spotted", age: 0 }); }
     }
   }
 }
@@ -518,6 +609,7 @@ function rtShots(rt, dt) {
       if (!rtMiss(rt, s, s.tgt)) {
         rtHurt(rt, s.tgt, s.dmg, s.src);
         if (s.slow && rtActive(s.tgt)) s.tgt.tranq = TRANQ.time;
+        if (s.mark && rtActive(s.tgt)) s.tgt.mark = MARK.time;
       }
     }
   }
@@ -543,6 +635,8 @@ function stepRealtime(rt, dt) {
   rtHeal(rt, dt);
   rtTowers(rt, dt);
   rtRangers(rt, dt);
+  rtBoats(rt, dt);
+  rtCameras(rt);
   rtDrones(rt, dt);
   rtShots(rt, dt);
   for (const f of rt.fx) f.age += dt;

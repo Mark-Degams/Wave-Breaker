@@ -492,7 +492,7 @@
     function tick(now) {
       requestAnimationFrame(tick);
       if (paused) return;
-      if (now - last < 40) return; // ~25 fps ambient wing detail
+      if (now - last < (state.phase === "run" ? 100 : 40)) return; // ~25 fps ambient wing detail, ~10 fps while a day runs
       last = now;
       drawFrame(now / 1000);
     }

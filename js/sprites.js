@@ -733,6 +733,60 @@ const PIXEL_GRIDS = {
     "................",
     "................"
   ],
+  "dock": [
+    "................",
+    "......KK........",
+    "......KyK.......",
+    "......KBK.......",
+    "......KBK.......",
+    "......KBK.......",
+    "KKKKKKKKKKKKKKKK",
+    "KbbbbbbbbbbbbbbK",
+    "KBBBBBBBBBBBBBBK",
+    "KbbbbbbbbbbbbbbK",
+    "KBBBBBBBBBBBBBBK",
+    "KKKKKKKKKKKKKKKK",
+    "..K..K..K..K..K.",
+    "..B..B..B..B..B.",
+    "^^~~^^~~^^~~^^~~",
+    "................"
+  ],
+  "boat": [
+    "................",
+    ".........K......",
+    ".........KEK....",
+    ".........K......",
+    "......KKKKKK....",
+    "......KzzzzKKKK.",
+    "......KwwwwK....",
+    "..KKKKKKKKKKKK..",
+    ".KbbbbbbbbbbbbK.",
+    ".KBBBBBBBBBBBBK.",
+    "..KBBBBBBBBBBK..",
+    "...KKKKKKKKKK...",
+    ".^^..^^..^^..^^.",
+    "..~~..~~..~~..~.",
+    "................",
+    "................"
+  ],
+  "shell": [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "....KKKKKKKK....",
+    "...K=X==X==XK...",
+    "..K++++++++++K..",
+    ".K=X==X==X==X=K.",
+    ".K++++++++++++K.",
+    "K=X==X==X==X==XK",
+    "K++++++++++++++K",
+    ".KKKKKKKKKKKKKK.",
+    "................",
+    "................",
+    "................"
+  ],
   "center": [
     "................",
     ".......KK.......",
@@ -1058,6 +1112,116 @@ const PIXEL_GRIDS = {
     "................"
   ]
 };
+
+PIXEL_GRIDS.drawbridge = [
+  "................",
+  ".KK..........KK.",
+  ".KBK........KBK.",
+  ".KBK........KBK.",
+  ".KbKKKKKKKKKKbK.",
+  ".KbK33443344KbK.",
+  ".KBKEzEzEzEzKBK.",
+  ".KbKKKKKKKKKKbK.",
+  ".KbK33443344KbK.",
+  ".KBKbbBBbbBBKBK.",
+  ".KbKKKKKKKKKKbK.",
+  ".KBK........KBK.",
+  ".KBK........KBK.",
+  ".KK..........KK.",
+  "................",
+  "................"
+];
+PIXEL_GRIDS.drawbridge_open = [
+  "................",
+  ".KK..........KK.",
+  ".KBKKKKKKKKKKBK.",
+  ".KBKEzEzEzEzKBK.",
+  ".KbKKKKKKKKKKbK.",
+  ".KbK........KbK.",
+  ".KBK........KBK.",
+  ".KbK...nn...KbK.",
+  ".KbK..nnnn..KbK.",
+  ".KBK........KBK.",
+  ".KbK........KbK.",
+  ".KBK........KBK.",
+  ".KBK........KBK.",
+  ".KK..........KK.",
+  "................",
+  "................"
+];
+for (const k of ["drawbridge", "drawbridge_open"]) PIXEL_GRIDS[k + "_h"] = PIXEL_GRIDS[k][0].split("").map((_, x) => PIXEL_GRIDS[k].map(row => row[x]).join(""));
+PIXEL_GRIDS.radio = [
+  ".......EE.......",
+  "...C...KK...C...",
+  "......KddK......",
+  ".....K.KK.K.....",
+  "....K..KK..K....",
+  "....KKKKKKKK....",
+  "...K...KK...K...",
+  "...K...KK...K...",
+  "..KKKKKKKKKKKK..",
+  "..K....KK....K..",
+  ".K.....KK.....K.",
+  ".KKKKKKKKKKKKKK.",
+  "..KbbbbbbbbbbK..",
+  "..KbBBBBBBBBbK..",
+  "..KKKKKKKKKKKK..",
+  "................"
+];
+PIXEL_GRIDS.camera = [
+  "................",
+  "................",
+  "..KKKKKKKKKKKK..",
+  "..KddddddddddK..",
+  "..KddKKKKKKddK..",
+  "..KddKCwwCKddK..",
+  "..KddKCWwCKddK..",
+  "..KddKKKKKKddK..",
+  "..KdddddddddEK..",
+  "..KKKKKKKKKKKK..",
+  ".......KK.......",
+  ".......BB.......",
+  ".......BB.......",
+  "......BBBB......",
+  "....bbBBBBbb....",
+  "................"
+];
+PIXEL_GRIDS.nursery = [
+  "................",
+  ".......nn.......",
+  ".....KnKKnK.....",
+  "......KnnK......",
+  ".....KKnNKK.....",
+  "...KKKKKKKKKK...",
+  "..KWWWWWWWWWWK..",
+  ".KWWwWWWWWWwWWK.",
+  ".KKKKKKKKKKKKKK.",
+  ".KzzzzzzzzzzzzK.",
+  ".KzzKKKzzzzFFzK.",
+  ".KzzKbKzzzFFFzK.",
+  ".KZZKbKZZZZZZZK.",
+  ".KKKKKKKKKKKKKK.",
+  "..oooooooooooo..",
+  "................"
+];
+PIXEL_GRIDS.marker = [
+  "................",
+  "................",
+  "...........E....",
+  "..........EEE...",
+  "...........E....",
+  "...KKKKKKKKKK...",
+  "..KddddddddddK..",
+  "..KhhhhhhhhhhEK.",
+  "...KKKKKKKKKK...",
+  "....KK....KK....",
+  "....KdK..KdK....",
+  ".....KdK.KdK....",
+  "......KdKdK.....",
+  ".....KdK.KdK....",
+  "....KK.....KK...",
+  "................"
+];
 
 /* the ranger-station crew: the park ranger in an orange hi-vis vest and a white hard hat */
 for (const [from, to] of [["ranger", "crew"], ["rangerA", "crewA"], ["rangerB", "crewB"], ["rangerFight", "crewFight"]]) {

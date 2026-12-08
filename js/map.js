@@ -33,14 +33,87 @@ function circleTiles(r, hole) {
   }
   return list;
 }
+/* Patrol dock: it stands on the riverbank and its boat sails the river tiles connected to it (bridges do not cut the river) within
+   `range` tiles of the dock. The tower's footprint is every tile within BOAT.reach of that water. It depends on the map, so each dock
+   stores WET_BASE + its tile id in the dir slot (t[3]) and the table below works the footprint out on demand (cached per terrain). */
+const WET_BASE = 100;
+let wetEpoch = 0, wetCache = { epoch: -1, zones: new Map(), foot: new Map() };
+function resetWet() { wetEpoch++; }
+const isWaterway = ty => ty === RIVER || ty === BRIDGE;
+const nextToRiver = (x, y) => MOVES.some(([dx, dy]) => inBounds(x + dx, y + dy) && state.terrain[tileId(x + dx, y + dy)] === RIVER);
+function wetData() {
+  if (wetCache.epoch !== wetEpoch) wetCache = { epoch: wetEpoch, zones: new Map(), foot: new Map(), gates: null };
+  return wetCache;
+}
+/* Drawbridges: a built, standing gate on a bridge tile is open (t[12] === 1) or closed. The sets are cached with the water data, so anything that
+   changes a gate (build, finish, sell, open/close, break) calls resetWet(). Boats sail river tiles; a bridge stops them unless its gate is open. */
+function gateSets() {
+  const c = wetData();
+  if (!c.gates) {
+    c.gates = { open: new Set(), closed: new Set() };
+    for (const t of state.towers) {
+      if (!TOWER_TYPES[t[2]].bridge || t[6] > 0 || towerHp(t) <= 0) continue;
+      (t[12] === 1 ? c.gates.open : c.gates.closed).add(tileId(t[0], t[1]));
+    }
+  }
+  return c.gates;
+}
+const gateOpenAt = id => gateSets().open.has(id);
+const gateClosedAt = id => gateSets().closed.has(id);
+const isGateOpen = t => !!TOWER_TYPES[t[2]].bridge && t[12] === 1;
+const boatTile = id => { const ty = state.terrain[id]; return ty === RIVER || (ty === BRIDGE && gateOpenAt(id)); };
+/* does the walkway of the bridge on this tile run up and down (water to its left and right)? */
+function bridgeVertical(x, y) {
+  const at = (a, b) => inBounds(a, b) ? state.terrain[tileId(a, b)] : -1;
+  return at(x - 1, y) === -1 || isWaterway(at(x - 1, y)) || isWaterway(at(x + 1, y));
+}
+/* the river tiles next to the dock plus everything connected to them through river and bridge tiles, within `radius` of the dock (breadth-first order) */
+function waterZone(hx, hy, radius) {
+  const c = wetData(), key = hx + "," + hy + "," + radius;
+  let z = c.zones.get(key);
+  if (z) return z;
+  z = [];
+  const seen = new Set(), r2 = radius * radius + 1e-9;
+  const visit = (x, y) => {
+    if (!inBounds(x, y) || (x - hx) ** 2 + (y - hy) ** 2 > r2) return;
+    const id = tileId(x, y);
+    if (seen.has(id) || !boatTile(id)) return;
+    seen.add(id); z.push(id);
+  };
+  for (const [dx, dy] of MOVES) visit(hx + dx, hy + dy);
+  for (let i = 0; i < z.length; i++) for (const [dx, dy] of MOVES) visit(tileX(z[i]) + dx, tileY(z[i]) + dy);
+  c.zones.set(key, z);
+  return z;
+}
+function wetFoot(slot, range) {
+  if (!(slot >= WET_BASE)) return { list: [], set: new Set() };
+  const c = wetData(), key = slot + ":" + range;
+  let f = c.foot.get(key);
+  if (f) return f;
+  const id = slot - WET_BASE, cx = tileX(id), cy = tileY(id), r = BOAT.reach, seen = new Set(), list = [];
+  for (const zid of waterZone(cx, cy, range)) {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = tileX(zid) + dx, y = tileY(zid) + dy;
+      if (dx * dx + dy * dy > r * r || !inBounds(x, y) || seen.has(tileId(x, y))) continue;
+      seen.add(tileId(x, y));
+      list.push([x - cx, y - cy]);
+    }
+  }
+  f = { list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) };
+  c.foot.set(key, f);
+  return f;
+}
+const wetTable = (def, scale) => new Proxy({}, { get: (_, k) => (typeof k === "string" && /^\d+$/.test(k) ? wetFoot(+k, def.range * scale) : undefined) });
+
 function buildFoot(scale) {
   const table = {};
   for (const [id, def] of Object.entries(TOWER_TYPES)) {
+    if (def.wet) { table[id] = wetTable(def, scale); continue; }
     table[id] = [];
     for (let dir = 0; dir < 4; dir++) {
       let list = [];
       if (def.shape === "circle") {
-        list = circleTiles(def.range * (def.light ? 1 : scale), def.hole);   // fog never shortens a floodlight
+        list = circleTiles(def.range * (def.light || def.noFog ? 1 : scale), def.hole);   // fog never shortens a floodlight, radio mast or camera trap
       } else if (def.shape === "forward") {
         const [fx, fy] = DIRS[dir], px = -fy, py = fx;
         for (let f = 1; f <= Math.floor(def.length * scale + 1e-9); f++) {
@@ -51,7 +124,7 @@ function buildFoot(scale) {
     }
     if (def.cone) {
       for (let dir = 0; dir < 4; dir++) {
-        const list = coneTiles(def.cone.range * (def.light ? 1 : scale), def.cone.spread, dir);
+        const list = coneTiles(def.cone.range * (def.light || def.noFog ? 1 : scale), def.cone.spread, dir);
         table[id][CONE + dir] = { list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) };
       }
     }
@@ -68,6 +141,7 @@ let FT = FOOT;
 /* what goes in a new tower's dir slot: the high-ground footprint when a lookout stands on a mountain, else its facing */
 function footFor(type, x, y, dir = 0) {
   const def = TOWER_TYPES[type];
+  if (def.wet) return WET_BASE + tileId(x, y);
   if (def.high && state.terrain[tileId(x, y)] === MOUNTAIN) return HIGH;
   if (def.cone) return state.lightCone ? CONE + dir : 0;
   return def.shape === "forward" || def.aim ? dir : 0;
@@ -132,15 +206,24 @@ function towerDistSq(t, x, y) {
   return dx * dx + dy * dy;
 }
 const canPlace = (type, x, y) => footTiles(type, x, y).every(([px, py]) =>
-  inBounds(px, py) && canBuild(px, py, state.wave, onRoad(TOWER_TYPES[type]), type) && !towerAt(px, py));
+  inBounds(px, py) && canBuild(px, py, state.wave, onRoad(TOWER_TYPES[type]), type) && !towerAt(px, py) &&
+  (!TOWER_TYPES[type].bridge || state.terrain[tileId(px, py)] === BRIDGE));
 
 /* upgrades live in t[9] (damage level) and t[10] (speed level); a missing value is level 1 */
 const lvDmg = t => t[9] || 1;
 const lvSpd = t => t[10] || 1;
 const dmgMult = t => (1 + UPGRADE.dmg * (lvDmg(t) - 1)) * (1 + researchBonus("training"));
-const rateMult = t => (1 + UPGRADE.spd * (lvSpd(t) - 1)) * (1 + researchBonus("tempo"));
+/* radio mast: a patrol within range of a built, standing mast fires faster (one bonus, masts do not add up). `towers` is the list to look in (the AI passes its own). */
+function radioBoost(t, towers = state.towers) {
+  for (const m of towers) {
+    if (m === t || !TOWER_TYPES[m[2]].radio || m[6] > 0 || towerHp(m) <= 0) continue;
+    if (distSq(t[0], t[1], m[0], m[1]) <= RADIO.range * RADIO.range) return RADIO.rate;
+  }
+  return 0;
+}
+const rateMult = (t, towers) => (1 + UPGRADE.spd * (lvSpd(t) - 1)) * (1 + researchBonus("tempo")) * (1 + radioBoost(t, towers));
 const attackers = t => 1 + UPGRADE.attackerAt.filter(n => lvDmg(t) + lvSpd(t) - 2 >= n).length;
-const powerMult = t => dmgMult(t) * rateMult(t) * attackers(t);
+const powerMult = (t, towers) => dmgMult(t) * rateMult(t, towers) * attackers(t);
 const isUpgradable = t => UPGRADE.types.includes(t[2]);
 function upgradeCost(t, track) {
   const lv = track === "dmg" ? lvDmg(t) : lvSpd(t);
@@ -149,18 +232,42 @@ function upgradeCost(t, track) {
 
 const isSolid = type => type === MOUNTAIN || type === RIVER;
 
-/* towerType is only needed for the mountain rule: a lookout may stand on a mountain, nothing else may */
+/* towerType is only needed for the special ground rules: a lookout may stand on a mountain, a patrol dock only on the riverbank
+   (next to a river tile), and the research center only on snow (unless the map has no free 2x2 patch of snow left, so it can
+   never be impossible to build) */
 function canBuild(x, y, wave = state.wave, forWall = false, towerType = null) {
-  const id = tileId(x, y), type = state.terrain[id];
-  const highGround = type === MOUNTAIN && !!towerType && !!TOWER_TYPES[towerType].high;
-  return (highGround || !isSolid(type)) && (forWall || type !== BRIDGE) && type !== WATER && type !== FOOD &&
-         !state.protect[id] && !inNoBuildZone(x, y, wave);
+  const id = tileId(x, y), type = state.terrain[id], def = towerType ? TOWER_TYPES[towerType] : null;
+  const highGround = type === MOUNTAIN && !!def && !!def.high;
+  const ok = (highGround || !isSolid(type)) && (forWall || type !== BRIDGE) && type !== WATER && type !== FOOD &&
+             !state.protect[id] && !inNoBuildZone(x, y, wave);
+  if (!ok || !def) return ok;
+  if (def.wet && !nextToRiver(x, y)) return false;
+  if (def.snow && type !== SNOW && snowSpotExists(wave)) return false;
+  return true;
+}
+let snowSpot = { key: "", ok: false };
+function snowSpotExists(wave = state.wave) {
+  const key = wetEpoch + ":" + wave + ":" + state.towers.length;
+  if (snowSpot.key === key) return snowSpot.ok;
+  let ok = false;
+  for (let y = 0; y < GRID - 1 && !ok; y++) for (let x = 0; x < GRID - 1 && !ok; x++) {
+    ok = [[0, 0], [1, 0], [0, 1], [1, 1]].every(([dx, dy]) => state.terrain[tileId(x + dx, y + dy)] === SNOW && canBuild(x + dx, y + dy, wave) && !towerAt(x + dx, y + dy));
+  }
+  snowSpot = { key, ok };
+  return ok;
+}
+
+/* a tower's damage goes into its sandbag shield (t[11]) first, then its health */
+function damageTower(t, amount) {
+  const s = t[11] || 0;
+  if (s > 0) { const a = Math.min(s, amount); t[11] = s - a; amount -= a; }
+  if (amount > 0) t[4] = towerHp(t) - amount;
 }
 
 function dangerMap(towers) {
   const danger = new Array(CELLS).fill(0);
   for (const t of towers) {
-    const threat = TOWER_TYPES[t[2]].threat * (TOWER_TYPES[t[2]].planFactor || 1) * Math.sqrt(powerMult(t));
+    const threat = TOWER_TYPES[t[2]].threat * (TOWER_TYPES[t[2]].planFactor || 1) * Math.sqrt(powerMult(t, towers));
     for (const [dx, dy] of reachTiles(t, towers)) {
       const x = t[0] + dx, y = t[1] + dy;
       if (inBounds(x, y)) danger[tileId(x, y)] += threat;
@@ -440,6 +547,7 @@ function generateTerrain() {
 
     Object.assign(state, { terrain: t, waters, foods, spawns: [], weather: [], minor, protect: protectMap(waters, foods, minor) });
     clearRouteCache();
+    resetWet();
     if (waters.length < WATER_COUNT[0] || foods.length < FOOD_COUNT[0]) continue;
     const first = rollSpawn([], attempt > 300);
     if (!first) continue;

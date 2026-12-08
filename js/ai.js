@@ -196,7 +196,7 @@ function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, state.ai.w1, stat
   if (routeCache.has(key)) return routeCache.get(key);
 
   const danger = dangerMap(towers);
-  const walls = new Set(towers.filter(t => TOWER_TYPES[t[2]].wall).map(t => tileId(t[0], t[1])));
+  const walls = new Set(towers.filter(t => TOWER_TYPES[t[2]].wall && !isGateOpen(t)).map(t => tileId(t[0], t[1])));
   const found = [], seen = new Set();
   const add = (path, side) => {
     const id = path.join();
@@ -417,20 +417,25 @@ function waveSummary(wave) {
 function damageTable(path, towers, up, armor) {
   const area = towers.filter((t, i) => up[i] && !TOWER_TYPES[t[2]].single && !TOWER_TYPES[t[2]].wall);
   const lights = towers.filter((t, i) => up[i] && TOWER_TYPES[t[2]].light);
+  const marks = towers.filter((t, i) => up[i] && TOWER_TYPES[t[2]].mark);
+  const power = area.map(t => powerMult(t, towers));   // radio masts are counted once per tower here, not once per path tile
   return path.map(tile => {
     const x = tileX(tile), y = tileY(tile), type = state.terrain[tile];
     const hidden = type === FOREST && !lights.some(l => inTowerRange(x, y, l, lights));
     let sum = 0;
-    for (const tower of area) {
+    for (let k = 0; k < area.length; k++) {
+      const tower = area[k];
       if (!inTowerRange(x, y, tower, lights)) continue;
       const def = TOWER_TYPES[tower[2]];
-      sum += (type === MUD ? MUD_DAMAGE : 1) * (hidden && def.ranged ? FOREST_DAMAGE : 1) * (1 - armor) * def.dmg * (def.planFactor || 1) * powerMult(tower);
+      sum += (type === MUD ? MUD_DAMAGE : 1) * (hidden && def.ranged ? FOREST_DAMAGE : 1) * (1 - armor) * def.dmg * (def.planFactor || 1) * power[k];
     }
+    // a marker gun covering the tile makes every patrol there hurt more, so clustered towers look more dangerous
+    if (sum > 0 && marks.length && marks.some(m => inTowerRange(x, y, m, lights))) sum *= 1 + MARK.bonus * MARK.plan;
     return sum;
   });
 }
 
-const killPriority = type => ({ sniper: state.ai.pSniper, cannon: state.ai.pCannon, post: state.ai.pPost }[type] || 1);
+const killPriority = type => ({ sniper: state.ai.pSniper, cannon: state.ai.pCannon, post: state.ai.pPost, radio: 2 }[type] || 1);
 
 /* The whole wave, tick by tick. Every enemy keeps its own meters and moves by its own speed:
    - entering a tile costs tileDrain x that tile's drain, a tick spent blocked costs idleDrain x it; water/food refill; a meter at 0 ends the enemy
@@ -447,6 +452,7 @@ function simulateWave(plan, towers, wave) {
   const usq = units.map(u => Math.min(u.sq, paths.length - 1));
   const ustart = units.map((u, i) => u.start + ((plan.delays && plan.delays[usq[i]]) || 0));   // plan.delays: squad timing variants
   const hpT = towers.map(towerHp);
+  const shT = towers.map(t => t[11] || 0);   // sandbag shields soak saboteur damage first
 
   let off = -1;
   if (WEATHER[WX.type].disable) {
@@ -458,7 +464,7 @@ function simulateWave(plan, towers, wave) {
   const onPaths = new Set();
   for (const p of paths) for (let k = 1; k < p.length; k++) onPaths.add(p[k]);
   const wallAt = new Map();
-  towers.forEach((t, i) => { const tile = tileId(t[0], t[1]); if (isWallTower(t) && onPaths.has(tile)) wallAt.set(tile, i); });
+  towers.forEach((t, i) => { const tile = tileId(t[0], t[1]); if (isWallTower(t) && !isGateOpen(t) && onPaths.has(tile)) wallAt.set(tile, i); });
   const solid = tile => { const i = wallAt.get(tile); return i !== undefined && hpT[i] > 0; };
 
   const snipers = [];
@@ -530,7 +536,7 @@ function simulateWave(plan, towers, wave) {
 
     let entered = false, blocked = false;
     if (sabotaging(i)) {
-      hpT[target[i]] -= SAB_DMG;
+      if (shT[target[i]] > 0) shT[target[i]] -= SAB_DMG; else hpT[target[i]] -= SAB_DMG;
       if (hpT[target[i]] <= 0) tables = new Map();
       blocked = true;
     } else {
@@ -576,7 +582,7 @@ function simulateWave(plan, towers, wave) {
           if (!inTowerRange(tileX(upath[i][pos[i]]), tileY(upath[i][pos[i]]), towers[si], towers)) continue;
           if (units[i].health > most) { most = units[i].health; pick = i; }
         }
-        if (pick >= 0) hurt(pick, TOWER_TYPES[towers[si][2]].dmg * powerMult(towers[si]) * (1 - units[pick].armor));
+        if (pick >= 0) hurt(pick, TOWER_TYPES[towers[si][2]].dmg * powerMult(towers[si], towers) * (1 - units[pick].armor));
       }
     }
     for (let i = 0; i < N; i++) {
@@ -657,7 +663,7 @@ function rankSpots(towers, paths, wave, limit) {
 
   for (const [type, def] of Object.entries(TOWER_TYPES)) {
     out[type] = [];
-    if (def.support || def.trap) continue;
+    if (def.support || def.trap || def.bridge) continue;
     if (def.wall) {
       for (const p of paths) {
         for (const frac of [0.3, 0.5, 0.7]) {
@@ -666,6 +672,19 @@ function rankSpots(towers, paths, wave, limit) {
           out[type].push({ tower: makeTower(x, y, type, 0), count: weight.get(tile) });
         }
       }
+      continue;
+    }
+    if (def.wet) {   // a patrol dock goes on the riverbank; the poachers expect it to cover the shore next to the river it can sail
+      const found = [];
+      for (let id = 0; id < CELLS; id++) {
+        const x = tileX(id), y = tileY(id);
+        if (taken.has(id) || onPath.has(id) || !nextToRiver(x, y) || !canBuild(x, y, wave, false, type)) continue;
+        let c = 0;
+        for (const [dx, dy] of FT[type][WET_BASE + id].list) c += weight.get(tileId(x + dx, y + dy)) || 0;
+        if (c > 0) found.push([id, c, c * bias(id)]);
+      }
+      found.sort((a, b) => b[2] - a[2]);
+      for (const [id, count] of found.slice(0, limit)) out[type].push({ tower: makeTower(tileX(id), tileY(id), type, WET_BASE + id), count });
       continue;
     }
     const coverage = new Map();
