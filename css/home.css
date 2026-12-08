@@ -52,7 +52,58 @@
   background:
     radial-gradient(ellipse at 50% 45%, rgba(11, 18, 13, 0.34) 0%, rgba(10, 16, 12, 0.72) 100%),
     linear-gradient(180deg, rgba(10, 16, 12, 0.62) 0%, rgba(10, 16, 12, 0.30) 44%, rgba(10, 16, 12, 0.76) 100%);
-  transition: opacity 0.35s ease;
+  transition: opacity 0.35s ease, background 0.65s ease;
+}
+
+#home.day-mode .scene-vignette {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(16, 28, 22, 0.03) 0%, rgba(10, 22, 16, 0.22) 100%),
+    linear-gradient(180deg, rgba(16, 44, 72, 0.10) 0%, rgba(14, 24, 18, 0.03) 46%, rgba(10, 18, 14, 0.26) 100%);
+}
+
+#home.sunset-mode .scene-vignette {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(36, 18, 28, 0.12) 0%, rgba(20, 12, 22, 0.44) 100%),
+    linear-gradient(180deg, rgba(32, 18, 44, 0.24) 0%, rgba(28, 16, 20, 0.10) 46%, rgba(14, 12, 16, 0.48) 100%);
+}
+
+#home.blood-mode .scene-vignette {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(28, 2, 10, 0.28) 0%, rgba(12, 1, 6, 0.84) 82%, rgba(4, 0, 2, 0.94) 100%),
+    linear-gradient(180deg, rgba(46, 4, 14, 0.56) 0%, rgba(16, 2, 8, 0.24) 44%, rgba(6, 1, 4, 0.86) 100%);
+  animation: bloodHeartbeat 4.2s ease-in-out infinite;
+}
+
+#home.before-play.blood-mode .scene-vignette {
+  opacity: 0.62;
+}
+
+#home.blood-mode .hero-kicker {
+  background: rgba(34, 8, 14, 0.92);
+  border-top-color: #dc2626;
+  color: #fca5a5;
+}
+
+#home.blood-mode .hero h1 {
+  color: #fff1f2;
+  text-shadow:
+    0 4px 0 #140307,
+    0 8px 26px rgba(0, 0, 0, 0.86),
+    0 0 38px rgba(220, 38, 38, 0.52);
+}
+
+#home.blood-mode .sector-meta {
+  background: rgba(24, 6, 11, 0.90);
+  border-color: #2c0912;
+  color: #fecaca;
+}
+
+@keyframes bloodHeartbeat {
+  0%, 100% { opacity: 0.88; }
+  14%      { opacity: 1; }
+  28%      { opacity: 0.86; }
+  42%      { opacity: 0.98; }
+  70%      { opacity: 0.88; }
 }
 
 #home .home-topbar {
@@ -534,6 +585,10 @@
 #home.before-play .home-content {
   margin: 0 auto;
   padding-top: 34px;
+  pointer-events: none;
+}
+#home.before-play .hero {
+  pointer-events: none;
 }
 #home .intro-play-btn {
   position: fixed;
