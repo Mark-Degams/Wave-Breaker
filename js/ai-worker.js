@@ -24,8 +24,13 @@ self.onmessage = e => {
       unitCache.clear();
       heatMemo = { version: -1, weight: -1, array: null };
       Object.assign(state, m.snap);
+      if (GRID !== DIFFICULTY[state.depth].grid) {
+        setDifficultyGrid(state.depth);
+        refreshPathGrid();
+      }
       resetWet();
-      const r = runPlan(state.towers, m.depth || state.depth, m.alphaBeta, state.wave, state.gold, m.budgetMs, m.compare);
+      const progress = r => self.postMessage({ type: "progress", id: m.id, plan: r.plan, nodes: r.nodes, ms: r.ms, reached: r.reached });
+      const r = runPlan(state.towers, m.depth || state.depth, m.alphaBeta, state.wave, state.gold, m.budgetMs, m.compare, progress);
       self.postMessage({ type: "plan", id: m.id, plan: r.plan, candidates: r.candidates, nodes: r.nodes, ms: r.ms, reached: r.reached, other: r.other });
     }
   } catch (err) {

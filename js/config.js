@@ -1,9 +1,10 @@
 "use strict";
 
-const GRID = 51;
-const CELLS = GRID * GRID;
-const SCALE = GRID / 30;
-const AREA = SCALE * SCALE;
+let GRID = 51, CELLS = GRID * GRID;
+function setDifficultyGrid(depth) {
+  GRID = DIFFICULTY[depth].grid;
+  CELLS = GRID * GRID;
+}
 const TILE = 16;
 const INF = 1e9;
 const MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -207,9 +208,9 @@ const OPEN = 0, MOUNTAIN = 1, MUD = 2, WATER = 3, FOOD = 4, DESERT = 5, SNOW = 6
 
 /* one rule bundle per difficulty; depth is the minimax depth. res: waterholes and caches on the map (1 = base amount, 1.5 = half as many again) */
 const DIFFICULTY = {
-  1: { name: "Easy",   growth: 0.3,  lives: 15, gold: 160, income: 45, kill: 1, maxSquads: 1, res: 1, armor: 0,   sabotage: false },
-  2: { name: "Normal", growth: 0.45, lives: 12, gold: 105, income: 30, kill: 1, maxSquads: 2, res: 1.3, armor: 1,   sabotage: true },
-  3: { name: "Hard",   growth: 0.6,  lives: 10, gold: 105, income: 32, kill: 0, maxSquads: 3, res: 1.5, armor: 1.3, sabotage: true }
+  1: { name: "Easy",   grid: 51, growth: 0.3,  lives: 15, gold: 160, income: 45, kill: 1, maxSquads: 1, res: 1, armor: 0,   sabotage: false },
+  2: { name: "Normal", grid: 65, growth: 0.45, lives: 12, gold: 105, income: 30, kill: 1, maxSquads: 2, res: 1.3, armor: 1,   sabotage: true },
+  3: { name: "Hard",   grid: 80, growth: 0.6,  lives: 10, gold: 105, income: 32, kill: 0, maxSquads: 3, res: 1.5, armor: 1.3, sabotage: true }
 };
 
 /* feint / stagger: bonus (in expected wildlife lost) the AI gives a timing variant of a plan. area: how strongly the AI expects you to build where you built before. beam: extra routes tried when the AI is boosted. */

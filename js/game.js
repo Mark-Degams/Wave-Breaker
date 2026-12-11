@@ -1,23 +1,10 @@
 "use strict";
 
-/* If js/planner.js did not load (for example index.html has no script tag for it), the game still starts and the AI plans
-   on the main thread, with a console warning. With planner.js loaded this is just the real Planner. */
-const PlannerSafe = typeof Planner !== "undefined" ? Planner : (() => {
-  console.warn("[game] js/planner.js is not loaded: add <script src=\"js/planner.js\"></script> after js/engine.js in index.html. Planning on the main thread.");
-  return {
-    cancel() {},
-    lock(opts) {
-      return new Promise(resolve => setTimeout(() => {
-        extendTimeline(state.wave + SPAWN_LOOKAHEAD);
-        state.bought = []; state.boughtAt = [];
-        state.counter[state.wave] = counterPicks(state.towers, state.wave);
-        const r = runPlan(state.towers, state.depth, opts.alphaBeta, state.wave, state.gold, PLAN_BUDGET_MS, opts.compare);
-        state.plan = r.plan; state.candidates = r.candidates;
-        resolve({ plan: r.plan, nodes: r.nodes, ms: r.ms, reached: r.reached, other: r.other, depth: state.depth });
-      }, 0));
-    }
-  };
-})();
+/* The initial route also lets the game start if the background planner script is unavailable. */
+const PlannerSafe = typeof Planner !== "undefined" ? Planner : {
+  cancel() {},
+  lock() { return Promise.resolve(prepareDayPlan()); }
+};
 
 let lastFrame = 0, simSpeed = 1;
 const SPEEDS = [1, 2, 4];
@@ -46,7 +33,6 @@ function showHome() {
   closeInspect();
   state.phase = "home";
   PlannerSafe.cancel();
-  state.planPending = false;
   FX.reset();
   state.rt = null;
   document.querySelector(".wrap").classList.remove("big");
@@ -91,35 +77,23 @@ function weatherNote(wave) {
   return f.type === "clear" ? "" : ` Weather: ${WEATHER[f.type].name}. ${WEATHER[f.type].note}`;
 }
 
-/* The AI plans in the background (js/planner.js) from a snapshot taken right now, so it never sees what you build
-   afterwards. It may use the whole build window; the day cannot start until it has locked its hidden route.
-   Resolves to a description of the lock, or null if the game was restarted meanwhile. */
+/* The worker improves the initial route from a snapshot taken when the build phase opens. */
 async function lockPlan() {
   const alphaBeta = $("alphaBeta").checked, wave = state.wave;
-  state.planPending = true;
-  let r;
-  try {
-    r = await PlannerSafe.lock({ alphaBeta, compare: state.depth <= 2 && wave === 0 });
-  } catch (e) {
-    state.planPending = false;
-    throw e;
-  }
-  if (!r) return null;
-  state.planPending = false;
-  const squads = state.plan.routes.length;
-  const comparison = r.other != null ? ` (${alphaBeta ? "without" : "with"} alpha-beta: ${r.other})` : "";
-  const depthNote = r.reached < r.depth ? `, searched ${r.reached} of ${r.depth} days ahead before the time limit` : "";
+  const r = await PlannerSafe.lock({ alphaBeta, compare: false });
+  if (!r || !r.plan) return null;
+  const squads = r.plan.routes.length;
+  const planNote = r.reached === 0 ? " The AI has an initial route ready."
+    : ` The AI searched ${r.reached} of ${r.depth} days ahead (${r.nodes} nodes in ${r.ms.toFixed(0)} ms).`;
   return `Day ${wave + 1}: ${waveSummary(wave)}` + (squads > 1 ? `, split into ${squads} squads` : "") + "." +
-         weatherNote(wave) +
-         ` The AI locked ${squads > 1 ? "hidden routes" : "a hidden route"}: ${r.nodes} nodes in ${r.ms.toFixed(0)} ms${comparison}${depthNote}.`;
+         weatherNote(wave) + planNote;
 }
 
 function newGame() {
   resetSpeed();
   PlannerSafe.cancel();
-  state.planPending = false;
   runLoading([
-    ["Generating the reserve...", 0.5, () => { newMatch(state.depth); FX.reset(); }],
+    ["Generating the reserve...", 0.5, () => { newMatch(state.depth); resizeMapCanvas(); FX.reset(); }],
     ["Deploying rangers...", 1, finishNewGame]
   ]);
 }
@@ -130,10 +104,9 @@ function finishNewGame() {
   state.message = `You have $${state.gold}. Day 1 starts in ${SETUP_SECONDS} s, or press Start. ` +
                   "The green box is where poachers are dropped off. They must reach any edge and need waterholes and caches on the way. " +
                   "You cannot build on the 3x3 around a waterhole, or on the 4 tiles touching a cache. ";
-  draw();
-  // the poachers plot in the background while you build; Start unlocks when they are done
   const base = state.message;
   lockPlan().then(lock => { if (lock) state.message = base + lock; });
+  draw();
   FX.dayStart(state.wave);   // day / boss / weather banners as the build phase opens
 }
 
@@ -178,8 +151,8 @@ function handleCanvasClick(event) {
 
 /* ---- the day ---- */
 function runDay() {
-  if (state.phase !== "place" && state.phase !== "setup") return;
-  if (!state.plan) return;   // the AI is still planning in the background
+  if (loadingBusy || (state.phase !== "place" && state.phase !== "setup") || !state.plan) return;
+  PlannerSafe.cancel();
   // skipping the countdown also fast-forwards construction and healing by the time skipped
   const skipped = Math.max(0, state.countdown);
   if (skipped > 0) { advanceBuilds(skipped); advanceRepairs(skipped); }
@@ -253,8 +226,8 @@ function finishDay(rt) {
   state.phase = "place";
   state.countdown = buildWindow();
   state.message = summary;
-  draw();
   lockPlan().then(lock => { if (lock) state.message = `${summary} ${lock}`; });
+  draw();
   FX.dayStart(state.wave);   // day / boss / weather banners as the build phase opens
 }
 
@@ -271,7 +244,7 @@ function loop(now) {
     const healed = advanceRepairs(sdt);
     if ((healed || state.towers.some(t => t[6] > 0)) && (buildDraw += dt) > 0.1) { buildDraw = 0; draw(); }
     state.countdown -= sdt;
-    if (state.countdown <= 0) runDay();   // waits (does nothing) while the AI is still planning
+    if (state.countdown <= 0) runDay();
     updateCountdownUI();
   }
 }

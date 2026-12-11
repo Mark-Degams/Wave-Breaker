@@ -4,6 +4,7 @@ const tileId = (x, y) => y * GRID + x;
 const tileX = id => id % GRID;
 const tileY = id => Math.floor(id / GRID);
 const inBounds = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID;
+const OFFSET_STRIDE = 2 * Math.max(...Object.values(DIFFICULTY).map(d => d.grid)) - 1;
 const randInt = n => Math.floor(Math.random() * n);
 const distSq = (x1, y1, x2, y2) => (x1 - x2) ** 2 + (y1 - y2) ** 2;
 
@@ -99,7 +100,7 @@ function wetFoot(slot, range) {
       list.push([x - cx, y - cy]);
     }
   }
-  f = { list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) };
+  f = { list, set: new Set(list.map(([dx, dy]) => dx * OFFSET_STRIDE + dy)) };
   c.foot.set(key, f);
   return f;
 }
@@ -120,17 +121,17 @@ function buildFoot(scale) {
           for (let s = -def.half; s <= def.half; s++) list.push([fx * f + px * s, fy * f + py * s]);
         }
       }
-      table[id].push({ list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) });
+      table[id].push({ list, set: new Set(list.map(([dx, dy]) => dx * OFFSET_STRIDE + dy)) });
     }
     if (def.cone) {
       for (let dir = 0; dir < 4; dir++) {
         const list = coneTiles(def.cone.range * (def.light || def.noFog ? 1 : scale), def.cone.spread, dir);
-        table[id][CONE + dir] = { list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) };
+        table[id][CONE + dir] = { list, set: new Set(list.map(([dx, dy]) => dx * OFFSET_STRIDE + dy)) };
       }
     }
     if (def.high) {
       const list = circleTiles(def.range * scale * def.high.range, (def.hole || 0) * (def.high.hole || 1));
-      table[id][HIGH] = { list, set: new Set(list.map(([dx, dy]) => dx * 64 + dy)) };
+      table[id][HIGH] = { list, set: new Set(list.map(([dx, dy]) => dx * OFFSET_STRIDE + dy)) };
     }
   }
   return table;
@@ -150,12 +151,12 @@ function footFor(type, x, y, dir = 0) {
    intersected with the light). `towers` is the list to look for floodlights in (the AI passes its own hypothetical list). */
 function litBy(x, y, towers = state.towers) {
   for (const l of towers) {
-    if (TOWER_TYPES[l[2]].light && !(l[6] > 0) && towerHp(l) > 0 && FT[l[2]][l[3] || 0].set.has((x - l[0]) * 64 + (y - l[1]))) return true;
+    if (TOWER_TYPES[l[2]].light && !(l[6] > 0) && towerHp(l) > 0 && FT[l[2]][l[3] || 0].set.has((x - l[0]) * OFFSET_STRIDE + (y - l[1]))) return true;
   }
   return false;
 }
 function inTowerRange(x, y, t, towers = state.towers) {
-  const k = (x - t[0]) * 64 + (y - t[1]), d = t[3] || 0;
+  const k = (x - t[0]) * OFFSET_STRIDE + (y - t[1]), d = t[3] || 0;
   if (FT[t[2]][d].set.has(k)) return true;
   return FT === FOG_FOOT && FOOT[t[2]][d].set.has(k) && litBy(x, y, towers);
 }
@@ -163,7 +164,7 @@ function inTowerRange(x, y, t, towers = state.towers) {
 function reachTiles(t, towers = state.towers) {
   const d = t[3] || 0, list = FT[t[2]][d].list;
   if (FT !== FOG_FOOT || TOWER_TYPES[t[2]].light) return list;
-  const extra = FOOT[t[2]][d].list.filter(([dx, dy]) => !FT[t[2]][d].set.has(dx * 64 + dy) && litBy(t[0] + dx, t[1] + dy, towers));
+  const extra = FOOT[t[2]][d].list.filter(([dx, dy]) => !FT[t[2]][d].set.has(dx * OFFSET_STRIDE + dy) && litBy(t[0] + dx, t[1] + dy, towers));
   return extra.length ? list.concat(extra) : list;
 }
 
@@ -173,7 +174,7 @@ const AIM_TILES = (() => {
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) if (dx * dx + dy * dy <= r * r) out.push([dx, dy]);
   return out;
 })();
-const AIM_SET = new Set(AIM_TILES.map(([dx, dy]) => dx * 64 + dy));
+const AIM_SET = new Set(AIM_TILES.map(([dx, dy]) => dx * OFFSET_STRIDE + dy));
 
 const aimInRange = (t, ax, ay) => distSq(t[0], t[1], ax, ay) <= TOWER_TYPES[t[2]].range ** 2;
 /* net launcher aim lives in t[7], t[8]; until the player aims it points 4 tiles along t[3] */
@@ -314,7 +315,7 @@ function rollWeatherFor(w) {
   return { type, dry };
 }
 
-const REGION_LO = REGION_BORDER_GAP, REGION_HI = GRID - REGION_SIZE - REGION_BORDER_GAP;
+const REGION_LO = REGION_BORDER_GAP;
 const regionDist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
 
 /* Day 1: a random zone inside the centre CENTER_SIZE x CENTER_SIZE square. After that the zone creeps: each day it moves at most one box
@@ -325,6 +326,7 @@ function rollRegion(history) {
     const start = Math.floor((GRID - CENTER_SIZE) / 2), room = CENTER_SIZE - REGION_SIZE + 1;
     return [start + randInt(room), start + randInt(room)];
   }
+  const REGION_HI = GRID - REGION_SIZE - REGION_BORDER_GAP;
   const last = history[history.length - 1], older = history.slice(-SPAWN_TRAIL, -1), prev = history.length > 1 ? history[history.length - 2] : null;
   const heading = prev ? [last[0] - prev[0], last[1] - prev[1]] : null, hl = heading ? Math.hypot(heading[0], heading[1]) : 0;
   const tiers = [
@@ -356,7 +358,7 @@ function rollRegion(history) {
   return last.slice();
 }
 
-function rollSpawn(history, force) {
+function rollSpawn(history) {
   for (let tries = 0; tries < 60; tries++) {
     const [rx, ry] = rollRegion(history);
     const free = [];
@@ -365,16 +367,16 @@ function rollSpawn(history, force) {
     }
     if (!free.length) continue;
     const tile = free[randInt(free.length)];
-    if (force || spawnIsGood(tile)) return { region: [rx, ry], tile };
+    if (spawnIsGood(tile)) return { region: [rx, ry], tile };
   }
   return null;
 }
 
 /* spawns and weather are rolled one day at a time, a few days ahead of the AI. Call outside withWeather(). */
-function extendTimeline(upto, force = false) {
+function extendTimeline(upto) {
   while (state.spawns.length <= upto) {
     const w = state.spawns.length;
-    const spawn = rollSpawn(state.spawns.map(s => s.region), force) || rollSpawn(state.spawns.map(s => s.region), true);
+    const spawn = rollSpawn(state.spawns.map(s => s.region)) || state.spawns[w - 1];
     state.spawns.push(spawn);
     state.weather.push(w === 0 ? { type: "clear", dry: -1 } : rollWeatherFor(w));
   }
@@ -416,8 +418,11 @@ const MOUNTAIN_CUT = 0.93;
 
 function generateTerrain() {
   setWeather(null);
-  for (let attempt = 0; ; attempt++) {
-        const t = new Array(CELLS).fill(OPEN);
+  const riverScale = GRID / 30;
+  // Larger reserves add supplies gradually to keep route choices manageable.
+  const supplyScale = (51 / 30) * riverScale;
+  for (;;) {
+    const t = new Array(CELLS).fill(OPEN);
 
     // broad noise fields: elevation (mountains), temperature (snow cold, desert hot), moisture (forest, mud)
     const field = cell => {
@@ -451,11 +456,11 @@ function generateTerrain() {
     for (const id of inner) t[id] = OPEN;
 
     // meandering rivers; a bend fills both tiles so there is no diagonal gap to slip through
-    const rivers = Math.round((1 + randInt(2)) * SCALE);
+    const rivers = Math.round((1 + randInt(2)) * riverScale);
     for (let k = 0; k < rivers; k++) {
       const horizontal = Math.random() < 0.5;
       let pos = 6 + randInt(GRID - 12);
-      const bridges = [], count = Math.round((2 + randInt(2)) * SCALE);
+      const bridges = [], count = Math.round((2 + randInt(2)) * riverScale);
       for (let tries = 0; tries < 200 && bridges.length < count; tries++) {
         const b = 3 + randInt(GRID - 6);
         if (bridges.every(o => Math.abs(o - b) >= 6)) bridges.push(b);
@@ -485,7 +490,7 @@ function generateTerrain() {
     const gap = res >= 1.5 ? 12 : res > 1 ? 16 : 25;   // more sources on the map = they may sit a bit closer together
     // charges > 0 makes a small source: it goes in the same lists (so routes use it) but feeds only that many poachers a day
     const place = (type, list, [min, max], charges = 0) => {
-      const n = Math.round((min + randInt(max - min + 1)) * AREA * res), count = charges ? list.length + n : n;
+      const n = Math.round((min + randInt(max - min + 1)) * supplyScale * res), count = charges ? list.length + n : n;
       for (let misses = 0; list.length < count && misses < 60; ) {
         let best = null, bestD = -1;
         for (let tries = 0; tries < 30; tries++) {
@@ -549,11 +554,11 @@ function generateTerrain() {
     clearRouteCache();
     resetWet();
     if (waters.length < WATER_COUNT[0] || foods.length < FOOD_COUNT[0]) continue;
-    const first = rollSpawn([], attempt > 300);
+    const first = rollSpawn([]);
     if (!first) continue;
     state.spawns = [first];
     state.weather = [{ type: "clear", dry: -1 }];
-    extendTimeline(SPAWN_LOOKAHEAD, attempt > 300);
+    extendTimeline(SPAWN_LOOKAHEAD);
     return;
   }
 }

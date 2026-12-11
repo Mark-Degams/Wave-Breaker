@@ -1,7 +1,7 @@
 "use strict";
 
 const canvas = $("canvas");
-const BASE_PX = GRID * TILE;
+let BASE_PX = GRID * TILE;
 canvas.width = canvas.height = BASE_PX;
 const ctx = canvas.getContext("2d");
 
@@ -330,6 +330,13 @@ function updateTooltip(e) {
 
 /* ===== Fullscreen Scrollable / Zoomable Camera Controller ===== */
 const cam = { zoom: 1.5, min: 0.75, max: 3.5, dragging: false, moved: false, sx: 0, sy: 0, sl: 0, st: 0 };
+
+function resizeMapCanvas() {
+  BASE_PX = GRID * TILE;
+  canvas.width = canvas.height = BASE_PX;
+  cam.min = 0.75 * DIFFICULTY[1].grid / GRID;
+  fitMapToScreen();
+}
 
 function applyZoom(newZoom, pivotClientX, pivotClientY) {
   const vp = $("viewport");
@@ -752,7 +759,7 @@ function drawAimShape(ax, ay, fill, edge) {
   for (const [dx, dy] of AIM_TILES) {
     const x = ax + dx, y = ay + dy;
     if (!inBounds(x, y)) continue;
-    const px = x * TILE, py = y * TILE, key = dx * 64 + dy;
+    const px = x * TILE, py = y * TILE, key = dx * OFFSET_STRIDE + dy;
     if (!AIM_SET.has(key - 1))  ctx.fillRect(px, py, TILE, 1);
     if (!AIM_SET.has(key + 1))  ctx.fillRect(px, py + TILE - 1, TILE, 1);
     if (!AIM_SET.has(key - 64)) ctx.fillRect(px, py, 1, TILE);
@@ -1465,16 +1472,13 @@ function updateCountdownUI() {
   const skip = $("skipBtn");
   if (!skip) return;
   const building = state.phase === "setup" || state.phase === "place";
-  const plotting = building && !state.plan;          // the AI is still planning in the background
-  const waiting = plotting && state.countdown <= 0;  // ...and the build time is already over
   setText($("cdLabel"), state.phase === "run" ? "Day " + (state.wave + 1) + " in progress"
-    : state.phase === "planning" || waiting ? "The poachers are plotting..."
     : building ? "Day " + (state.wave + 1) + " starts in"
     : "...");
-  setText($("cdTime"), waiting ? "..." : building ? Math.max(0, Math.ceil(state.countdown)) + "s" : "");
-  $("cdTime").classList.toggle("urgent", building && !waiting && state.countdown <= 10);
-  setText(skip, plotting ? "Plotting..." : building ? "Start Day " + (state.wave + 1) : "Running");
-  skip.disabled = !building || plotting;
+  setText($("cdTime"), building ? Math.max(0, Math.ceil(state.countdown)) + "s" : "");
+  $("cdTime").classList.toggle("urgent", building && state.countdown <= 10);
+  setText(skip, building ? "Start Day " + (state.wave + 1) : "Running");
+  skip.disabled = !building;
 }
 
 function updateHud(pos) {
@@ -1486,7 +1490,7 @@ function updateHud(pos) {
   setText($("healthText"), lives + "/" + state.maxLives);
   updateWildlifeIcons(lives);
   setText($("waveText"), "Day " + (state.wave + (lost ? 0 : 1)));
-  setText($("difficultyText"), DIFFICULTY[state.depth].name + " (d" + state.depth + ")");
+  setText($("difficultyText"), DIFFICULTY[state.depth].name + " · " + GRID + "×" + GRID);
   const forecast = state.weather[state.wave];
   setText($("weatherText"), forecast ? WEATHER[forecast.type].name : "");
   $("weatherText").dataset.tip = forecast ? WEATHER[forecast.type].name + ": " + WEATHER[forecast.type].note : "";

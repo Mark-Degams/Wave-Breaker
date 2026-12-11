@@ -552,7 +552,7 @@ function rtPickZone(rt, t) {
   for (const r of rt.units) {
     if (!rtActive(r)) continue;
     const tile = rtTile(r);
-    if (!AIM_SET.has((tileX(tile) - ax) * 64 + (tileY(tile) - ay))) continue;
+    if (!AIM_SET.has((tileX(tile) - ax) * OFFSET_STRIDE + (tileY(tile) - ay))) continue;
     if (!best || r.pos > best.pos) best = r;
   }
   return best;
