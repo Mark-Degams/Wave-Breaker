@@ -9,9 +9,7 @@
    - trees, cacti, rocks, flowers, reeds and mountain peaks are placed from a hash of the tile, so they are stable
    Purely cosmetic: it only reads state.terrain, WX.dry and state.raidedWaters. */
 const TerrainArt = (() => {
-  const SIZE = GRID * TILE;
   const cache = document.createElement("canvas");
-  cache.width = cache.height = SIZE;
   const cctx = cache.getContext("2d");
   let lastTerrain = null, lastKey = "", seed = 1;
 
@@ -98,6 +96,8 @@ const TerrainArt = (() => {
 
   /* ---------- the bake ---------- */
   function bake(terrain) {
+    const SIZE = GRID * TILE;
+    if (cache.width !== SIZE) cache.width = cache.height = SIZE;
     const img = cctx.createImageData(SIZE, SIZE);
     const buf = new Uint32Array(img.data.buffer);
     const setPx = (x, y, c) => { if (x >= 0 && y >= 0 && x < SIZE && y < SIZE) buf[y * SIZE + x] = c; };

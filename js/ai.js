@@ -42,23 +42,34 @@ const onBorder = id => {
   const x = tileX(id), y = tileY(id);
   return x === 0 || y === 0 || x === GRID - 1 || y === GRID - 1;
 };
-/* side 0 = left, 1 = right, 2 = top, 3 = bottom */
-const SIDE_TILES = [0, 1, 2, 3].map(side => {
-  const list = [];
-  for (let i = 0; i < GRID; i++) {
-    list.push(side === 0 ? tileId(0, i) : side === 1 ? tileId(GRID - 1, i)
-            : side === 2 ? tileId(i, 0) : tileId(i, GRID - 1));
-  }
-  return list;
-});
-
 const drainT = type => type === DESERT ? DESERT_DRAIN : 1;
 const drainH = type => type === SNOW ? SNOW_DRAIN : 1;
 const stepCost = type => 1 + (type === MUD || type === DESERT || type === SNOW ? 1 : 0);
 
 const TYPE_STEP = [], TYPE_DT = [], TYPE_DH = [];
 for (let ty = 0; ty <= BRIDGE; ty++) { TYPE_STEP[ty] = stepCost(ty); TYPE_DT[ty] = drainT(ty); TYPE_DH[ty] = drainH(ty); }
-const MX = MOVES.map(m => m[0]), MY = MOVES.map(m => m[1]);
+let SIDE_TILES, GRID_NEIGHBORS, GRID_BORDER;
+function refreshPathGrid() {
+  // The side order is left, right, top, bottom.
+  SIDE_TILES = [0, 1, 2, 3].map(side => {
+    const list = [];
+    for (let i = 0; i < GRID; i++) {
+      list.push(side === 0 ? tileId(0, i) : side === 1 ? tileId(GRID - 1, i)
+              : side === 2 ? tileId(i, 0) : tileId(i, GRID - 1));
+    }
+    return list;
+  });
+  GRID_NEIGHBORS = new Int32Array(CELLS * MOVES.length).fill(-1);
+  GRID_BORDER = new Uint8Array(CELLS);
+  for (let tile = 0; tile < CELLS; tile++) {
+    GRID_BORDER[tile] = onBorder(tile);
+    for (let move = 0; move < MOVES.length; move++) {
+      const x = tileX(tile) + MOVES[move][0], y = tileY(tile) + MOVES[move][1];
+      if (inBounds(x, y)) GRID_NEIGHBORS[tile * MOVES.length + move] = tileId(x, y);
+    }
+  }
+}
+refreshPathGrid();
 
 /* goal is any border tile, so this is A* with a zero heuristic. extra is an additive per-tile cost (heat map, squad overlap). */
 function dijkstra(src, danger, weight, walls, extra) {
@@ -71,12 +82,12 @@ function dijkstra(src, danger, weight, walls, extra) {
   while (heap.size) {
     const current = heap.pop(), d = heap.topKey;
     if (d > dist[current]) continue;
-    const cx = current % GRID, cy = (current / GRID) | 0;
-    if (current !== src && (cx === 0 || cy === 0 || cx === GRID - 1 || cy === GRID - 1)) continue;
-    for (let m = 0; m < 4; m++) {
-      const x = cx + MX[m], y = cy + MY[m];
-      if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
-      const next = y * GRID + x, type = terrain[next];
+    if (current !== src && GRID_BORDER[current]) continue;
+    const offset = current * MOVES.length;
+    for (let m = 0; m < MOVES.length; m++) {
+      const next = GRID_NEIGHBORS[offset + m];
+      if (next < 0) continue;
+      const type = terrain[next];
       if (type === MOUNTAIN || type === RIVER) continue;
       const wall = hasWalls && walls.has(next);
       const nd = d + TYPE_STEP[type] + (wall ? WALL_COST : 0) + weight * danger[next] * (type === FOREST ? FOREST_DAMAGE : 1) + (extra ? extra[next] : 0);
@@ -103,7 +114,7 @@ function pathCost(path) {
 }
 
 /* a state is "standing on a resource with these meter levels"; a small Dijkstra over states chains any number of refills */
-function planChains(maps, src, resources, sT, sH) {
+function planChains(mapFor, src, resources, sT, sH) {
   const states = new Map();
   const heap = new MinHeap();
   const startKey = src + ":" + THIRST_MAX + ":" + HUNGER_MAX;
@@ -114,7 +125,7 @@ function planChains(maps, src, resources, sT, sH) {
     const key = heap.pop(), d = heap.topKey;
     const st = states.get(key);
     if (d > st.cost) continue;
-    const map = maps.get(st.node);
+    const map = mapFor(st.node);
     for (const v of resources) {
       if (v === st.node || map.dist[v] >= INF) continue;
       const type = state.terrain[v];
@@ -136,16 +147,24 @@ function planChains(maps, src, resources, sT, sH) {
 let routeCache = new Map();
 let zeroMaps = new Map();
 let planCache = new Map();
+const waveScoreCache = new Map();
 let routeSeq = 0;
 let flatMaps = new Map();
-function clearRouteCache() { routeCache = new Map(); zeroMaps = new Map(); planCache = new Map(); flatMaps = new Map(); usefulCache.clear(); }
+function clearRouteCache() {
+  routeCache = new Map();
+  zeroMaps = new Map();
+  planCache = new Map();
+  flatMaps = new Map();
+  usefulCache.clear();
+  waveScoreCache.clear();
+}
 
-let heatMemo = { version: -1, weight: -1, array: null };
+let heatMemo = { version: -1, weight: -1, source: null, array: null };
 function heatExtra() {
   const w = state.ai.heat;
   if (!w || !state.heatVersion) return null;
-  if (heatMemo.version !== state.heatVersion || heatMemo.weight !== w) {
-    heatMemo = { version: state.heatVersion, weight: w, array: state.heat.map(h => h * w) };
+  if (heatMemo.version !== state.heatVersion || heatMemo.weight !== w || heatMemo.source !== state.heat) {
+    heatMemo = { version: state.heatVersion, weight: w, source: state.heat, array: state.heat.map(h => h * w) };
   }
   return heatMemo.array;
 }
@@ -153,14 +172,14 @@ function heatExtra() {
 function feasibleSides(src, sT = 1, sH = 1, skip = -1) {
   const zero = new Array(CELLS).fill(0);
   const resources = [...state.waters, ...state.foods].filter(r => r !== skip);
-  const maps = new Map([[src, dijkstra(src, zero, 0)]]);
-  for (const r of resources) {
-    if (!zeroMaps.has(r)) zeroMaps.set(r, dijkstra(r, zero, 0));
-    maps.set(r, zeroMaps.get(r));
-  }
+  const startMap = dijkstra(src, zero, 0);
+  const mapFor = node => {
+    if (node === src && !resources.includes(src)) return startMap;
+    return neutralMap(node, zero);
+  };
   const sides = new Set();
-  for (const st of planChains(maps, src, resources, sT, sH).values()) {
-    const map = maps.get(st.node);
+  for (const st of planChains(mapFor, src, resources, sT, sH).values()) {
+    const map = mapFor(st.node);
     SIDE_TILES.forEach((side, k) => {
       if (!sides.has(k) && side.some(t => map.dist[t] < INF && st.t - sT * map.tdr[t] > 0 && st.h - sH * map.hdr[t] > 0)) sides.add(k);
     });
@@ -171,17 +190,22 @@ const hasSurvivableRoute = (src, sT = 1, sH = 1, skip = -1) => feasibleSides(src
 
 /* waterholes and caches the meters can ever reach from src (best case, no towers): the others can never be part of a route, so no search is spent on them */
 const usefulCache = new Map();
+
+function neutralMap(node, zero) {
+  const key = node + ":" + WX.dry;
+  if (!zeroMaps.has(key)) zeroMaps.set(key, dijkstra(node, zero, 0));
+  return zeroMaps.get(key);
+}
+
 function usefulResources(src) {
   const key = src + ":" + WX.key;
   if (usefulCache.has(key)) return usefulCache.get(key);
   const zero = new Array(CELLS).fill(0), all = [...state.waters, ...state.foods];
-  const maps = new Map();
-  for (const n of [src, ...all]) {
-    if (!zeroMaps.has(n)) zeroMaps.set(n, dijkstra(n, zero, 0));
-    maps.set(n, zeroMaps.get(n));
-  }
+  const mapFor = node => {
+    return neutralMap(node, zero);
+  };
   const keep = new Set();
-  for (const st of planChains(maps, src, all, WX.thirst, WX.hunger).values()) keep.add(st.node);
+  for (const st of planChains(mapFor, src, all, WX.thirst, WX.hunger).values()) keep.add(st.node);
   const list = all.filter(r => keep.has(r));
   usefulCache.set(key, list);
   return list;
@@ -206,7 +230,6 @@ function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, state.ai.w1, stat
   };
 
   const resources = usefulResources(src);
-  const nodes = [src, ...resources];
   const alternatives = cap > DEEP_ROUTES;
   const sT = WX.thirst, sH = WX.hunger;
   let fallbackMap = null;
@@ -214,20 +237,23 @@ function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, state.ai.w1, stat
   for (const weight of weights) {
     // with weight 0 and no fences the towers don't matter, so those searches are shared between calls
     const shared = weight === 0 && walls.size === 0;
-    const maps = new Map(nodes.map(n => {
-      const id = n + ":" + extraKey + ":" + WX.key;
-      if (shared && flatMaps.has(id)) return [n, flatMaps.get(id)];
-      const m = dijkstra(n, danger, weight, walls, extra);
-      if (shared) flatMaps.set(id, m);
-      return [n, m];
-    }));
-    if (!fallbackMap) fallbackMap = maps.get(src);
+    const maps = new Map();
+    const mapFor = node => {
+      if (shared) {
+        const id = node + ":" + extraKey + ":" + WX.key;
+        if (!flatMaps.has(id)) flatMaps.set(id, dijkstra(node, danger, weight, walls, extra));
+        return flatMaps.get(id);
+      }
+      if (!maps.has(node)) maps.set(node, dijkstra(node, danger, weight, walls, extra));
+      return maps.get(node);
+    };
+    if (!fallbackMap) fallbackMap = mapFor(src);
     const exitCache = new Map();
     // exit tiles of a side, cheapest first, keeping only those that need less thirst or hunger than every cheaper one
     const exitOptions = (node, side) => {
       const id = node * 4 + side;
       if (exitCache.has(id)) return exitCache.get(id);
-      const map = maps.get(node), options = [];
+      const map = mapFor(node), options = [];
       const tiles = SIDE_TILES[side].filter(t => map.dist[t] < INF).sort((a, b) => map.dist[a] - map.dist[b]);
       let minT = INF, minH = INF;
       for (const tile of tiles) {
@@ -239,8 +265,15 @@ function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, state.ai.w1, stat
       return options;
     };
 
-    const solve = (list, side) => {
-      const chains = planChains(maps, src, list, sT, sH);
+    // Refill chains depend on the resource list, and each exit side can use the same chains.
+    const chainsByOmittedStop = new Map();
+    const solve = (side, omittedStop = -1) => {
+      let chains = chainsByOmittedStop.get(omittedStop);
+      if (!chains) {
+        const list = omittedStop === -1 ? resources : resources.filter(r => r !== omittedStop);
+        chains = planChains(mapFor, src, list, sT, sH);
+        chainsByOmittedStop.set(omittedStop, chains);
+      }
       let best = null;
       for (const [k, st] of chains) {
         const exit = exitOptions(st.node, side).find(e => st.t - sT * e.t > 0 && st.h - sH * e.h > 0);
@@ -253,17 +286,17 @@ function routes(towers, spawn, cap = MAX_ROUTES, weights = [0, state.ai.w1, stat
     };
     const assemble = ({ stops, exit }) => {
       let path = [src];
-      for (let i = 1; i < stops.length; i++) path = path.concat(pathTo(maps.get(stops[i - 1]), stops[i]).slice(1));
-      return path.concat(pathTo(maps.get(stops[stops.length - 1]), exit.tile).slice(1));
+      for (let i = 1; i < stops.length; i++) path = path.concat(pathTo(mapFor(stops[i - 1]), stops[i]).slice(1));
+      return path.concat(pathTo(mapFor(stops[stops.length - 1]), exit.tile).slice(1));
     };
 
     for (let side = 0; side < 4; side++) {
-      const first = solve(resources, side);
+      const first = solve(side);
       if (!first) continue;
       add(assemble(first), side);
       if (alternatives) {
         for (const stop of first.stops.slice(1, 3)) {
-          const alt = solve(resources.filter(r => r !== stop), side);
+          const alt = solve(side, stop);
           if (alt) add(assemble(alt), side);
         }
       }
@@ -601,7 +634,17 @@ function leakValue(sim) {
   for (let i = 0; i < sim.dead.length; i++) if (sim.dead[i] < 0) sum += sim.units[i].tr.leak;
   return sum;
 }
-const survivors = (plan, towers, wave) => leakValue(simulateWave(plan, towers, wave));
+const MAX_WAVE_SCORES = 10000;
+function survivors(plan, towers, wave) {
+  // Route IDs identify paths within this search. Keep tower order for simulation tie-breaking.
+  const timing = plan.routes.map((route, i) => [route.id, plan.delays?.[i] || 0]);
+  const key = JSON.stringify([wave, WX.key, timing, towers]);
+  const cached = waveScoreCache.get(key);
+  if (cached !== undefined) return cached;
+  const score = leakValue(simulateWave(plan, towers, wave));
+  if (waveScoreCache.size < MAX_WAVE_SCORES) waveScoreCache.set(key, score);
+  return score;
+}
 
 /* ============================================================
    MINIMAX: alpha-beta over squad plans, opponent model
@@ -651,7 +694,7 @@ function modelReplies() {
 }
 
 /* best spots for each tower type against a set of paths (a tile used by two squads counts twice) */
-function rankSpots(towers, paths, wave, limit) {
+function rankSpots(towers, paths, wave, limit, types = Object.keys(TOWER_TYPES)) {
   const onPath = new Set(), weight = new Map();
   for (const p of paths) for (const tile of p) { onPath.add(tile); weight.set(tile, (weight.get(tile) || 0) + 1); }
   const taken = new Set(towers.map(t => tileId(t[0], t[1])));
@@ -661,7 +704,8 @@ function rankSpots(towers, paths, wave, limit) {
   if (habit && hw) for (const v of habit) if (v > hmax) hmax = v;
   const bias = hmax > 0 ? spot => 1 + hw * habit[spot] / hmax : () => 1;
 
-  for (const [type, def] of Object.entries(TOWER_TYPES)) {
+  for (const type of types) {
+    const def = TOWER_TYPES[type];
     out[type] = [];
     if (def.support || def.trap || def.bridge) continue;
     if (def.wall) {
@@ -714,7 +758,7 @@ function rankSpots(towers, paths, wave, limit) {
 /* the player's possible replies: first purchase per type and spot, then greedy extra purchases up to what the model expects */
 function replyOptions(towers, paths, wave, gold, perType) {
   const { types, count } = modelReplies();
-  const spots = rankSpots(towers, paths, wave, perType + 2);
+  const spots = rankSpots(towers, paths, wave, perType + 2, types);
   const canBuy = (type, owned, left) => {
     const def = TOWER_TYPES[type];
     return !(def.max && ownedCount(owned, type) >= def.max) && towerPrice(type, owned) <= left;
@@ -798,7 +842,8 @@ function playerNode(towers, plan, depth, alpha, beta, wave, top, gold) {
   for (const option of options) {
     overBudget();
     const next = option.add.length ? towers.concat(option.add) : towers;
-    const gain = (1 - g) * survivors(plan, next, wave) + g * before;
+    const after = next === towers ? before : survivors(plan, next, wave);
+    const gain = (1 - g) * after + g * before;
     let value = gain;
     if (depth > 1) {
       const d = FUTURE_DISCOUNT, nextGold = gold - option.cost + DIFFICULTY[state.depth].income;
@@ -830,7 +875,7 @@ function decide(towers, depth, alphaBeta, wave, gold = state.gold, limitMs = 0, 
 
 /* iterative deepening inside a time budget: search depth 1, 2, ... up to `depth` and keep the deepest search that finished.
    Depth 1 is cheap and never cut off, so there is always a plan. A search that finishes gives the same plan as a direct one. */
-function decideWithin(towers, depth, alphaBeta, wave, gold, budgetMs) {
+function decideWithin(towers, depth, alphaBeta, wave, gold, budgetMs, onProgress) {
   const t0 = performance.now();
   let best = null;
   for (let d = 1; d <= depth; d++) {
@@ -838,6 +883,7 @@ function decideWithin(towers, depth, alphaBeta, wave, gold, budgetMs) {
     if (best && left <= 0) break;
     try {
       best = { ...decide(towers, d, alphaBeta, wave, gold, best ? left : 0, d > 1), reached: d };
+      if (onProgress) onProgress({ ...best, ms: performance.now() - t0 });
     } catch (e) {
       if (e !== PLAN_TIMEOUT) throw e;
       break;
@@ -849,8 +895,8 @@ function decideWithin(towers, depth, alphaBeta, wave, gold, budgetMs) {
 
 /* one whole planning job (used by the worker and by the main-thread fallback): the plan, the candidate routes the practice
    view draws, and optionally the node count of the same search with alpha-beta flipped, for comparison */
-function runPlan(towers, depth, alphaBeta, wave, gold, budgetMs, compare) {
-  const res = decideWithin(towers, depth, alphaBeta, wave, gold, budgetMs);
+function runPlan(towers, depth, alphaBeta, wave, gold, budgetMs, compare, onProgress) {
+  const res = decideWithin(towers, depth, alphaBeta, wave, gold, budgetMs, onProgress);
   let other = null;
   const left = budgetMs - res.ms;
   if (compare && res.reached === depth && left > 1000) {

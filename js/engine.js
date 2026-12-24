@@ -6,6 +6,8 @@ function newMatch(depth) {
   CREWS.clear();
   clearWalkCache();
   state.depth = depth;
+  setDifficultyGrid(depth);
+  refreshPathGrid();
   state.ai = { ...AI_PRESETS[depth] };
   generateTerrain();
   Object.assign(state, {
@@ -190,6 +192,27 @@ function repairCost(t) {
   return Math.ceil(def.cost * REPAIR_RATE * (def.hp - towerHp(t)) / def.hp);
 }
 const totalRepairCost = () => state.towers.reduce((sum, t) => sum + repairCost(t), 0);
+
+/* Prepare a route before the build controls open. Search can improve it in the background. */
+function prepareDayPlan() {
+  extendTimeline(state.wave + SPAWN_LOOKAHEAD);
+  state.bought = [];
+  state.boughtAt = [];
+  state.counter[state.wave] = counterPicks(state.towers, state.wave);
+  const boost = state.adapt ? state.adapt.boost : 0;
+  const depth = Math.min(3, state.depth + boost);
+  state.ai.beam = boost && state.depth >= 3 ? 2 : 0;
+
+  const started = performance.now();
+  clearRouteCache();
+  withWeather(state.wave, () => {
+    const spawn = spawnTile(state.wave);
+    const base = routes(state.towers, spawn, DEEP_ROUTES, [0]);
+    state.candidates = base.map(route => route.path);
+    state.plan = base.length ? derivePlan(state.towers, spawn, base[0], base, squadCount(state.wave), false) : null;
+  });
+  return { plan: state.plan, nodes: 0, ms: performance.now() - started, reached: 0, depth };
+}
 
 /* synchronous version, used by headless tests. The game itself plans in the background through Planner.lock() (planner.js). */
 function planWave(alphaBeta = true) {

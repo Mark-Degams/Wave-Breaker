@@ -81,7 +81,7 @@ const SFX = (() => {
 })();
 
 const FX = (() => {
-  const R = Math.random, B = BASE_PX;
+  const R = Math.random;
   const parts = [], rings = [], marks = [], sky = [], animals = [];
   let skyType = "", flash = 0, flashCool = 6, fogSprite = null;
   let shakeT = 0, shakeDur = 1, shakeMag = 0, flying = 0;
@@ -268,11 +268,11 @@ const FX = (() => {
     sky.length = 0;
     const n = { storm: 150, cold: 110, fog: 8, heat: 7, drought: 50 }[type] || 0;
     for (let i = 0; i < n; i++) {
-      if (type === "storm") sky.push({ x: R() * (B + 120), y: R() * B, v: 420 + R() * 220, l: 6 + R() * 6 });
-      else if (type === "cold") sky.push({ x: R() * B, y: R() * B, v: 22 + R() * 30, s: 1 + (R() * 1.5 | 0), ph: R() * 6 });
-      else if (type === "fog") sky.push({ x: R() * B, y: R() * B, r: 90 + R() * 80, v: 6 + R() * 10 });
-      else if (type === "heat") sky.push({ y: R() * B, h: 6 + R() * 10, ph: R() * 6, v: 8 + R() * 8 });
-      else sky.push({ x: R() * B, y: R() * B, v: 30 + R() * 30, s: 1 + (R() * 1.2 | 0), ph: R() * 6 });
+      if (type === "storm") sky.push({ x: R() * (BASE_PX + 120), y: R() * BASE_PX, v: 420 + R() * 220, l: 6 + R() * 6 });
+      else if (type === "cold") sky.push({ x: R() * BASE_PX, y: R() * BASE_PX, v: 22 + R() * 30, s: 1 + (R() * 1.5 | 0), ph: R() * 6 });
+      else if (type === "fog") sky.push({ x: R() * BASE_PX, y: R() * BASE_PX, r: 90 + R() * 80, v: 6 + R() * 10 });
+      else if (type === "heat") sky.push({ y: R() * BASE_PX, h: 6 + R() * 10, ph: R() * 6, v: 8 + R() * 8 });
+      else sky.push({ x: R() * BASE_PX, y: R() * BASE_PX, v: 30 + R() * 30, s: 1 + (R() * 1.2 | 0), ph: R() * 6 });
     }
   }
   function tickSky(dt) {
@@ -281,19 +281,19 @@ const FX = (() => {
     for (const p of sky) {
       if (type === "storm") {
         p.y += p.v * dt; p.x -= p.v * 0.25 * dt;
-        if (p.y > B) { p.y = -10; p.x = R() * (B + 120); }
+        if (p.y > BASE_PX) { p.y = -10; p.x = R() * (BASE_PX + 120); }
       } else if (type === "cold") {
         p.y += p.v * dt; p.ph += dt; p.x += Math.sin(p.ph) * 10 * dt;
-        if (p.y > B) { p.y = -4; p.x = R() * B; }
+        if (p.y > BASE_PX) { p.y = -4; p.x = R() * BASE_PX; }
       } else if (type === "fog") {
         p.x += p.v * dt;
-        if (p.x - p.r > B) p.x = -p.r;
+        if (p.x - p.r > BASE_PX) p.x = -p.r;
       } else if (type === "heat") {
         p.ph += dt * 2; p.y -= p.v * dt;
-        if (p.y + p.h < 0) p.y = B;
+        if (p.y + p.h < 0) p.y = BASE_PX;
       } else if (type === "drought") {
         p.x += p.v * dt; p.ph += dt; p.y += Math.sin(p.ph * 2) * 8 * dt;
-        if (p.x > B) { p.x = -4; p.y = R() * B; }
+        if (p.x > BASE_PX) { p.x = -4; p.y = R() * BASE_PX; }
       }
     }
     if (type === "storm") {
@@ -311,7 +311,7 @@ const FX = (() => {
       c.beginPath();
       for (const p of sky) { c.moveTo(p.x, p.y); c.lineTo(p.x - p.l * 0.25, p.y + p.l); }
       c.stroke();
-      if (flash > 0) { c.fillStyle = `rgba(255, 255, 255, ${flash / 0.14 * 0.2})`; c.fillRect(0, 0, B, B); }
+      if (flash > 0) { c.fillStyle = `rgba(255, 255, 255, ${flash / 0.14 * 0.2})`; c.fillRect(0, 0, BASE_PX, BASE_PX); }
     } else if (type === "cold") {
       c.fillStyle = "rgba(255, 255, 255, 0.85)";
       for (const p of sky) c.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
@@ -331,7 +331,7 @@ const FX = (() => {
     } else if (type === "heat") {
       for (const p of sky) {
         c.fillStyle = `rgba(255, 210, 140, ${0.035 + 0.03 * Math.sin(p.ph)})`;
-        c.fillRect(Math.sin(p.ph * 1.3) * 6, Math.round(p.y), B, p.h);
+        c.fillRect(Math.sin(p.ph * 1.3) * 6, Math.round(p.y), BASE_PX, p.h);
       }
     } else if (type === "drought") {
       c.fillStyle = "rgba(214, 180, 120, 0.5)";

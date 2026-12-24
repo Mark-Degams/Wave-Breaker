@@ -4,17 +4,16 @@
    while the poachers "plot". The worker gets a snapshot of the game taken the moment the build window opens, which is
    exactly what the AI is allowed to see; whatever you build afterwards stays hidden from it.
 
-   Time limit: PLAN_BUDGET_MS (the 30 s build window). The AI searches depth 1, 2, 3... and keeps the deepest result that
-   finished in time, so a plan is always ready when the budget runs out.
+   A route is available immediately. The worker publishes each completed search depth during the build window.
 
    Where the worker's code comes from:
    - served over http(s): fetched from js/*.js, always current;
    - opened by double-click (file://): browsers cannot read other files, so it comes from js/ai-worker-bundle.js, which
-     `node build-ai-worker.js` writes. If that bundle is missing or out of date, planning falls back to the main thread
-     (the old behaviour: it works, but the game freezes while it thinks). */
+     `node build-ai-worker.js` writes. If that bundle is missing or out of date, the game continues
+     using the initial route so play can continue. */
 const Planner = (() => {
   const SKIP = ["state", "$", "WX"];            // names whose values change while playing
-  let epoch = 0, jobId = 0, job = null;
+  let jobId = 0, job = null;
   let worker = null, ready = null, loaded = null;
   let mode = "starting";                        // "worker" | "main" | "starting"
   let warned = false;
@@ -43,7 +42,7 @@ const Planner = (() => {
     console.warn("[planner] " + msg);
     if (notice && !warned && typeof FX !== "undefined") {
       warned = true;
-      FX.banner("AI ON MAIN THREAD", notice, "weather clear", 9000);
+      FX.banner("BACKGROUND AI UNAVAILABLE", notice, "weather clear", 9000);
     }
   }
 
@@ -84,14 +83,14 @@ const Planner = (() => {
         e.stale = true;
         throw e;
       }
-      w.onmessage = onMessage;
-      w.onerror = e => failJob("worker error: " + (e.message || "unknown"));
+      w.onmessage = e => { if (worker === w) onMessage(e); };
+      w.onerror = e => { if (worker === w) failJob("worker error: " + (e.message || "unknown")); };
       worker = w;
       mode = "worker";
       return w;
     })().catch(err => {
       mode = "main";
-      warn("background planning unavailable (" + err.message + "); planning on the main thread.",
+      warn("background planning unavailable (" + err.message + "); keeping the initial route.",
            err.stale ? "Run node build-ai-worker.js to refresh the background AI" : "");
       return null;
     });
@@ -107,88 +106,71 @@ const Planner = (() => {
     return typeof structuredClone === "function" ? structuredClone(snap) : JSON.parse(JSON.stringify(snap));
   }
 
-  /* the same job on the main thread: the fallback, and the emergency exit if the worker dies */
-  function runOnMain(j, depth, budget) {
-    clearTimeout(j.watchdog);
-    setTimeout(() => {
-      try { finish(j, runPlan(state.towers, depth || j.depth || state.depth, j.opts.alphaBeta, state.wave, state.gold, budget || PLAN_BUDGET_MS, j.opts.compare)); }
-      catch (e) { j.reject(e); }
-    }, 0);
-  }
-  function finish(j, r) {
-    clearTimeout(j.watchdog);
-    if (j.my !== epoch) { j.resolve(null); return; }
-    state.plan = r.plan;
-    state.candidates = r.candidates;
-    j.resolve({ plan: r.plan, nodes: r.nodes, ms: r.ms, reached: r.reached, other: r.other, depth: j.depth, mode });
-  }
-  function failJob(message) {
-    const j = job;
-    job = null;
-    if (worker) { worker.terminate(); worker = null; }
-    ready = Promise.resolve(null);
-    mode = "main";
-    warn(message + "; planning on the main thread from now on.");
-    if (j) runOnMain(j);
-  }
-  function onMessage(e) {
-    const m = e.data;
-    if (!job || m.id !== job.id) return;
-    if (m.type === "error") { failJob("worker failed: " + m.message); return; }
-    const j = job;
-    job = null;
-    finish(j, m);
+  function publish(j, result) {
+    if (!result.plan || result.reached < j.best.reached) return;
+    j.best = { ...result, depth: j.depth };
+    state.plan = result.plan;
+    if (result.candidates) state.candidates = result.candidates;
   }
 
-  function start(j, w) {
-    job = j;
-    // safety net: the worker stops itself at the budget, so this only fires if it is stuck
-    j.watchdog = setTimeout(() => {
-      if (job !== j) return;
-      job = null;
-      w.terminate(); worker = null; ready = null; mode = "starting";
-      warn("the worker did not answer in time; using a quick plan");
-      runOnMain(j, 1, 2000);
-    }, PLAN_BUDGET_MS + 15000);
-    w.postMessage({ type: "plan", id: j.id, snap: j.snap, alphaBeta: j.opts.alphaBeta, compare: j.opts.compare, depth: j.depth, budgetMs: PLAN_BUDGET_MS });
+  function finish(j) {
+    if (job !== j) return;
+    job = null;
+    clearTimeout(j.watchdog);
+    j.resolve(j.best);
+  }
+
+  function stopWorker() {
+    if (worker) worker.terminate();
+    worker = null;
+    ready = null;
+    mode = "starting";
+  }
+
+  function failJob(message) {
+    const j = job;
+    stopWorker();
+    warn(message + "; keeping the best route available.");
+    if (j) finish(j);
+  }
+
+  function onMessage(e) {
+    const m = e.data, j = job;
+    if (!j || m.id !== j.id) return;
+    if (m.type === "error") { failJob("worker failed: " + m.message); return; }
+    if (m.type !== "progress" && m.type !== "plan") return;
+    publish(j, m);
+    if (m.type === "plan") finish(j);
   }
 
   return {
     get mode() { return mode; },
 
-    /* Take the snapshot now (the AI sees the map as it is at this moment), plan in the background, then lock the plan
-       into state.plan / state.candidates. Resolves to { nodes, ms, reached, other } or null if it was cancelled. */
     lock(opts) {
-      const my = epoch;
-      extendTimeline(state.wave + SPAWN_LOOKAHEAD);   // spawns and weather are rolled here, cheap
-      state.bought = [];
-      state.boughtAt = [];
-      state.plan = null;
-      state.candidates = [];
-      // what the AI does with what it sees right now: counter units (Hard), and how deep to search (adaptive difficulty)
-      state.counter[state.wave] = counterPicks(state.towers, state.wave);
-      const boost = state.adapt ? state.adapt.boost : 0, depth = Math.min(3, state.depth + boost);
-      state.ai.beam = boost && state.depth >= 3 ? 2 : 0;
+      const best = prepareDayPlan();
       const snap = snapshot();
-      return new Promise((resolve, reject) => {
-        const j = { id: ++jobId, my, opts, snap, depth, resolve, reject, watchdog: 0 };
+      return new Promise(resolve => {
+        const j = { id: ++jobId, depth: best.depth, best, resolve, watchdog: 0 };
+        job = j;
         boot().then(w => {
-          if (j.my !== epoch) { resolve(null); return; }
-          if (!w) runOnMain(j); else start(j, w);
+          if (job !== j) return;
+          if (!w) { finish(j); return; }
+          j.watchdog = setTimeout(() => {
+            if (job === j) failJob("the worker did not answer in time");
+          }, PLAN_BUDGET_MS + 15000);
+          w.postMessage({ type: "plan", id: j.id, snap, alphaBeta: opts.alphaBeta, compare: opts.compare, depth: j.depth, budgetMs: PLAN_BUDGET_MS });
         });
       });
     },
 
-    /* restart or back to the menu: drop the running job and stop the worker so it frees the CPU at once */
+    /* Starting the day keeps the latest published route and frees the worker. */
     cancel() {
-      epoch++;
       const j = job;
+      if (!j) return;
       job = null;
-      if (j) {
-        clearTimeout(j.watchdog);
-        j.resolve(null);
-        if (worker) { worker.terminate(); worker = null; ready = null; mode = "starting"; }
-      }
+      clearTimeout(j.watchdog);
+      j.resolve(null);
+      if (worker) stopWorker();
     }
   };
 })();
